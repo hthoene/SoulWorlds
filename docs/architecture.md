@@ -1,0 +1,820 @@
+# SoulWorlds: architecture plan
+
+Basis: the [behaviour specification](specification.md) ("the specification") with the original as observed in its section 21.2, SoulKit's [design](https://github.com/hthoene/SoulKit/blob/main/docs/architecture.md), and the plans of [SoulPlots](https://github.com/hthoene/SoulPlots/blob/main/docs/architecture.md) and [SoulGuard](https://github.com/hthoene/SoulGuard/blob/main/docs/architecture.md). State: 2026-12-24; Soulshale `dev` at `37cba522a`, SoulKit 0.5.1. Soulshale's code and documentation were read; nothing of this plan has been built or tried yet. Where a figure was measured, the text says so.
+
+**Marks**
+
+| Mark | Meaning |
+|---|---|
+| **[A]** | Assumption or calculated figure, not measured. Section 16 lists those that matter, with the package that confirms them |
+| **[R]** | Read in Soulshale's code or documentation at the commit above, not tried |
+| **[M2]** | Measured on beta.38 for SoulPlots, its section 15.3 |
+| **[O1]** … | Observation of the original, section 21.2 of the specification |
+| **T1** … | Targets, section 19.2 of the specification; section 13 says how each is measured |
+| **SW1** … | Work packages here; **K5** to **K8** in SoulKit, **G19** in SoulGuard, **PL28** in SoulPlots, **E3** in SoulEdit. Section 15 |
+
+## Contents
+
+0. The plan in twelve sentences
+1. Crates and modules
+2. What comes from SoulKit, and what is missing there
+3. Worlds in memory
+4. Work on worlds
+5. Deleted worlds and names used again
+6. What runs in a tick
+7. The player's record: last world, bed, inventories
+8. Going somewhere: destinations, access, joining, respawning
+9. Portals and links
+10. Handlers that rest, parts that are off
+11. Files, settings, moving over
+12. The interface for other plugins
+13. Tests and measurements
+14. Limits of Soulshale, and what we do until they are gone
+15. Order of the work
+16. Open assumptions
+17. Risks
+
+---
+
+## 0. The plan in twelve sentences
+
+1. Four crates as in our other plugins: a core that decides everything without a server, the commands, a small one for authors of other plugins, and a thin plugin crate that alone knows Soulshale.
+2. All worlds with their properties, portals, links and groups form one unchangeable state that is read without a lock and swapped as a whole.
+3. A world is recognised by the identity the server keeps in its folder; its name only says where to find it.
+4. Everything done to a world is a list of small steps; the server's thread gets only those that have to run there.
+5. The intent is on the disk before the first folder moves, and one function says from what lies on the disk which step comes next, in normal operation as after a crash.
+6. A folder is taken away and brought back by renaming it; copying and deleting run beside the tick at a limited speed.
+7. A deleted world has left its place completely when `delete` answers, so its name is free at once.
+8. What belongs to a player stands in the player's own record in the server, in one save with the inventory they carry, and says to which world it belongs.
+9. No player ever waits in a tick for a chunk or a world: they stay where they are until the destination is ready.
+10. A handler is awake only while a loaded world needs it; a part that is switched off registers none.
+11. Where Soulshale does not allow something yet, SoulWorlds says so before it changes anything; there is no detour in our code.
+12. After a foundation and a trial, four developers work side by side, each in folders of their own.
+
+---
+
+## 1. Crates and modules
+
+```mermaid
+flowchart TD
+    plugin["soulworlds (cdylib)<br/>handlers, work on worlds, travel"]
+    commands["soulworlds-commands (rlib)<br/>commands, menus, texts"]
+    core["soulworlds-core (rlib)<br/>worlds, steps, groups, portals, files, import"]
+    kit["soulkit, soulkit-server"]
+    api["soulworlds-api (rlib)<br/>what other plugins call"]
+    plugin --> api
+    plugin --> commands --> core --> kit
+    plugin --> kit
+```
+
+| Crate | Responsibility | Must not |
+|---|---|---|
+| `soulworlds-core` | Everything that can be decided without a server: worlds and properties, which step comes next, who may go where, what a player carries where, files, settings, import | know Soulshale, clocks or threads; `unsafe` (`forbid`) |
+| `soulworlds-commands` | The commands of the specification, suggestions, menus as data, answers | know Soulshale; `unsafe` (`forbid`) |
+| `soulworlds-api` | Requests, answers and events for authors of other plugins (12). Its version is that of the interface | depend on another crate of this repository |
+| `soulworlds` | Handlers, carrying out steps, travel, the player's record on the server | hold a rule that could be tested without a server |
+
+The shared protection (`soulkit-protect`) and SoulEdit's engine are **not** needed: SoulWorlds protects nothing and changes no blocks but the platform of the End, which the server builds.
+
+| `soulworlds-core` | Holds |
+|---|---|
+| `world` | `Entry`: name, key, identity, environment, generator, seed; the list of properties, one file per group of them |
+| `view` | `View`: everything a handler asks, ready to read; `Needs`: which handlers it takes |
+| `name` | names, keys, aliases; which world a text means; whether a name can be used in this run (5.3) |
+| `work` | one file per operation: its steps, its intent, what comes next after which find on the disk (4) |
+| `kept` | deleted worlds: number, `kept.toml`, limits of time and space, what goes with a world |
+| `destination` | kinds of destinations, one file each; reading and writing them |
+| `access` | who may enter, limit of players, fee |
+| `respawn` | the order of section 8.4 of the specification |
+| `link` | names and explicit links between worlds, coordinates |
+| `portal` | boxes, their table by chunk, properties, actions |
+| `group` | groups, shares, conflicts, which set holds where |
+| `carried` | the player's record: sets, last places, beds; the change from one set to another as data |
+| `store`, `settings` | the files of section 11, the settings of the server |
+| `import` | the original's files, one file per add-on |
+| `outside` | data of the events, values of the placeholders |
+
+| `soulworlds-commands` | Holds |
+|---|---|
+| `world`, `kept`, `modify`, `travel`, `being`, `rule`, `list`, `link`, `portal`, `inventory`, `admin` | one folder per section of the specification, one file per subcommand |
+
+| `soulworlds` | Holds |
+|---|---|
+| `works` | the queue of operations: carries out steps, waits for events, tells progress |
+| `folders` | where the folders of worlds and our own lie, on which disk; the calls of K7. Missing in the WASM build |
+| `opened` | what a world gets when it is opened or closed: rules, border, distances, limits of beings |
+| `rest` | unloading empty worlds, loading for a visit (4.7) |
+| `travel` | journeys: chunks, safe place, fee, arrival, on top of K6 |
+| `players` | joining, leaving, changing worlds, dying; the only place that writes the player's record |
+| `handler` | one file per topic of 10.1 |
+| `needs` | which property, portal or part wakes which handler |
+| `offer` | functions, events and placeholders for others |
+
+---
+
+## 2. What comes from SoulKit, and what is missing there
+
+| What | State | Package |
+|---|---|---|
+| Commands with suggestions, settings with free sections, writing one value back, messages, colours, safe files, reading YAML, background workers, `Soon` | there | |
+| Asking before a command goes on, with a stamp of what was asked | there. **Missing:** a number of three digits to type, and who has to answer at all (`confirm-mode`) | **K5** |
+| Handlers that rest (`Wake`) | there, but in the crate of the shared protection. **It moves to `soulkit-server`;** the old place names the new one, so SoulGuard and SoulPlots compile unchanged | **K5** |
+| Functions, orders, events for other plugins | there | |
+| **Travel that never waits:** request chunks, look for a safe place in memory, go over in one step, a line above the hotbar, give up after a time, a second journey replaces the first | **missing.** SoulPlots has a version of its own (`travel.rs`), which becomes the base and goes over to it | **K6** |
+| **Work on folders:** copy with a limit of speed and progress, rename with the same durability as a file, size, delete, all to be stopped at any time; a tree in memory for tests that can be cut off after each step | **missing** | **K7** |
+| **Price** in items or money: ask first, take later, never twice | **missing.** SoulPlots' ledger for payments becomes the base for the money | **K8** |
+
+- **Each is needed by a second plugin today** (22.1 of the specification), and none of them knows what a world, plot or region is.
+- **The player's record stays here** at first. SoulKit's `PlayerData` is a file per player; ours has to be in one save with the inventory (7.1), and no other plugin needs that yet.
+- **The way of a change in SoulKit** is the usual one: package there, new version, SoulWorlds names it.
+
+---
+
+## 3. Worlds in memory
+
+### 3.1 The state
+
+`View` is one unchangeable value behind a pointer that is swapped. It holds:
+
+- all entries, with a table from name, key and alias to an entry, and one from the server's world number to it;
+- for each loaded world its `Rules`: what handlers ask, packed into 64 bytes with one bit per switch;
+- portals by chunk for each loaded world that has any, links, groups worked out to "world → set of each share";
+- `Needs`, computed with it (10).
+
+A change (a command, an event, a finished operation) computes a new `View` beside the tick or, for a single property, at once; unchanged parts are shared. The files follow through `Soon` within a second.
+
+- **Reading:** one load of the pointer, one look into a table by number. No lock, no memory from the heap.
+- **Memory [A]:** about 600 bytes for an entry, so 1,000 known worlds below 1 MB; the rest of T9 is for portals and the names of players' groups.
+
+### 3.2 Identity
+
+The server gives each world a UUID when it is made and keeps it in the world's folder (`data/paper/metadata.dat`, or `uid.dat` in folders of older servers). Plugins read it as `WorldInfo::uid`, those in Java as `getUID` **[R]**. SoulWorlds uses exactly this one, for three reasons: it lies in the folder and therefore moves with it, every plugin can see it without SoulWorlds, and the server refuses two loaded worlds with the same one.
+
+| Operation | Identity |
+|---|---|
+| create, or import without one | new |
+| load, unload, remove, delete, restore | stays |
+| regenerate | the file is put into the new folder before the world is made; the server keeps an identity it finds **[R]** |
+| clone; restore while a world with this identity is there | the file is left out, so the server gives a new one |
+| import of a copy whose original is here | the same |
+
+`worlds.toml` notes the identity last seen. If a world comes up with another one, somebody has exchanged the folder by hand: the entry stays, a line on the console says so, and for players it counts as another world.
+
+---
+
+## 4. Work on worlds
+
+### 4.1 Steps
+
+Each operation is a list of steps. A step says where it runs:
+
+| Where | What runs there | How |
+|---|---|---|
+| **B** beside the tick | files, folders, computing | workers of SoulKit's `Background` |
+| **G** the server's thread, between ticks | registering a world, our own state | `scheduler`, one step of at most 2 ms |
+| **X** the same, while no world ticks | unloading | exclusive task |
+| **W** the world's own thread | beings, spawn, players of this world | task on its owner |
+| **E** waiting for an event | world opened, players gone, chunks gone | nothing runs; an event or a deadline wakes the operation |
+
+```mermaid
+flowchart LR
+    ask["command<br/>checks, name reserved"] --> intent["B: intent written,<br/>flushed to disk"]
+    intent --> steps["steps B, G, X, W, E"]
+    steps --> table["G: entry, portals, groups;<br/>B: files written"]
+    table --> done["B: intent removed"]
+    done --> tell["answer, event"]
+```
+
+**One function decides what comes next:** `next(intent, found) -> Step`. `found` is what is there: which of the folders named in the intent exist and with which identity, and whether the world is loaded. The running server asks it after each step, the next start asks it after a crash. There is no second way through the code for repairing, and every state between two steps can be tried in a test (13.1).
+
+**Bounds:** one heavy operation at a time (create, clone, regenerate, delete, restore; `world.create-limit-at-once` for creating), the rest waits in a queue. Loading, unloading and journeys run beside it. A name in work is reserved: no other operation takes it, journeys there wait.
+
+### 4.2 The operations
+
+| Operation | Steps |
+|---|---|
+| **Create** | **G** name free, also in this run (5.3); events · **B** place is empty; seed drawn; intent · **G** `NewWorld::create` · **E** `WORLD_INIT`: rules, border and distances before the first chunk; `WORLD_LOAD` · **W** spawn made safe · tables |
+| **Import** | **B** look at the folder: environment, version, format, generator, identity. The folder stays where it is; intent · then as create, with the flag "must exist" |
+| **Load** | **B** folder is there and fits (`--skip-folder-check` skips it) · **G** `NewWorld::create`, "must exist" · **E** `WORLD_LOAD` |
+| **Unload** | **G** closed for arrivals; players sent on their way · **E** the last one has left · **E** the chunks have gone, which saves them, at most 10 s **[A]** · **X** unload with the little that is left |
+| **Remove** | unload; tables; the entry goes to `work/removed.toml` for a later import |
+| **Clone** | source: unload if loaded (specification 5.2) · **B** space on the disk; intent; copy into `work/`, without the four files of 4.4; flush; rename to its place · **G** source loaded again as soon as copying has ended · load the copy, naming its generator |
+| **Regenerate** | properties, rules, border and spawn read; players out · intent · unload · **B** folder renamed to `deleted/<n>/world`; new folder with the identity alone · create with the seed · players back · tables. If the world does not come: **B** the attempt is deleted, the old folder renamed back; load |
+| **Delete** | players out; intent · unload · **B** `kept.toml` written; folder renamed to `deleted/<n>/world` · tables. With `--now` or no time to keep: unload without saving, renamed to `work/going-<n>`, deleted from there |
+| **Restore** | **G** name free, also in this run · intent · **B** folder renamed to its place; identity left out if it is in use · load if it was loaded · tables from `kept.toml` |
+| **Exchange** | as delete and restore in one intent: unload · both folders renamed, one after the other · load · tables |
+| **Purge kept ones** | **B** `deleted/<n>` renamed to `work/going-<n>`, so it is gone from the list in one step; deleted from there |
+
+- **Progress and end** go to the sender, or to the console if they have left; to other plugins as events (12).
+- **Everything that can be refused is checked before the intent is written,** with other plugins asked last. After that an operation ends or is taken back; it does not stop halfway.
+- **A world that does not come.** After `create` the server opens it later and tells failure only in its log **[R]**. So there is a deadline of 60 s **[A]** without any sign of the world; then the attempt is taken back and the answer sends the operator to the console. Reported (14).
+
+### 4.3 The intent
+
+`work/<number>.toml`: the operation, names, keys, identities, seed, numbers of the kept worlds, and what the tables have to get at the end. It is written under another name, flushed, renamed, and the folder flushed, before any world or folder is touched.
+
+- **At the start** SoulWorlds reads `work/` before it loads any world. A world named in an intent is not loaded before its operation is over.
+- **Worlds the server loads itself** (`[extra-worlds]`) are never deleted or regenerated while they stand there, so none of them can be loaded behind our back.
+- **An intent that cannot be read** is put aside with a line on the console. No folder is touched because of it.
+
+### 4.4 Folders
+
+- **Where a world lies** the server tells: `WorldInfo::dimension_dir`, below the server's folder **[R]**. A world of an older server lies in a folder of its own, `<name>/dimensions/…`; there the whole of `<name>/` moves if it holds no second world, otherwise the operation is refused with the reason.
+- **Renaming needs the same disk.** `deleted/` and `work/` lie in `plugins/soulworlds/`. If the worlds are on another disk, both lie in `<level-name>/soulworlds/` instead; the console names the place. This is found out once, at the start, by renaming an empty folder. A folder that still cannot be renamed is not copied and not deleted: the operation is taken back, and `--now` is named as the way out.
+- **A copy leaves out** `metadata.dat`, `uid.dat` (identity), `session.lock` and `soulshale-unfinished-world`. It names its generator when it is opened, because a folder of an older kind notes it under the old name **[R]**.
+- **Copying** goes file by file in pieces of 8 MB with a limit of speed; where the file system can share blocks between files, the system call does it and the copy costs nearly nothing.
+- **Windows** does not rename a folder in which another program has a file open. It is tried again for 5 s, then the operation is taken back.
+- **After a rename** the two folders above are flushed, so that it is still true after a loss of power.
+
+### 4.5 After a crash
+
+| It stopped | Found at the start | What happens |
+|---|---|---|
+| before the intent was there | nothing | nothing was begun |
+| creating | intent, folder none, partly or whole | made again with the noted seed; if the generator is missing, the folder is removed and named |
+| cloning, while copying | intent, `work/` with part of a copy | the copy goes; the console offers the command |
+| cloning, after the rename | intent, copy in its place | tables are completed |
+| regenerating, before the rename | old folder in its place | the intent goes, nothing has happened |
+| regenerating, after it | old one in `deleted/<n>`, place empty or new | goes on; if it fails, the old one goes back |
+| deleting | folder in one of the two places | goes on from there |
+| restoring, exchanging | each folder in exactly one of two places; its identity tells which it is. In an exchange after a regeneration both have the same, and the order of the renames tells it | goes on from there |
+| after the folders, before the tables | intent with everything the tables need | tables are completed; doing it twice changes nothing |
+
+**Why a crash cannot bring old chunks back.** After an unload that succeeded, no record of this world is left in the server's journal of open writes, its lock is released, and nothing touches the folder again; a test in Soulshale deletes the folder after unloading and makes the same name again in one run **[R]**. So a moved folder stays as it is, and a new world of this name does not get writes of the old one. This is not promised in Soulshale's documentation yet; we have asked for the sentence, and SW2 tries it with a killed server.
+
+### 4.6 A deadline for people, not for data
+
+A player who cannot leave (loading screen, dead) stops an unload after 10 seconds with their name; nothing has been written by then. From the moment the intent is on the disk nobody inside is left, because the world is closed first.
+
+### 4.7 Worlds that come and go by themselves
+
+`rest` keeps an entry for each loaded world with `unload-empty-after`: since when it is empty. It is told by players who come and go, not by a timer over all worlds; one task waits for the earliest end, and without such a world there is none.
+
+- Not empty: players inside or on their way, chunks held by plugins or forced, a backup or pregeneration, an operation, an open question about the world.
+- A visit asks `rest` for the world and gets it when it is loaded. All who wait share one loading; two worlds are opened at a time **[A]**.
+- `most-loaded` is a bound for this queue as well.
+
+---
+
+## 5. Deleted worlds and names used again
+
+### 5.1 What lies where
+
+```
+plugins/soulworlds/deleted/
+  last                 the number given last
+  17/
+    kept.toml          written before the folder comes
+    world/             the world's folder, as it was
+```
+
+`kept.toml` holds the number, the reason (`deleted`, `regenerated`, `exchanged`), former name and key, identity, environment, time, size, whether it was loaded, the entry with all properties, game rules, border, time and weather, portals in it, links from it, and the groups that named it. A folder without `kept.toml`, or one that cannot be read, is listed with what is known and never deleted by time; `restore` brings the folder back with default properties, `purge-deleted` removes it.
+
+- **Limits** (`keep-for`, `at-most`) are looked at after each deletion and by one task for the next end, not regularly.
+- **`last` only grows,** also when `deleted/` is empty, so an old click in the chat can never mean another world.
+
+### 5.2 Why nothing of the old world reaches the new one
+
+| Where something could remain | What we do |
+|---|---|
+| The world's folder | moved as a whole; the new one begins in an empty place |
+| The server's memory of the name | a new world gets new game rules, time, weather, records and identity **[R]**; handles to the old world are invalid |
+| Our tables | entry, portals and links go into `kept.toml` in the same change of `View` in which the folder has left |
+| Players' data | carry the identity: last world, last places, beds, sets of worlds without a group (7) |
+| The server's own data of a player: place and respawn point | compared with the record on joining, dying and travelling (8.3, 8.4) |
+| Other plugins | the events name both identities; G19, PL28 and E3 make ours follow them |
+| Texts that name the world | stay on purpose, as in the original; `create` lists them |
+
+### 5.3 The same name in the same run
+
+Soulshale keeps a place for each name it has had loaded since the start. An unloaded one is used again, but only with the same environment (dimension type) and the same spelling of the folder; otherwise it answers "invalid argument" until a restart, with the reason only in its log **[R]**.
+
+| Case | In the same run |
+|---|---|
+| `create`, `clone`, `import`, `restore` under the name of a deleted world, same environment | **possible** |
+| the same with another environment, for example Nether after normal | **not possible.** Refused before anything changes, with both ways: another name, or after a restart |
+| another spelling (`Arena` after `arena`) | possible: SoulWorlds always hands the server the key in lower case and keeps capitals for display only. A world the server knows by another spelling keeps the server's |
+| more than 1,024 different names since the start | not possible; warned at 900 |
+
+`name::is_possible` asks the server's list of worlds, which has the unloaded ones too, with their environment **[R]**. It is asked before the intent is written, and again in the step that opens the world.
+
+No detour: worlds under changed names on the disk would give every other plugin wrong names.
+
+### 5.4 Counting what will be lost
+
+The question before `delete` names players with a bed or last position there. Their data are read beside the tick for at most two seconds, newest players first; then the answer is "at least N". Nothing is kept from it. Players in the game are counted from their records.
+
+---
+
+## 6. What runs in a tick
+
+Target: **at most 5 ms at a stretch on the server's thread,** SoulWorlds and Soulshale together, and 2 ms per tick for our own work (`limits.tick-time`).
+
+| Operation | In the tick, ours **[A]** | In the tick, Soulshale's **[R]** | Expected |
+|---|---|---|---|
+| Create | reserve, 0.1 ms; rules at `WORLD_INIT`, 0.2 ms | registering, a few small files, starting the generator | below 5 ms; SW2 measures it, slow disks included |
+| Load | 0.2 ms | registering, reading `level.dat`. About 50 ms per world were measured at the start of the server, preparing the ground included **[M2]** | SW2 |
+| Unload | 0.1 ms | taking the world out; **saves and waits for the disk** | the risk of this plan: see below |
+| Clone, delete, restore | 0.1 ms each for the tables | their unloading and loading | as these |
+| Regenerate | 0.3 ms | unload and create, in different ticks | as these |
+| Purge kept ones, sizes, counting | none | none | nothing |
+| Change of inventories | below 0.1 ms per player (T7) | reading and writing 41 slots in one call each | SW2 |
+| Arrival | 0.02 ms per player | the server's own step from world to world | |
+| Beings, `purge-*` | at most 2 ms per tick, the rest in the next | removing | |
+
+**Unloading.** What takes long is the disk, and what has been written before need not be waited for. So the world is closed, the chunks go by themselves once nobody is inside, and each is written by the server's own thread while everything else runs on. Unloading then finds a few small files. Left over is the wait for what other worlds have in the same queue at that moment. SW2 measures the longest tick with a busy main world and a slow disk. If it is above 5 ms, that is Soulshale's part; the figure goes into the report that is already there, and the operation stays as it is.
+
+- **What we do not do:** unloading piece by piece through calls that are not made for it, or leaving worlds loaded in secret.
+- **Lint:** calls that wait (`load_chunk`, `save_now`, `respawn_position`, `std::fs`) are allowed only in named files, as in our other plugins.
+
+---
+
+## 7. The player's record: last world, bed, inventories
+
+### 7.1 Where it is kept
+
+One value of persistent data on the player. The server saves it in the player's own file together with the inventory, position and respawn point, in one go, and with the chunks the player exchanged something with **[R]**. No file of ours is involved, so a crash gives back an earlier state in which everything fits.
+
+```
+record, version 1
+  at       identity of the world the player is in
+  bed      identity of the world the respawn point is in
+  wears    whose set the player carries: group or world, and the game mode if modes are separate
+  sets     owner → shares, each packed
+  places   owner → last location
+  beds     identity → respawn point set aside
+  done     number of the last change for everybody that was applied (7.5)
+  before   what such a change replaced, for 24 hours
+```
+
+- **`at` and `bed` are always kept,** the rest only while the part `inventories` is on. Two identities are 32 bytes.
+- **Owner** is the number of a group, never its name, or the identity of a world without a group. So a new world with an old name has no set, and a restored one finds its own.
+- **In memory** the record is one piece of bytes with a table of where each set begins. A set is unpacked only when the player puts it on.
+- **An item is stored in the game's own format** with the data version of the server; the SDK reads items of older versions **[R]**.
+- **A record that cannot be read** is copied under a second key before anything is written, and named on the console. The player keeps what they carry.
+- **A share that cannot be read** stays as it is; the player gets an empty one and playing on does not replace it.
+
+### 7.2 The change
+
+In `PLAYER_CHANGE_WORLD`, on the thread of the world the player arrives in, before anybody else sees them there:
+
+1. `carried::change(record, from, to)` in the core compares the sets of both worlds, share by share. Nothing differs: only `at` is written. This is the case within a group.
+2. An open menu, the pointer and the crafting grid go back into the inventory; what does not fit is kept with the set that is put away and comes back with it as soon as there is room. Nothing is dropped.
+3. What differs is read in one call, packed and put into the record; the other set is unpacked and written in one call; health, hunger, experience, effects follow.
+4. `wears` and `at` are written with it. Then game mode and flight.
+
+No other plugin, tick or save can come between 1 and 4: all of it is one callback on the world's thread. The same function runs for a change of game mode, on respawning in another world, and on joining.
+
+### 7.3 On joining
+
+1. **On the login's own thread** (`PLAYER_PRE_LOGIN`, may wait): the saved data are read; the record says which world is meant by `at`. If it is another one than the world of this name today, or not loaded, 8.3 decides about the place. A pending import or change for everybody is applied here as well.
+2. **`PLAYER_SPAWN_LOCATION`** names the place found.
+3. **On arrival** `wears` is compared with what this world wants; if it differs, 7.2 runs. The world a player stands in is never taken as proof of what they carry.
+
+### 7.4 Beds
+
+The server keeps one respawn point per player: world by name, place. We keep whose world it was:
+
+- `bed` is written when a bed or anchor is used (`PLAYER_SPAWN_CHANGE`) and compared on leaving, because `/spawnpoint` has no event **[R]**.
+- **A world is deleted:** players in the game whose respawn point is there lose it at once; it moves to `beds`. For others the same happens at the next login, as soon as `bed` is no world of this name any more.
+- **It is restored:** the respawn point comes back, for players in the game at once, for others at the next login, unless they have got a newer one.
+- **Players from the time before SoulWorlds** have no `bed` and `at`. If a world was made after the player's last visit, what the player has there cannot mean it.
+- A respawn point is read and written through the player's data as text **[R]**; a typed call is a wish (14).
+- With groups that have beds of their own (`bed_spawn`), the point is a share like others and goes with the set.
+
+### 7.5 Changes for everybody
+
+`bulkedit … @all`, a world that leaves a group, and the import are not done for 50,000 players at once. They get a number and are noted in `inventories/changes.toml`. Each player's record says up to which number it is done; the rest is applied at the next login, on the login's thread, or at once for players in the game, spread over ticks.
+
+- **Undo** within 24 hours marks the number as taken back: who has not been here has nothing to undo, for others `before` is put back.
+- **A note has no end,** because somebody may come back after years. A later one replaces an earlier one it makes meaningless (a set emptied twice); each takes about 100 bytes.
+
+### 7.6 Crash and size
+
+| It stopped | Afterwards |
+|---|---|
+| during a change | the file has the state before; the player stands in the old world with the old set |
+| after it, before the server saved | the same |
+| after saving | the new state as a whole |
+
+- Things put into a chest before the change and the chest itself are saved together by the server; that is the reason for 7.1.
+- **Size:** target T11, 4 KB for a full set of ordinary items; empty sets take nothing. A player with 20 full sets has 80 KB more in a file that is written with each save. SW2 measures what that costs; if it shows, sets that have not been used for long can go to a file of their own, which is written before the record lets go of them **[A]**.
+
+---
+
+## 8. Going somewhere: destinations, access, joining, respawning
+
+### 8.1 A journey
+
+```mermaid
+sequenceDiagram
+    participant C as command, portal, link
+    participant T as travel
+    participant R as rest
+    participant W as target world
+    C->>T: player, destination
+    T->>T: rights, limit, fee: refused at once
+    T->>R: world needed?
+    R-->>T: loaded
+    T->>W: request chunks
+    W-->>T: there, held
+    T->>W: safe place in memory
+    T->>T: still the same journey? fee taken
+    T->>W: the player goes over
+    W->>W: inventories, game mode, message
+```
+
+- K6 does everything from the request to the step; SoulWorlds gives it the place, the check before and what happens after.
+- **Player limit:** places are reserved for those on their way, so two journeys do not take the last one.
+- **Fee:** looked at when asked, taken in the last step before the player goes over, given back if the server refuses the step. Money goes through K8 and may take a moment; the player waits where they are.
+- **Teleports of others** (`teleport-intercept`) are checked in `PLAYER_TELEPORT`, which can be refused; a payment cannot be waited for there, so with a fee in money the teleport is refused and goes on as a journey of ours to the same place **[A]**.
+- **Last location** (specification 14.5) is found from the record before the journey, so there is one journey.
+
+### 8.2 Kinds of destinations
+
+One file per kind in `core/destination`: how it is read and written, its suggestions, its permission, whether a safe place is looked for. `resolve` gives a world and a place, or "not now" with the reason. Commands, portals, signs and settings use the same.
+
+### 8.3 Joining
+
+| `at` says | Then |
+|---|---|
+| the world of this name today, loaded | nothing to do |
+| the same, not loaded | if it may load for a visit: loaded, the login waits up to `spawn.wait-on-join`; otherwise as below |
+| another one: the world was deleted, a new one has its name; or there is none | join destination or spawn of the main world. The place is kept as last position under the old identity |
+| nothing (never here) | the rule for players from before (7.4) |
+
+Soulshale itself puts somebody from a missing world at the same coordinates of the main world and does not tell the plugin that it did; the saved data read in 7.3 tell us **[R]**.
+
+### 8.4 Respawning
+
+`PLAYER_RESPAWN_LOCATION` gives what the server found: bed, anchor or neither, and lets us change the place to another loaded world **[R]**. `core/respawn` computes the order of the specification from that and the state. If the world of the death does not allow beds, or the target is not loaded and may not be, the next rule counts. A respawn never waits: a world that has to be loaded for it is asked for when the player dies, not when they click. If it is still not there then, the next rule counts **[A]**.
+
+---
+
+## 9. Portals and links
+
+### 9.1 Portals
+
+- **The table:** per loaded world, chunk → the portals that touch it. Most steps end at "this chunk has none". Boxes of more than 1,024 chunks are kept in a list of their own beside it, so one huge portal does not fill the table.
+- **A step:** only when the block under the feet has changed. The handler asks the table, then the boxes; entering once, not while standing inside. T8: 100 ns per player and tick.
+- **A click on a frame, buckets, fire:** handlers awake only while a loaded world has a portal that may be filled.
+- **Beings and vehicles:** they send no event when they enter a block. While a portal takes them, the chunks it touches are looked at every 5 ticks, only when loaded.
+- **Actions** (`destination`, `command`, `server`) are one file each; extensions of other plugins add more (12.4).
+- **SoulEdit's selection** comes from its placeholder and event; without SoulEdit the wand is ours.
+
+### 9.2 Nether and End
+
+`ENTITY_PORTAL` tells who goes where and takes another world as target **[R]**. The link gives the world, `core/link` the coordinates; searching and building the other portal stays with the server.
+
+- **Target not loaded:** the event is refused, `rest` loads the world, and the portal's next attempt a moment later finds it.
+- **Leaving the End** is a respawn and goes through 8.4.
+- **Nobody notices a server without a second Nether:** the handler rests while no loaded world has a link that differs from what the server does itself.
+
+---
+
+## 10. Handlers that rest, parts that are off
+
+### 10.1 Which handler wakes for what
+
+| Topic | Events | Awake while |
+|---|---|---|
+| worlds | WORLD_INIT, WORLD_LOAD, WORLD_UNLOAD | always; rare |
+| players | PLAYER_PRE_LOGIN, PLAYER_SPAWN_LOCATION, PLAYER_JOIN, PLAYER_LEAVE, PLAYER_CHANGE_WORLD | always; rare |
+| respawning | PLAYER_RESPAWN_LOCATION, PLAYER_SPAWN_CHANGE | always; rare |
+| teleports | PLAYER_TELEPORT | `teleport-intercept` is on and access, a limit, a fee or a blacklist is in force somewhere |
+| hunger, healing | food, ENTITY_REGAIN_HEALTH | a loaded world forbids it |
+| fighting | damage between players | a loaded world has `pvp` off, unless the server's own rule can be set for it **[A]** |
+| weather | WEATHER_CHANGE | a loaded world forbids it |
+| beings | ENTITY_SPAWN | a loaded world has exceptions or forbids `misc` |
+| advancements | PLAYER_ADVANCEMENT_CRITERION | a loaded world forbids them |
+| lighting portals | PORTAL_CREATE | a loaded world limits `portal-form` |
+| links | ENTITY_PORTAL | 9.2 |
+| portals | PLAYER_MOVE | a loaded world has a portal |
+| filling | buckets, fire, block updates in purple blocks | a loaded world has a portal that may be filled |
+| game modes | PLAYER_GAME_MODE_CHANGE | game modes have sets of their own |
+| chat | | `enable-chat-prefix` |
+
+`Needs` is a set of bits, computed with each `View`. Handlers that are needed wake before the new state counts, others rest afterwards. While all handlers of an event rest, the server does not build it.
+
+### 10.2 Parts
+
+`portals`, `netherportals`, `inventories`: a part that is off registers no command and no handler, reads no file and offers no functions. Each is one value in the plugin crate made at the start or not at all, so nothing asks "is this part on?" later. Switching one on or off takes a `reload` for its handlers and a restart for its commands **[A]**.
+
+**With `inventories` off** what players have in other sets stays in their record, untouched. The two identities `at` and `bed` belong to worlds, not to this part.
+
+---
+
+## 11. Files, settings, moving over
+
+### 11.1 Files
+
+As in section 16.1 of the specification, and besides `deleted/last`, `work/removed.toml`, `inventories/changes.toml`, `versions/` with the last five of each file.
+
+- **Changes** of one property go to the file as one value, so comments and order stay (SoulKit's `Current::change`). Changes come together through `Soon`: a file is written once a second at most.
+- **`worlds.toml` is damaged:** the state "closed" of section 2.7 of the specification. Loaded worlds go on with what the server knows; no operation starts, no intent is continued.
+- **Order of writing:** tables first, then the intent goes. Everything the tables need stands in the intent, so a crash between two files loses nothing.
+
+### 11.2 Settings
+
+`settings!` as in all our plugins: one entry with name, default, bounds and explanation; reference and the file's text come from it. A property of worlds is one entry in `core/world/property/`; from it come reading and writing, `modify` with suggestions, `info`, placeholder, import and reference.
+
+### 11.3 Moving over
+
+`core/import` reads YAML with SoulKit's reader, one file per part of the original, and gives a list of changes with a report; `--dry-run` ends there. Folders are compared as for `import`.
+
+**Players** (SW17): one pass beside the tick over the files, each player read, changed and written through the server's calls for players who are offline. Who is in the game is done on their world's thread; who joins meanwhile is done first, in 7.3. The number of the import stands in the record, so a repeated run knows who is done. The server refuses to write data of a player who is just joining **[R]**; that player is done by the login.
+
+---
+
+## 12. The interface for other plugins
+
+Names, versions, encoding, refusals, orders, extensions and crates are the same for all plugins of this project: [SoulKit, section 13](https://github.com/hthoene/SoulKit/blob/main/docs/architecture.md#13-interfaces-for-other-plugins). Here is what SoulWorlds offers with them.
+
+### 12.1 What plugins use of the original
+
+From its public pages for programmers (section 27 of the specification, [API]) and the add-ons named there. How often each is used is our estimate **[A]**.
+
+| Use | How often | With SoulWorlds |
+|---|---|---|
+| Alias, name, properties of a world: chat, scoreboards | very | placeholders; `world.get` |
+| Is this world managed, which are there: menus, maps | very | `worlds.list` |
+| Make, load, delete a world: arenas, islands, dungeons | often | order `world.work` |
+| Teleport to a destination, safely | often | order `travel` |
+| Hear or stop creating, deleting, teleporting | often | events |
+| Which group, what somebody has there | sometimes | `groups.list`, `player.sets` |
+| Shares, destinations, portal actions of one's own | sometimes | extension |
+| Portals: which is here, made by a plugin | sometimes | `portals.list`, `portal.change` |
+
+### 12.2 Functions
+
+API `soulworlds`, version 1.0.
+
+| Function | Request | Answer |
+|---|---|---|
+| `worlds.list` (open) | `loaded`, `after`, `count` | names, keys, identities, environments, whether loaded |
+| `world.get` (open) | `world`: name, key or identity | the entry with all properties, group of each share |
+| `destination.check` | `player`, `to` | may they go there, and if not, why |
+| `portals.list` | `world`, `at` | names, boxes, properties |
+| `links.list`, `groups.list` | | as the files hold them |
+| `kept.list` | | number, former name, identity, time |
+| `player.sets` | `player` | which set they carry, which others there are; not their contents |
+| **`world.change`** | `world`, properties | what has changed |
+| **`portal.change`**, **`link.change`** | | the same |
+| **`world.work`** (order) | `id`, `work`: `create`, `load`, `unload`, `clone`, `regen`, `delete`, `restore`, and what the command takes | `taken`, or the refusal the command would give |
+| **`travel`** (order) | `id`, `player`, `to`, `unsafe` | `taken` |
+| `work.get` | `id` | `waiting`, `running`, `ended` |
+
+- **An order goes the way of the command:** the same checks, questions to other plugins, intent, queue. Only confirming falls away. A deletion by a plugin is kept like any other.
+- **The end** is the event `soulworlds:done`. The number of an order stands in the intent, so it is told after a crash as well.
+- **Contents of inventories are not handed out** in the first version: two plugins writing one set is how items double.
+
+### 12.3 Events
+
+| Event | When | Can be refused |
+|---|---|---|
+| `soulworlds:ask` | before any work on a world, a property, a journey, a portal, a change of inventories; `what` names it | yes, with a text for the player |
+| `soulworlds:world` | created, loaded, unloaded, cloned, regenerated, removed, deleted, restored, purged; with name, key, identity, number of the kept world, and for a clone or exchange the other one | no |
+| `soulworlds:property`, `:travel`, `:portal`, `:inventory` | afterwards | no |
+| `soulworlds:done` | an order has ended | no |
+
+Each has its own subscription; without a listener it is not built.
+
+### 12.4 Extensions
+
+`<plugin>:soulworlds` with `describe`:
+
+- **`worlds`:** patterns of names the plugin manages itself, and the group whose inventories count there. This is how SoulPlots keeps its plot worlds out of our list. Since it is an extension and not a call, it holds whichever plugin starts first.
+- **`destinations`, `actions`, `shares`, `generators`:** names, help, and the function that computes the answer. A share is text or bytes that go into the player's record with the others, at most 32 KiB.
+- **Their plugin is gone:** worlds stay left out until the next start, destinations and actions stay as text in the files and say which plugin is missing, shares stay in the record.
+
+### 12.5 What is not offered
+
+- **No Java interface of the original** (specification 17.3).
+- **No storage for other plugins.** Meta values are texts for people; whoever has data of a world can keep them in the world's own persistent data, which moves with the folder.
+
+---
+
+## 13. Tests and measurements
+
+### 13.1 Without a server
+
+| What | How |
+|---|---|
+| **Work on worlds** | the tree of folders in memory (K7) is cut off after every step, write and rename of each operation; then `next` runs as after a start. At the end each folder is in one place, tables fit it, nothing kept is lost. Also with an operation that fails at each step |
+| **Names** | delete, create, delete, create the same name; several kept ones; restore by name, number, under another name, as exchange; another environment; `purge-deleted` for each form |
+| **The player's record** | random sequences of journeys, game modes, groups changed, worlds deleted and restored, joining, with a cut after each save. A counter of items per owner has to stay the same |
+| **Rules** | tables of cases for access, respawning, destinations, links, shares |
+| **Import** | files written by the original on the test server of the specification |
+| **Time** | benchmarks for the table of portals, a change of sets, computing a `View` with 1,000 worlds |
+
+### 13.2 On a server
+
+`scripts/server.py test` as in the other repositories, with scripted players: each command once; the chain of 5.2 with a player who has a bed, a set and a last place in the old world; **T12**, the server killed at every step of every operation, repeated in a loop.
+
+### 13.3 Targets
+
+T1 to T12 of the specification, on the reference machine. Which package proves them:
+
+| | Measured by | Package |
+|---|---|---|
+| **T1, T9** | counting allocator; server with 1 and with 1,000 known worlds | SW3, SW19 |
+| **T2** | longest tick and time from the command to the arrival, normal world, ten times, with 20 players in the main world | SW2, SW5, SW7 |
+| **T3, T4** | 5 GB and 50 GB of made-up region files; ticks of the main world beside it | K7, SW8 |
+| **T5, T6** | scripted players | SW7, SW15 |
+| **T7, T11** | benchmark; server with 100 players changing in one tick | SW13 |
+| **T8** | benchmark; 500 made-up players | SW12 |
+| **T10** | 50,000 made-up players | SW17 |
+| **T12** | the loop above | SW8, SW13, SW19 |
+| **The 5 ms of section 6** | longest single tick of each operation, with a quiet and a busy main world, on a fast and a slowed disk | SW2, then each package |
+
+A target counts as missed only if a quiet machine or counted instructions show it. Runs on shared machines have limits for memory, processor and tasks; many worlds are started in small steps.
+
+---
+
+## 14. Limits of Soulshale, and what we do until they are gone
+
+| | Limit | Until then | Blocks? |
+|---|---|---|---|
+| **1** | At most 1,024 different worlds between two starts | warned at 900, refused with the reason at the end | no |
+| **2** | Unloading saves and waits for the disk on the server's thread | chunks go first (6) | no; the 5 ms depend on it |
+| **3** | No consistent state of a loaded world | cloning unloads it; refused with players inside | no |
+| **4** | No call to delete or move a world, and no sentence that its folder may be moved after unloading | the plugin does it, as the documentation suggests; tried in SW2 | the WASM package only |
+| **5** | Joining into a missing world: same coordinates of the main world, no word to the plugin | read from the saved data (8.3) | no |
+| **6** | An idle world costs 16 to 26 µs per tick **[M2]** | `unload-empty-after` | no |
+| **7** | The generator of an existing world cannot be changed; no "only if it is new" when creating | the folder is looked at before | no |
+| **8** | Own values per world need a setting of the operator, which plugins cannot see or ask for | checked by comparing two worlds; said once | no |
+| **9** | Converting a format runs in the tick | `import` refuses such a folder | no |
+| **10** | No bonus chest, layers, single biome when creating | later | no |
+| **11** | The reason why unloading was refused is not told | asked before (players, backup), otherwise "the server or a plugin refused" | no |
+| **12** | **New:** a name can be used again in the same run only with the same environment; the reason is only in the log | seen before anything changes, refused with both ways (5.3) | no |
+| **13** | **New:** a world that cannot be opened after `create` has answered, and an unload that fails later, are told to nobody but the log | a deadline (4.2) | no |
+| **14** | **New:** no typed way to read and set a player's respawn point; the text says the general call is not for players, though it works | the general call, tried in SW2. If Soulshale says it is not meant for this, players in the game lose the bed only at their next login | no |
+
+1 to 11 are reported, 12 to 14 go with this plan. **None of them blocks the first version.**
+
+---
+
+## 15. Order of the work
+
+Each package is finished by one developer, with its tests, texts, suggestions, reference and its part of `scripts/server.py test`.
+
+### 15.1 In the other repositories
+
+| Package | Goal | Files | Needs |
+|---|---|---|---|
+| **K5** Asking with a number, handlers that rest | `Question` with a number to type, whom to ask at all; `Wake` in `soulkit-server` | `soulkit/src/command/`, `soulkit-server/src/{kit,wake}.rs` | – |
+| **K6** Travel | chunks, safe place over a trait, the step, waiting, giving up; SoulPlots goes over to it in a second change | `soulkit/src/place.rs`, `soulkit-server/src/travel.rs` | – |
+| **K7** Folders | copy, rename, flush, size, delete, same disk?; the tree in memory with a cut | `soulkit/src/folders/`, `soulkit/src/testing/` | – |
+| **K8** Price | items and money, ledger from SoulPlots | `soulkit/src/price.rs`, `soulkit-server/src/price.rs` | – |
+| **G19** SoulGuard: regions follow the identity | the identity beside the regions; at `WORLD_LOAD` with another one they are put aside and those of this identity taken; `soulworlds:world` copies them for a clone | `soulguard-core/src/store`, `soulguard/src/worlds` | –; the last part SW18 |
+| **PL28** SoulPlots: plots follow the identity | the same for areas; refuses `soulworlds:ask` for its worlds; claims worlds of plots | `soulplots-core/src/store`, `soulplots/src/{areas,contract}` | –; the last two SW18 |
+| **E3** SoulEdit: history follows the identity | identity in the head of the history; another one counts as deleted | history in `souledit-core`, `souledit` | – |
+
+**G19, PL28 and E3 help without SoulWorlds as well:** today a world deleted by hand and made again under the same name has the regions of the old one.
+
+### 15.2 Foundation and the first world
+
+| Package | Goal | Files | Needs |
+|---|---|---|---|
+| **SW1** Foundation | repository as SoulPlots': scripts, lints, native package, four crates, `/soulworlds version`, `cargo check` for WASM, lists for commands, properties, settings and handlers with one line per entry | `Cargo.toml`, `scripts/`, `package/`, the frame of each crate | – |
+| **SW2** Trial | throwaway plugin that answers section 16: longest ticks of each operation, the same name in one run, killed after a rename, identity kept by a new folder, respawn point, size and time of a set, worlds of older servers under another name | none here; results into section 16 | – |
+| **SW3** Worlds in memory | `Entry`, properties, `View`, `Needs`, names. **The types land first and alone** | `core/{world,view,name}`, `plugin/needs` | SW1 |
+| **SW4** Files and settings | settings of the server, `worlds.toml`, versions, damaged files, `reload`, `config` | `core/{store,settings}` | types of SW3 |
+| **SW5** Work on worlds 1 | `next`, intent, queue; create, import, load, unload, remove; the start with worlds from `[extra-worlds]` and other plugins | `core/work`, `plugin/{works,folders,opened}` | types of SW3, K7 |
+| **SW6** Commands 1 | create, import, load, unload, remove, list, info, modify, who, confirm, generators, help, debug | `commands/{world,modify,list,admin}` | types of SW3, K5 |
+| **SW7** Travel | destinations, `tp`, `spawn`, `setspawn`, `check`, anchors, access, limit, fee, passengers, teleports of others | `core/{destination,access}`, `plugin/travel`, `commands/travel` | types of SW3, K6, K8 |
+
+**M1:** create a world while players play on, go there, unload, load, restart. T1, T2, T5 and the 5 ms measured.
+
+### 15.3 The first version to try
+
+| Package | Goal | Files | Needs |
+|---|---|---|---|
+| **SW8** Work on worlds 2 | clone, regenerate, delete, `deleted`, restore, exchange, `purge-deleted`, limits of `deleted/`, counting (5.4), crash loop | `core/{work,kept}`, `plugin/works`, `commands/kept` | SW5, SW6 |
+| **SW9** Rules of a world | game mode, flight, hunger, healing, weather, fighting, difficulty, distances, beings, purging, game rules, border, meta | `plugin/{opened,handler}`, `commands/{being,rule}` | M1 |
+| **SW10** The player's record | `at`, `bed`, beds set aside and given back; joining, first spawn, join destination, respawning | `core/{carried,respawn}`, `plugin/players` | M1; SW8 for its last test |
+| **SW11** Nether and End | links by name and command, journeys, leaving the End, beings | `core/link`, `plugin/handler/links`, `commands/link` | SW7 |
+| **SW12** Portals | boxes, table, wand, SoulEdit's selection, actions, filling, vehicles and beings, messages | `core/portal`, `plugin/handler/{portals,filling}`, `commands/portal` | SW7 |
+
+**M2:** everything but inventories, to try on a real server. T3, T4, T8 measured.
+
+### 15.4 Completing the first version
+
+| Package | Goal | Files | Needs |
+|---|---|---|---|
+| **SW13** Inventories: the change | groups, shares, sets, the change of 7.2, game modes, last location, damaged data, crash loop | `core/{group,carried}`, `plugin/players` | SW10 |
+| **SW14** Inventories: commands | groups, toggle, conflicts, `view`, `modify`, `give`, `bulkedit` with undo, changes for everybody | `commands/inventory`, `core/carried/changes` | types of SW13 |
+| **SW15** Worlds that come and go | `unload-empty-after`, `load-on-visit`, `most-loaded`, waiting while joining, `usage` | `plugin/rest`, `commands/admin` | SW7, SW10 |
+| **SW16** Moving over 1 | worlds, anchors, settings, portals, links, groups, report, `--dry-run` | `core/import` | SW4, SW11, SW12; types of SW13 |
+| **SW17** Moving over 2 | players of the original, `playerdata import` | `core/import/players`, `plugin/players/import` | SW13, SW16 |
+| **SW18** Other plugins 1 | placeholders, events of 12.3, the extension `worlds` | `core/outside`, `plugin/offer`, `api` | SW8, SW7 |
+| **SW19** Measurements and server tests | T1 to T12, the loop of T12 over all operations, several of our plugins on one server | `scripts/` | M1; grows with each package |
+| **SW20** Documentation and release | README, reference, moving over, for operators, `scripts/release.sh` | `docs/`, `package/` | all |
+
+**M3:** first release, native.
+
+### 15.5 Later
+
+| Package | Waits for |
+|---|---|
+| **SW21** Functions, orders and the other extensions of 12 | M3 |
+| **SW22** Sign portals | M3 |
+| **SW23** `dumps` as a file, share of the tick in `usage`, suggestions for generators | M3 |
+| **SW24** Cloning a loaded world, back up one world | limit 3 |
+| **SW25** Bonus chest, layers, single biome | limit 10 |
+| **SW26** WASM package | limit 4 |
+
+### 15.6 Dependencies
+
+```mermaid
+flowchart LR
+    SW1["SW1 Foundation"] --> SW3["SW3 In memory"]
+    SW2["SW2 Trial"] --> M1
+    SW3 --> SW4["SW4 Files"] --> M1(("M1"))
+    SW3 --> SW5["SW5 Work 1"] --> M1
+    SW3 --> SW6["SW6 Commands 1"] --> M1
+    SW3 --> SW7["SW7 Travel"] --> M1
+    K7["K7 Folders"] --> SW5
+    K5["K5 Asking"] --> SW6
+    K6["K6 Travel"] --> SW7
+    K8["K8 Price"] --> SW7
+    M1 --> SW8["SW8 Work 2"] --> M2(("M2"))
+    M1 --> SW9["SW9 Rules"] --> M2
+    M1 --> SW10["SW10 Record"] --> M2
+    M1 --> SW11["SW11 Links"] --> M2
+    M1 --> SW12["SW12 Portals"] --> M2
+    SW10 --> SW13["SW13 Inventories"]
+    M2 --> rest["SW13 to SW20"] --> M3(("M3<br/>release"))
+    SW18["SW18 Events"] --> G19["G19, PL28, E3:<br/>their last parts"]
+```
+
+### 15.7 Four developers at once
+
+| Step | Dev A | Dev B | Dev C | Dev D |
+|---|---|---|---|---|
+| 0 | SW1 | K7, SW2 | K6 | K5, K8 |
+| 1 | SW3 | SW5 | SW7 | SW6 |
+| | SW4 | | | |
+| **M1** | | | | |
+| 2 | SW9 | SW8 | SW10 | SW12, SW11 |
+| **M2** | | | | |
+| 3 | SW16 | SW15, SW18 | SW13 | SW14 |
+| 4 | SW17 | SW19 | help with SW19 | SW20 |
+| **M3** | | | | |
+| beside it | G19, PL28 and E3 by whoever is free; their first parts need nothing of the above | | | |
+
+**Without collisions:** each package owns its folders in the tables above. Common to all are the lists (one line per addition) and the types of SW3; changes to these land on their own. Two packages meet in three places:
+
+| Place | Who |
+|---|---|
+| `core/carried` | SW10 makes the record with `at` and `bed`; SW13 adds sets; SW14 only `changes` |
+| `plugin/players` | SW10, then SW13; SW17 a file of its own |
+| `plugin/handler` | one file per topic, one line in the list |
+
+### 15.8 Growing: how something new is added
+
+| New | Place |
+|---|---|
+| **Property of worlds** | one entry in `core/world/property/`; if a handler needs it, a bit in `Rules` and a line in `needs` |
+| **Command** | one file in `commands/<area>/`, one word in the list |
+| **Operation** | one file in `core/work/`: intent, steps, what follows which find. Queue, crash safety, progress, events and orders come with it; the test that cuts it off runs over all operations in the list |
+| **Destination, portal action, share** | one file, one line in its list |
+| **Setting** | one entry of `settings!` |
+| **Handler** | one file, its topic, one line in `needs` |
+| **Part** | one value made at the start, a section in the settings, a folder in each crate |
+| **Something else that belongs to a world** | a field in `kept.toml` and a row in 5.5 of the specification |
+
+---
+
+## 16. Open assumptions
+
+| Assumption | Matters for | Confirmed by |
+|---|---|---|
+| The server's thread is held for at most 5 ms by creating, loading, unloading | the goal of the plugin (6) | SW2 |
+| Chunks of an empty world are saved and gone within 10 s | unloading (4.2) | SW2 |
+| A folder moved after unloading stays as it is when the server is killed at once | 4.5 | SW2, then T12 |
+| The same name in the same run, ten times in a row, with players going in each time | 5.3 | SW2 |
+| An identity put into an empty folder is kept by a new world | regenerating (3.2) | SW2 |
+| The respawn point of a player in the game can be read and set through their data | 7.4 | SW2 |
+| A set of 41 items: below 0.1 ms, below 4 KB; 20 sets do not slow down saving | 7 | SW2, SW13 |
+| A world in a folder of its own can be opened as a copy under another name | clone and `restore … as` of worlds from older servers. If not, both are refused for them with the reason | SW2 |
+| No sign of a world for 60 s means it does not come | 4.2 | SW2 |
+| Safe places of kinds other than `e:`, overlapping groups, vehicles in portals of the original | as marked in the specification | SW7, SW12, SW13, each with the original beside it |
+
+If the first one fails, the plan stays the same and the operation takes one long tick until Soulshale changes it. If the fourth or fifth fails, `regen` and new worlds under old names need a restart; that would be a question for the specification.
+
+---
+
+## 17. Risks
+
+| Risk | Effect | What we do |
+|---|---|---|
+| A folder is moved or deleted that should not be | a world is lost | only folders named in an intent or below `deleted/` and `work/` are touched; identity is compared before; deleting for good begins with a rename inside our own folders; links to other places are never followed |
+| Items doubled or lost by separate inventories | damaged economy | one save (7.1), one step (7.2), counting tests with cuts, SW13 is not split |
+| Another plugin moves or deletes worlds at the same time | wrong tables | we compare what we find, never what we remember; unknown finds stop the operation |
+| Another plugin separates inventories as well | items lost | the import and the first start look for known ones by their id and name them; the part can be switched off |
+| Unloading holds up the tick | the promise is not kept | measured first (SW2), reported, said in the documentation with figures |
+| The player's file grows with many sets | slower saves | empty sets take nothing, measured, a way out in 7.6 |
+| Deleted worlds fill the disk | the server stops writing | `at-most`, the size in each answer, a check of free space before copying |
+| Travel, folders and price in SoulKit bend towards SoulWorlds | the next plugin does not fit | SoulPlots uses them right after |
+| Similarity to the original | legal trouble | only public documentation and observed behaviour; own texts; the lint looks for traces |
