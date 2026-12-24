@@ -1,6 +1,6 @@
 # SoulWorlds: behaviour specification
 
-This document says **what** SoulWorlds does, not how; that belongs in the architecture plan, which follows. SoulWorlds replaces Multiverse ("the original") on Soulshale servers: Multiverse-Core and its add-ons Portals, NetherPortals, Inventories and SignPortals. Names of subcommands, properties and settings, defaults and effects follow what its users know; every description, algorithm and text here is our own. SoulWorlds deviates only for a compelling reason: licence, Soulshale, clearly better speed, or loss of data. Section 20 lists every such difference with its reason.
+This document says **what** SoulWorlds does, not how; that is in the [architecture plan](architecture.md). SoulWorlds replaces Multiverse ("the original") on Soulshale servers: Multiverse-Core and its add-ons Portals, NetherPortals, Inventories and SignPortals. Names of subcommands, properties and settings, defaults and effects follow what its users know; every description, algorithm and text here is our own. SoulWorlds deviates only for a compelling reason: licence, Soulshale, clearly better speed, or loss of data. Section 20 lists every such difference with its reason.
 
 **The one demand above all others: nothing may hold up the server's tick.** The original does its work on worlds inside the tick, and everybody on the server waits for it (section 19.1 has times). Section 18 says for every operation what runs beside the tick and what does not.
 
@@ -48,7 +48,6 @@ Commands look like this:
 - **Importance:** `common` (most servers use it), `rare` (specialists).
 - **Sender:** `any` (also the console), `world` (the console too, if it names a world), `player` (needs a body).
 - **First version:** everything is meant for the first version unless it is marked *later*; section 23 gives the reasons.
-- ***Proposal*** marks what is not decided yet. The text describes the proposed answer; section 25 lists all of them.
 - **[A]** marks an assumption: the public documentation is silent or unclear there. The text states what users expect.
 - **[O1]**, **[O2]** … mark behaviour that was **observed** on a server with the original; section 21.2 lists the observations. Where they contradict the documentation, what was observed counts.
 - **[ours]** marks an addition the original does not have.
@@ -57,6 +56,8 @@ Commands look like this:
 Words used throughout:
 
 - A world is **known** if SoulWorlds has an entry for it, and **loaded** if the server runs it at the moment.
+- The **identity** of a world is the number the server gives it when it is made, and keeps in its folder. It says which world somebody's bed or last position belongs to; the name alone does not (5.5).
+- A **kept** world is a deleted one, or the old state of a regenerated one, that can still be brought back (5.4).
 - The **main world** is the server's own (`level-name`) with its Nether and End.
 - A **group** is a set of worlds that share what a player carries (section 14).
 - **Beside the tick** means on another thread, while the server goes on.
@@ -65,7 +66,7 @@ Words used throughout:
 
 ### 2.1 Names of commands
 
-*Proposal* (decision 1). The original's commands begin with `mv`, short for its name. Ours are not named after it.
+The original's commands begin with `mv`, short for its name. Ours are not named after it.
 
 | Ours | What | The original's |
 |---|---|---|
@@ -106,7 +107,7 @@ Words used throughout:
 
 > **`/worlds confirm [number]`** · `soulworlds.core.confirm` · common · any
 
-- `delete`, `regen`, `restore` over an existing world, and commands that change the inventories of many players ask first. The question names what will be lost: world, size on the disk, how many players have a last position or bed there. **[ours: the size]**
+- `delete`, `regen`, `purge-deleted`, `restore` over an existing world, and commands that change the inventories of many players ask first. The question names what will be lost: world, size on the disk, how many players have a last position or bed there. Counting them takes at most two seconds; if there are more files than that allows, it says "at least". **[ours: the size]**
 - The answer needs a number of three digits and has to come within 30 seconds [O3]. A click on the question fills it in.
 - `command.confirm-mode`: `enable` (everybody), `player_only`, `disable_command_blocks`, `disable_console`, `disable`. `command.use-confirm-otp` and `command.confirm-timeout` as in the original [CF].
 - What was asked is checked again when it is confirmed: a world somebody has renamed, unloaded or entered since then leads to a new question. **[ours]**
@@ -156,7 +157,7 @@ Words used throughout:
 | `--generator-settings <json>` | layers and biome of a flat world, in Vanilla's form. *Later*, see 4.6 |
 | `--properties <a=b,c=d>` | properties (section 6) from the first moment |
 
-- An existing name, loaded or not, is refused **[O2]**, also a folder that already holds something: `import` is the way to that one.
+- An existing name, loaded or not, is refused **[O2]**, also a folder that already holds something: `import` is the way to that one. **The name of a deleted world is free,** whether that world is kept or not (5.4).
 - **The command answers at once.** The world is prepared beside the tick; players go on playing. When it is ready, the sender is told, with the time it took and a click that leads there.
 - Until it is ready, the name is taken and a teleport there waits for it (7.4).
 - A server that dies in between makes the world again at the next start or removes the attempt; there is never half a world.
@@ -202,8 +203,8 @@ An idle world costs a little of every tick and some megabytes (18.3). Servers wi
 
 ### 4.5 At the start
 
-- Worlds with `auto-load` are loaded at the start, those players left in first. *Proposal:* the server is open for players as soon as the main world is there; the others follow beside the tick, and somebody who joins into one of them waits for it (8.3). `world.wait-for-worlds = true` opens the server only when all are there, as in the original.
-- **What was unfinished is finished first:** see 5.5.
+- Worlds with `auto-load` are loaded at the start, those players left in first. The server is open for players as soon as the main world is there; the others follow beside the tick, and somebody who joins into one of them waits for it (8.3). `world.wait-for-worlds = true` opens the server only when all are there, as in the original.
+- **What was unfinished is finished first:** see 5.6.
 
 ### 4.6 Generators
 
@@ -221,7 +222,7 @@ An idle world costs a little of every tick and some megabytes (18.3). Servers wi
 
 All three move folders. **They follow the same four rules:**
 
-1. **The intent is written down first,** then done. A server that dies at any point finishes or undoes it at the next start (5.5).
+1. **The intent is written down first,** then done. A server that dies at any point finishes or undoes it at the next start (5.6).
 2. **A folder is copied under another name** and gets its own only when it is complete. Half a copy never looks like a world.
 3. **A folder is taken away by renaming,** in one step, not by deleting file by file.
 4. **Reading, copying and deleting files happens beside the tick,** at most `files.copy-speed` (200 MB per second by default) so that saving the other worlds is not held up.
@@ -232,7 +233,7 @@ Before copying, the free space on the disk is compared with the world's size.
 
 > **`/worlds clone <world> <new name> [--reset-world-config] [--reset-gamerules] [--reset-world-border]`** · `soulworlds.core.clone` · common · any
 
-- Copies the world with entry, game rules and border [C]. The copy gets a new identity; last positions and beds of players belong to the original alone.
+- Copies the world with entry, game rules and border [C]. The copy gets an identity of its own; last positions and beds of players belong to the original alone.
 - **A world that is not loaded** is copied beside the tick, whatever its size.
 - **A loaded world** changes while it is copied, and files that belong together would not fit. The original writes the whole world and copies it inside one tick **[O1]**. Here:
   - *Goal:* the server hands out a consistent state while the world runs on. **This waits for Soulshale:** plugins cannot ask for it yet.
@@ -244,24 +245,64 @@ Before copying, the free space on the disk is compared with the world's size.
 
 - Makes the world anew: with the same seed, with a new random one (`--seed` alone) or a given one. Properties, game rules and border stay unless a switch says otherwise [C].
 - With `--remove-players` the players inside go out and come back when the new world is ready [C]. They come back to its spawn; the documentation does not say where **[A]**.
-- **The old world is kept** (5.4) until the new one runs, and after that as long as a deleted one. If the new one cannot be made, for example because the generator is missing, the old one is put back.
+- **The world stays the same one for everybody:** it keeps its identity, and with it beds, last positions, inventories, portals, links, groups, anchors and regions.
+- **The old state is kept** (5.4) until the new one runs, and after that as long as a deleted one. If the new one cannot be made, for example because the generator is missing, the old one is put back.
 - Where the spawn is: with the same seed the old one stays, checked for safety; with a new seed the server searches one **[A]**.
-- The answer names what remains from the old world and may surprise: beds, last positions, portals that lead there, and inventories of players (14.6). It offers the command that empties them. **[ours]**
+- The answer names what remains and may surprise: beds that are no longer there, last positions that may lie in rock, portals that lead there, and inventories of players (14.6). It offers the command that empties them. **[ours]**
 
-### 5.4 Delete
+### 5.4 Delete, bring back, get rid of
 
 > **`/worlds delete <world> [--remove-players [destination]] [--now]`** · `soulworlds.core.delete` · common · any
 
 - Works for loaded and unloaded worlds [WN]. The main world cannot be deleted; the original at least asks for it **[O3]**.
-- *Proposal* (decision 3): **the world is gone for players at once, but its folder is kept for 24 hours** in SoulWorlds' folder `deleted/`, then it is deleted beside the tick. `deleted-worlds.keep-for` changes the time, 0 deletes at once as the original does; `--now` does it for one world. The answer says until when it can be brought back and how much disk space it takes.
+- **The world is gone for players at once, but it is kept for 24 hours** in SoulWorlds' folder `deleted/`, then it is deleted beside the tick. `deleted-worlds.keep-for` changes the time, 0 deletes at once as the original does; `--now` does it for one world. The answer says under which number and until when it can be brought back, and how much disk space it takes.
 - `deleted-worlds.at-most` (20 GB) limits the space; the oldest goes first. The newest is never removed for it before one hour has passed.
+- **A kept world never blocks its name.** Its folder has left the place of the world, and nothing of it is listed under the name any more except by `deleted`. As soon as `delete` has answered, `create`, `clone` and `import` take the same name, without a restart. The new world is another one: section 5.5.
 
-> **`/worlds deleted`**, **`/worlds restore <world> [as <new name>]`** · `soulworlds.core.restore` · common · any **[ours]**
+> **`/worlds deleted`** · `soulworlds.core.restore` · common · any **[ours]**
 
-- Lists deleted and regenerated worlds that are still there, and brings one back with its entry, game rules, portals and links.
-- If a world of this name exists again (after `regen`), the two change places after a confirmation.
+- Lists the kept worlds, newest first: number, former name, environment, whether it was deleted or regenerated and when, until when it stays, size. A click on a line fills in `restore`.
+- **Each has a number,** `#1`, `#2` and so on, counted up and never used twice. So several worlds with the same former name can be told apart.
 
-### 5.5 After a crash
+> **`/worlds restore <world | #number> [as <new name>]`** · `soulworlds.core.restore` · common · any **[ours]**
+
+- Brings a world back with everything 5.5 lists. It is loaded if it was loaded before.
+- **A name** means the kept world that was called so. If there are several, nothing happens; the answer lists them with number, date and size, and a click chooses one.
+- **If the name is taken again,** nothing happens at first either. The answer names both ways, each with a click: `as <new name>`, or an exchange, in which the present world is kept in its place and gets a number of its own. The exchange needs the confirmation of 2.5. That is also the way back after a `regen`.
+
+> **`/worlds purge-deleted <world | #number | *>`** · `soulworlds.core.purgedeleted` · common · any **[ours]**
+
+- Deletes kept worlds for good, at once: one by its number, all of a former name, or all there are. It asks first and names each with number and size. They are gone from the list with the answer; the files follow beside the tick.
+- It never touches a world that is not in the list of `deleted`. The word is that of `purge-entities` with what is meant; `purge` alone removed beings in earlier versions of the original.
+
+All three suggest the former names and the numbers.
+
+**What the server does not allow yet.** Soulshale keeps some data of every name it has had loaded since its start. Therefore a world called `arena` can be followed by another `arena` of the **same environment** in the same run, but not by one of another environment, for example a Nether after a normal world. This concerns `create`, `clone`, `import` and `restore`. SoulWorlds sees it before it changes anything and says so, with the two ways: another name, or the same name after a restart. Soulshale is asked to change it.
+
+### 5.5 A new world with an old name
+
+A name can mean several worlds one after another. Everything that belongs to a *world* follows its identity, not its name:
+
+| | After `delete` | A new world with this name | After `restore` |
+|---|---|---|---|
+| Properties, game rules, border, spawn, time and weather | kept with the world | begins with the defaults | as before |
+| Portals in it, its links to other worlds | kept with the world | has none | as before |
+| Membership in groups that name it | ends; the group itself stays | belongs to a group only if one of its patterns fits | member again of those groups that still exist |
+| Inventories of a world without a group | stay with the players, set aside for this world | everybody begins with nothing | as before |
+| Inventories of a group | belong to the group | those of its group, if a pattern makes it a member | untouched |
+| Last position in it | set aside | nobody has one. Whoever left the game in the old world joins as if the world were not loaded (8.3) | valid again |
+| Bed or respawn anchor in it | set aside; the rules of 8.4 hold | nobody has one | valid again, unless the player has got another one meanwhile |
+| Anchors (7.5) in it | stay in the list, marked | do not lead into it; `anchor set` gives the name a new place | work again |
+| Texts that **name** it: destinations of portals, `e:` places, `respawn-world`, `join-destination`, blacklists, links that lead to it | stay and lead nowhere | lead into the new world, because they name it. `create` lists them | lead into it |
+| Regions, plots, history of edits | each plugin sets them aside for this world (22) | none | as before |
+
+- **`regen` changes nothing of this:** the world keeps its identity (5.3).
+- **`remove` and `import`** of the same folder keep it as well.
+- **`restore … as <new name>`** takes along what belongs to the world; texts that name the old name stay as they are. If another world has its identity now, which is so after `regen`, the one brought back gets an identity of its own and with it nothing that belongs to players.
+- What belongs to a world that has been deleted for good is dropped from a player's data at their next visit.
+- Plugins that know nothing of this and store something by the name of the world alone will find it again in the new one. We cannot change that.
+
+### 5.6 After a crash
 
 | The server died while | At the next start |
 |---|---|
@@ -270,6 +311,7 @@ Before copying, the free space on the disk is compared with the world's size.
 | regenerating, before the old folder was moved | nothing has happened |
 | regenerating, afterwards | the new world is made; if that fails, the old one is put back |
 | deleting | the deletion is finished; the folder is in `deleted/` |
+| restoring or exchanging | it is finished; each folder is in exactly one of the two places at any time |
 | emptying `deleted/` | goes on |
 
 ## 6. Properties of a world
@@ -381,7 +423,7 @@ A destination is a text that commands, portals, signs and settings understand al
 
 > **`/worlds anchor set <name> [location]`**, **`list`**, **`delete <name>`** · `soulworlds.core.anchor.<create | list | delete>` · common · any
 
-Named places with direction; `set` on an existing name moves it [AN]. An anchor in a world that is gone stays in the list, marked, and works again when the world is back.
+Named places with direction; `set` on an existing name moves it [AN]. An anchor in a world that is gone stays in the list, marked, and works again when the world is back; it does not lead into a new world of the same name (5.5).
 
 ## 8. Spawn, joining, respawning
 
@@ -404,6 +446,7 @@ The server puts somebody whose world is missing into the main world **at the sam
 
 - loads the world while the login waits, if it may load by a visit (4.4) or is about to be loaded at the start; at most `spawn.wait-on-join` (5 seconds);
 - otherwise sends the player to the join destination or the main world's spawn, with the inventory that belongs there (14.4). The place in the missing world is kept as last position.
+- does the same if the world they left has been deleted and another one has its name now (5.5).
 
 ### 8.4 Respawning
 
@@ -651,7 +694,7 @@ Off by default. When it is on [IL]:
 
 ### 14.6 Worlds that are made anew
 
-`regen` and `delete` do not touch what players carry in the group; the original does not either and its documentation gives a command for it [IE]. Our answer to `regen` offers `bulkedit playerprofile clear @all world=<name>` with a click.
+What a world without a group has for itself belongs to its identity, so a new world with an old name begins empty (5.5). `regen` and `delete` do not touch what players carry in the group; the original does not either and its documentation gives a command for it [IE]. Our answer to `regen` offers `bulkedit playerprofile clear @all world=<name>` with a click.
 
 ### 14.7 Nothing is lost, nothing is doubled
 
@@ -673,7 +716,7 @@ Takes over the players from the folder of a world copied from another server int
 
 Part `signs`, *later*.
 
-- **Sign:** `[mv]` on the second line, a destination on the third [SG]. A right click travels. Ours is `[world]` *(Proposal)*; `signs.words` accepts others, and with the import `[mv]` is added, because thousands of signs stand on existing maps and nobody can change them all. The word on a sign is not a command.
+- **Sign:** `[mv]` on the second line, a destination on the third [SG]. A right click travels. Ours is `[world]`; `signs.words` accepts others, and with the import `[mv]` is added, because thousands of signs stand on existing maps and nobody can change them all. The word on a sign is not a command.
 - **Portal style:** a sign next to a Nether portal makes the portal lead to the destination [SP].
 - **Redstone:** `[A:5:UP]` on the first line sends animals (`A`), monsters (`M`), players (`P`) or `ALL` within that distance when the sign is powered [SR].
 - `soulworlds.signportal.create`, `.use`, `.validate`. A valid sign turns green, an invalid one red.
@@ -687,18 +730,18 @@ Part `signs`, *later*.
 | `config.toml` | everything for the whole server, with a section for each part |
 | `worlds.toml` | the worlds with their properties |
 | `anchors.toml`, `portals.toml`, `links.toml`, `groups.toml` | what their names say |
-| `deleted/` | deleted worlds until they expire (5.4) |
-| `work/` | what is unfinished: intents and copies (5.5) |
+| `deleted/` | kept worlds until they expire (5.4), each in a folder with its number, with everything needed to bring it back. If the worlds are on another disk than the plugin's folder, this one and `work/` lie in `<level-name>/soulworlds/` |
+| `work/` | what is unfinished: intents and copies (5.6) |
 | `lang/<language>.json` | texts |
 
-- *Proposal* (decision 6): TOML instead of the original's YAML, as in our other plugins; names and defaults are the original's.
+- TOML instead of the original's YAML, as in our other plugins; names and defaults are the original's.
 - Files are written beside the tick, first complete under another name, then put in place. The last five versions are kept.
 - A file edited by hand keeps its comments and order. It counts after `/worlds reload`, which names what has changed.
 - What a player has in other groups is in the server's player data (14.7).
 
 ### 16.2 The parts
 
-`parts.portals`, `parts.netherportals`, `parts.inventories` (and later `parts.signs`): `true` or `false`. *Proposal* (decision 2): one plugin, all parts in it.
+`parts.portals`, `parts.netherportals`, `parts.inventories` (and later `parts.signs`): `true` or `false`. It is one plugin with all parts in it.
 
 - **A part that is off** has no commands, no handlers, no files, and costs nothing.
 - `portals` and `netherportals` are on from the start; both do nothing noticeable until there is a portal or a second Nether.
@@ -780,13 +823,13 @@ The import names each of these if its value differs from the default.
 
 ### 17.2 Events
 
-Before (may be refused) and after: creating, loading, unloading, cloning, regenerating, removing, deleting a world; a property that changes; a teleport to a destination; a portal that is used; a change of inventories. A plugin that nobody listens to costs nothing.
+Before (may be refused) and after: creating, loading, unloading, cloning, regenerating, removing, deleting, restoring a world, and when a kept one is gone for good; a property that changes; a teleport to a destination; a portal that is used; a change of inventories. A plugin that nobody listens to costs nothing.
 
 ### 17.3 Functions
 
 After the rules all our plugins share: list and data of worlds, properties, create, load, unload, clone, regenerate, delete (as an order that reports its end), destinations read and travelled to, portals and links, groups and what a player has in one. **Extensions:** kinds of destinations, actions of portals, shares, suggestions for generators.
 
-- **`worlds.claim`:** a plugin says "I manage the worlds `plot_*`". SoulWorlds then does not list them among its own, does not unload or delete them, and gives them no inventories of their own but those of the group the plugin names. SoulPlots needs this.
+- **Claiming worlds:** a plugin says "I manage the worlds `plot_*`". SoulWorlds then does not list them among its own, does not unload or delete them, and gives them no inventories of their own but those of the group the plugin names. SoulPlots needs this.
 
 **Java plugins that build on Multiverse** do not find it with SoulWorlds. Imitating its Java interface would be a project of its own. Such servers can go on running the original on Soulshale.
 
@@ -802,8 +845,8 @@ After the rules all our plugins share: list and data of worlds, properties, crea
 | **Import, load** | look at the folder, read spawn and settings | registering | 2 ms | as above. **A conversion of the format would run in the tick;** 4.2 excludes it |
 | **Unload** | writing the chunks | taking the world out | 5 ms | **saves and waits for the disk in the tick** (reported). Until it changes, SoulWorlds has the world saved before and unloads when little is left to write |
 | **Clone** | copying | hand-out of a consistent state | 2 ms | **no way to get one from a loaded world:** 5.2 |
-| **Regenerate** | the same as unload and create | renaming the folder, registering | as these | |
-| **Delete** | deleting files, hours later | renaming the folder | 1 ms | a plugin does it with the files itself |
+| **Regenerate** | renaming the folder; the same as unload and create | registering | as these | |
+| **Delete, restore** | renaming the folder; deleting files, hours later | unload and load | as these | a plugin does it with the files itself. A name can be used again in the same run, but only for the same environment (5.4) |
 | **Back up one world** | copying | consistent state | 2 ms | only the whole server at once |
 | **Safe place** | loading the chunks | looking at up to 343 places in memory | 0.1 ms per player | chunks can be requested without waiting |
 | **Teleport** | loading world and chunks | the step from world to world | 0.2 ms per player | the player stays in the old world until the new place is ready |
@@ -870,7 +913,7 @@ Whether the goals can be met depends partly on Soulshale (18.1). They count for 
 | **T9** 1,000 known, 20 loaded worlds | below 5 MB for SoulWorlds, start below 1 s longer than with 20 | |
 | **T10** 50,000 imported players with four sets each | below 10 minutes, no tick above 50 ms | |
 | **T11** Stored size of a set with 41 ordinary items | below 4 KB | |
-| **T12** Killing the server at any point of 5.5 and 14.4, a thousand times | nothing lost, nothing doubled | the test decides about the release |
+| **T12** Killing the server at any point of 5.6 and 14.4, a thousand times | nothing lost, nothing doubled | the test decides about the release |
 
 ## 20. Differences from the original
 
@@ -880,7 +923,8 @@ Whether the goals can be met depends partly on Soulshale (18.1). They count for 
 | One plugin with parts instead of five | one command, one help, one start; nothing to keep in step. A part that is off costs nothing |
 | Creating, copying, regenerating and deleting answer at once and work beside the tick | speed, the reason for this plugin |
 | The server opens before all extra worlds are loaded | speed; a setting brings the other back |
-| Deleted and regenerated worlds are kept for 24 hours; `restore`, `deleted` | loss of data; a setting switches it off |
+| Deleted and regenerated worlds are kept for 24 hours; `deleted`, `restore`, `purge-deleted` | loss of data; a setting switches it off |
+| A new world with the name of a deleted one takes over nothing of it: no portals, groups, inventories, beds, last positions, anchors | loss of data: otherwise what belongs to the kept world would be overwritten, and players would appear in the rock of the new one |
 | Unfinished work is finished or undone after a crash | loss of data |
 | The main world cannot be deleted | loss of data |
 | `clone` refuses a loaded world with players inside, and unloads one without for the time of copying | Soulshale, until it hands out a consistent state; otherwise the copy could be damaged |
@@ -900,7 +944,7 @@ Whether the goals can be met depends partly on Soulshale (18.1). They count for 
 | One setting for the names of Nether and End | two that must agree would be a trap |
 | A changed language file counts after `reload` | nothing speaks for a restart |
 | Worlds of other plugins can be left out | addition; needed for plots with worlds of their own |
-| Settings in TOML (*Proposal*) | as in our other plugins; mistakes are found with their line, comments stay |
+| Settings in TOML | as in our other plugins; mistakes are found with their line, comments stay |
 | `dumps` uploads nothing | privacy |
 | No `group` menu in the chat, no `cache` commands, no `bulkedit globalprofile`, `migrate` | `create-group` and its relatives do the first; there is no cache, no global profile and one format |
 | Bonus chest, own flat layers, single biome come later | Soulshale |
@@ -968,31 +1012,30 @@ There already: commands, settings, messages, finding a world by name, selection 
 ### 22.2 SoulPlots
 
 - Plot worlds are created by SoulPlots with its generator. SoulWorlds lists them, gives them properties and inventories, and can load and unload them.
-- `regen`, `clone` and `delete` ask SoulPlots first, because plots and owners belong to the world. A refusal names the command of SoulPlots.
+- `regen`, `clone`, `delete` and an exchange by `restore` ask SoulPlots first, because plots and owners belong to the world. A refusal names the command of SoulPlots.
 - Plots that are worlds of their own: SoulPlots claims them (17.3) and does loading, unloading and joining itself, or uses 4.4 and 8.3. Both plugins must not do it at once; SoulPlots' plan decides.
 
 ### 22.3 SoulGuard
 
-- Regions belong to a world by its key. `clone` offers to copy them, `delete` and `regen` keep them with the deleted world, `restore` brings them back. This needs an event with old and new world (17.2), nothing more.
+- Regions belong to a world by its key today. They have to follow its identity: SoulGuard notes it beside the regions, sets them aside when a world with another one appears under the name, and takes them back with the old one. It needs no SoulWorlds for that, because every plugin can ask the server for the identity. After `regen` the regions stay.
+- `clone` offers to copy them. This needs an event with old and new world (17.2).
 - Both can set game mode and flight. **The region wins inside, the world everywhere else;** SoulGuard gives back the world's value on leaving.
 - Protection does not come from SoulWorlds. `access` is a rule for entering a world, not for building.
 
 ### 22.4 SoulEdit
 
-- Its history of a world is dropped when the world is deleted or regenerated, because undoing would write old blocks into a new world. It hears of it by the event.
+- Its history of a world is dropped when the world is deleted or regenerated, because undoing would write old blocks into a new world. It hears of it by the event; a world with another identity than the noted one counts as deleted.
 - Its selection makes portals (13.1).
 
 ### 22.5 The WASM build
 
 - **Can:** list, properties, destinations, teleports, portals, links, inventories, as far as the server's calls go.
 - **Cannot:** everything that touches folders of worlds: clone, regenerate, delete, look at a folder before importing, `deleted/`. A plugin in the sandbox sees only its own folder.
-- *Proposal* (decision 5): keep the code free of anything that hinders WASM, publish the package only when Soulshale has calls to delete and copy a world. A manager of worlds that cannot delete one is of little use.
+- **No WASM package for now.** The code stays free of anything that hinders one; it is published when Soulshale has calls to delete and copy a world. A manager of worlds that cannot delete one is of little use.
 
 ## 23. The first version and what can come later
 
 ### 23.1 The first version
-
-*Proposal* (decision 4):
 
 | Part | In the first version |
 |---|---|
@@ -1011,7 +1054,7 @@ There already: commands, settings, messages, finding a world by name, selection 
 | Sign portals | rare; portals do the same and more. Their place is kept (section 15) |
 | `economy` as a share | the original calls it flawed itself [IS]; it cannot be made safe with a balance another plugin keeps |
 | `recipes`, `advancements`, `game_statistics` as shares | the server keeps them in files of their own, not in the record of 14.7; a crash in between could mix them. Comes when Soulshale changes them together, or with the restriction in writing |
-| Functions and extensions for other plugins (17.3) | after placeholders and events; `worlds.claim` comes when SoulPlots needs it |
+| Functions and extensions for other plugins (17.3) | after placeholders and events; claiming worlds comes when SoulPlots needs it |
 | `dumps` as a file, share of the tick in `usage` | convenient, not needed for moving over |
 | Suggestions for settings of generators | needs plugins that offer them |
 
@@ -1023,6 +1066,7 @@ There already: commands, settings, messages, finding a world by name, selection 
 | Unload without the tick waiting for the disk | reported |
 | Bonus chest; flat worlds with layers of one's own; single biome | switches when creating |
 | More than 1,024 different worlds between two starts | reported |
+| A new world of another environment under the name of a deleted one, without a restart | the server remembers the environment of each name (5.4) |
 | Game rules, time, weather and difficulty per world without an operator changing a setting | a plugin that can ask for it |
 | WASM package | calls to delete and copy a world |
 
@@ -1049,14 +1093,15 @@ There already: commands, settings, messages, finding a world by name, selection 
 
 ## 25. Decisions on the scope
 
-Open, each with what this document assumes:
+Settled on 2026-12-24; the sections named follow them.
 
 1. **Names of the commands:** `/worlds`, short `/wo`, besides `/soulworlds`; `/wtp` and `/wspawn`. (2.1)
 2. **One plugin** with parts that can be switched off, not five. (16.2)
-3. **Deleted worlds stay for 24 hours** and can be brought back; a setting changes it. (5.4)
+3. **Deleted worlds stay for 24 hours** and can be brought back; a setting changes it. A kept world never blocks its name, and a command gets rid of it at once. (5.4, 5.5)
 4. **First version** with worlds, links, portals and inventories; sign portals later. (23)
-5. **WASM:** no package until plugins there can delete and copy worlds. (22.5)
-6. **Settings files in TOML** instead of YAML. (16.1)
+5. **No WASM package** until plugins there can delete and copy worlds. (22.5)
+
+Settings files are TOML instead of YAML, as in our other plugins. (16.1)
 
 ## 26. Commands and permissions at a glance
 
@@ -1076,6 +1121,7 @@ All permissions begin with `soulworlds.`; the original's with `multiverse.`. "Wo
 | debug | | core.debug | |
 | delete | | core.delete | |
 | deleted, restore **[ours]** | | core.restore | |
+| purge-deleted **[ours]** | | core.purgedeleted | |
 | dumps *(later)* | | core.dumps | |
 | entity-spawn-config info, modify | | core.entityspawnconfig.info, .modify | yes |
 | gamerule list, set, reset | | core.gamerule.list, .set | yes |
@@ -1169,4 +1215,4 @@ Read on 2026-12-24, all below `https://mvplugins.org/`.
 | [SR] | `signportals/fundamentals/redstone-teleporting` |
 | [WN] | `mv5/whats-new/multiverse-core`, `mv5/whats-new/multiverse-inventories` |
 
-Versions and licences: the projects' pages on https://github.com/Multiverse and https://modrinth.com, 2026-12-24. Soulshale: `docs/worlds.md`, `docs/plugins*.md`, `docs/migration.md`, `docs/architecture/travel.md` and the plugin interface of the development version `e060d9931`.
+Versions and licences: the projects' pages on https://github.com/Multiverse and https://modrinth.com, 2026-12-24. Soulshale: `docs/worlds.md`, `docs/plugins*.md`, `docs/migration.md`, `docs/architecture/travel.md` and the plugin interface of the development version `e060d9931`, for 5.4 and 5.5 also `37cba522a`.
