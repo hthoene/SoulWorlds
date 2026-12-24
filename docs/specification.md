@@ -1,0 +1,1172 @@
+# SoulWorlds: behaviour specification
+
+This document says **what** SoulWorlds does, not how; that belongs in the architecture plan, which follows. SoulWorlds replaces Multiverse ("the original") on Soulshale servers: Multiverse-Core and its add-ons Portals, NetherPortals, Inventories and SignPortals. Names of subcommands, properties and settings, defaults and effects follow what its users know; every description, algorithm and text here is our own. SoulWorlds deviates only for a compelling reason: licence, Soulshale, clearly better speed, or loss of data. Section 20 lists every such difference with its reason.
+
+**The one demand above all others: nothing may hold up the server's tick.** The original does its work on worlds inside the tick, and everybody on the server waits for it (section 19.1 has times). Section 18 says for every operation what runs beside the tick and what does not.
+
+State of the original, December 2026: Core 5.9.0, Portals 5.3.0, NetherPortals 5.1.0, Inventories 5.3.7, SignPortals 5.0.4. Only its public documentation was read, never its source. On 2026-12-24 all five ran on a test server and were watched from outside with scripted players; section 21.2 lists what was seen. Sign portals were not tried there.
+
+## Contents
+
+1. How to read the entries
+2. Common rules
+3. Worlds: what they are and where they lie
+4. Creating, importing, loading, unloading
+5. Copying, regenerating, deleting
+6. Properties of a world
+7. Destinations and teleports
+8. Spawn, joining, respawning
+9. Who may go where
+10. Beings: what may spawn, removing them
+11. Game rules, world border, information
+12. Nether and End links
+13. Portals
+14. Inventories per group of worlds
+15. Sign portals
+16. Settings, storage, moving over from Multiverse
+17. What SoulWorlds offers other plugins
+18. Nothing holds up the tick
+19. Goals
+20. Differences from the original
+21. Where the public documentation is silent or contradicts itself
+22. SoulKit, our other plugins and the WASM build
+23. The first version and what can come later
+24. Licence
+25. Decisions on the scope
+26. Commands and permissions at a glance
+27. Sources
+
+---
+
+## 1. How to read the entries
+
+Commands look like this:
+
+> **`/worlds clone <world> <new name> [--reset-gamerules]`** · `soulworlds.core.clone` · common · any
+
+- `<x>` is required, `[x]` optional, `a | b` a choice, `--x` a switch that may stand anywhere behind the subcommand.
+- **Importance:** `common` (most servers use it), `rare` (specialists).
+- **Sender:** `any` (also the console), `world` (the console too, if it names a world), `player` (needs a body).
+- **First version:** everything is meant for the first version unless it is marked *later*; section 23 gives the reasons.
+- ***Proposal*** marks what is not decided yet. The text describes the proposed answer; section 25 lists all of them.
+- **[A]** marks an assumption: the public documentation is silent or unclear there. The text states what users expect.
+- **[O1]**, **[O2]** … mark behaviour that was **observed** on a server with the original; section 21.2 lists the observations. Where they contradict the documentation, what was observed counts.
+- **[ours]** marks an addition the original does not have.
+- Letters in brackets such as [C] name the public page, see section 27.
+
+Words used throughout:
+
+- A world is **known** if SoulWorlds has an entry for it, and **loaded** if the server runs it at the moment.
+- The **main world** is the server's own (`level-name`) with its Nether and End.
+- A **group** is a set of worlds that share what a player carries (section 14).
+- **Beside the tick** means on another thread, while the server goes on.
+
+## 2. Common rules
+
+### 2.1 Names of commands
+
+*Proposal* (decision 1). The original's commands begin with `mv`, short for its name. Ours are not named after it.
+
+| Ours | What | The original's |
+|---|---|---|
+| `/worlds …` | the command everybody uses | `/mv …` |
+| `/wo …` | the same, short | `/mv …` |
+| `/soulworlds …` | the same under the plugin's name; always works, also if another plugin owns the two above | `/mv …` |
+| `/worlds portals …`, short `/wo p …` | portals | `/mvp …` |
+| `/worlds netherportals …`, short `/wo np …` | links of Nether and End portals | `/mvnp …` |
+| `/worlds inventories …`, short `/wo inv …` | groups and inventories | `/mvinv …` |
+| `/wtp …` | `/worlds tp …` | `/mvtp …` |
+| `/wspawn …` | `/worlds spawn …` | `/mvspawn …` |
+
+- **What follows after these words is the original's, letter for letter.** Somebody who knows `/mv create arena normal --seed 5` types `/worlds create arena normal --seed 5`. One rule instead of a table to learn, and one tree of commands with one help.
+- **Why not `/world`:** Soulshale's proxy uses it for personal worlds, and at least two other world plugins do. Taken as well, according to public command lists: `/mw`, `/myworlds`, `/wm`, `/worldmanager`, `/w` (Vanilla's whisper), `/wlist`, `/wcreate`, `/swm`; `/sw` is common for games. For `/worlds`, `/wo`, `/wtp` and `/wspawn` we found no other owner.
+- If a plugin that loaded earlier owns one of the names, it keeps it (Soulshale skips the later one), and the console says which.
+- `commands.short-names = false` switches `/wo`, `/wtp` and `/wspawn` off. `commands.extra-names` (empty by default) gives the main command further names an operator chooses, for a server whose players are used to something else. **[ours]**
+- The original can also show old forms with the subcommand grown on, such as `/mvcreate` [CF]. We have none of them besides the two above.
+
+### 2.2 Arguments
+
+- Arguments are separated by spaces; quotes keep spaces together (aliases, messages). Two dashes start a switch; the documented one-letter forms work as well: `-r` for `--remove-players`, `-b` for `--bidirectional`, `-c`, `-f`, `-i`, `-a`.
+- A missing, surplus or unknown argument is an error that names it and shows the usage. Nothing is changed then.
+- Every argument has suggestions: worlds the sender may see, destinations, properties with fitting values, portals, groups, shares, generators, online players. With `command.simplified-destination-tab-completion` only names of worlds are suggested as destinations [CF].
+- A world that is left out is the one the sender stands in; the console has to name one.
+
+### 2.3 Which world is meant
+
+- A world has a **name** (`arena`), a **key** (`minecraft:arena`) and perhaps an **alias** (`&aThe Arena`). Commands take each of them; the name wins over an alias. Aliases count only with `command.resolve-alias-name`, on by default [CF]; colours in them are ignored when comparing. If several worlds have the same alias, the first by name is meant.
+- The dimensions of the main world are called by the server's usual names: `world`, `world_nether`, `world_the_end` for `level-name = world`. This is SoulKit's rule for all our plugins, so SoulGuard, SoulPlots and SoulEdit call a world the same.
+- Upper and lower case do not matter.
+
+### 2.4 Lists
+
+- Lists come in pages of 8 lines in the chat and complete on the console. `--page <n>` and `--filter <text>` work everywhere the original has them; the filter is a part of the text or a regular expression [WN].
+- A regular expression is limited in size and steps, so that nobody can hold up a thread with one. **[ours]**
+
+### 2.5 Confirmation
+
+> **`/worlds confirm [number]`** · `soulworlds.core.confirm` · common · any
+
+- `delete`, `regen`, `restore` over an existing world, and commands that change the inventories of many players ask first. The question names what will be lost: world, size on the disk, how many players have a last position or bed there. **[ours: the size]**
+- The answer needs a number of three digits and has to come within 30 seconds [O3]. A click on the question fills it in.
+- `command.confirm-mode`: `enable` (everybody), `player_only`, `disable_command_blocks`, `disable_console`, `disable`. `command.use-confirm-otp` and `command.confirm-timeout` as in the original [CF].
+- What was asked is checked again when it is confirmed: a world somebody has renamed, unloaded or entered since then leads to a new question. **[ours]**
+
+### 2.6 Messages
+
+- All texts are ours, in language files, English by default, the client's language where a file exists (`messaging.per-player-locale`, `messaging.default-locale`). A changed text counts after `/worlds reload`; the original needs a restart [L].
+- Colours follow the original **[O14]**: headings of lists gold, page line grey, normal worlds green, Nether worlds red, End worlds aqua; success green with values blue, failures red; labels aqua and values white in `info`; portals and groups aqua with gold labels. Section `colors` of the settings changes them.
+- **Long work reports itself:** at once that it has begun, every few seconds how far it is if it takes longer than five seconds, and its end with the time it took. If the player has gone, the end is on the console.
+- Colour codes in texts of operators (aliases, portal messages) are `&a` as in the original and hexadecimal `&#rrggbb`.
+
+### 2.7 When something fails
+
+- **`worlds.toml` cannot be read:** no world is loaded, unloaded, changed or deleted by SoulWorlds until it is repaired. The damaged file is never written over. The console names file, line and key. Players stay where they are; worlds the server has loaded itself stay loaded.
+- **A world cannot be loaded** (folder missing, damaged, generator missing): the others load anyway. `list` shows it with the reason. Its entry stays.
+- **An entry with a value we do not know** keeps it unchanged and does not apply it; it is named on the console.
+- **`/worlds reload` with a faulty file:** the old settings stay in force.
+- **The player data of somebody cannot be read:** see 14.7. Nothing of it is overwritten.
+
+## 3. Worlds: what they are and where they lie
+
+- One world is one dimension, as on Paper: `arena`, `arena_nether` and `arena_the_end` are three worlds that belong together by their names (12.1).
+- **Names** consist of the letters a to z, digits, `_`, `-` and `.`. Capitals are kept for display; the key is in lower case, so `Arena` and `arena` cannot both exist **[O2]**. Spaces are refused with a hint at aliases **[O2]**.
+- **Keys of other namespaces:** `/worlds create myplugin:arena normal` makes a world with this key [CR]. Its name is `myplugin_arena`.
+- **Folder:** Soulshale keeps extra worlds as `<level-name>/dimensions/<namespace>/<name>/`, the place Paper 26 uses. A world in a folder of its own from older servers stays there and is loaded from there. SoulWorlds never guesses a folder; it asks the server.
+- **What an entry holds:** key, name, environment, generator, seed, whether structures are generated, and the properties of section 6. Seed and generator are only shown; changing them would break the world [P].
+- **Known without being created here:** the main world's dimensions (`world.auto-import-default-worlds`) and worlds other plugins or the server's own settings load (`world.auto-import-3rd-party-worlds`), both on as in the original [CF]. Such an entry begins with the defaults.
+  - **Worlds that other plugins manage in great numbers stay out of it,** such as one world per plot in SoulPlots: a plugin can say so (17.3), and `world.auto-import-ignore` takes patterns (`plot_*`). **[ours]** Otherwise the list would fill up with thousands of entries.
+- **Worlds the server's settings declare** (`[extra-worlds]` in `soulshale.toml`; the first start in a Paper folder puts Multiverse's worlds there) are loaded by the server itself. SoulWorlds takes them over as they are. Deleting or removing one says that the entry in `soulshale.toml` has to go too, because the server would otherwise make the world again, empty, at the next start; it refuses until that has happened.
+
+## 4. Creating, importing, loading, unloading
+
+### 4.1 Create
+
+> **`/worlds create <name> <normal | nether | the_end> [switches]`** · `soulworlds.core.create` · common · any
+
+| Switch | Effect |
+|---|---|
+| `--seed <seed>` | number or text, as in `server.properties`; random without it |
+| `--generator <name[:id]>` | a plugin's generator (4.6) or one of Soulshale's (`void`) |
+| `--world-type <normal, flat, amplified, large_biomes>` | only with `normal` [C] |
+| `--no-structures` | no villages, temples and so on |
+| `--no-adjust-spawn` | the spawn stays where the server puts it (8.1) |
+| `--force-spawn-position <x,y,z[:pitch:yaw]>` (`-f`) | the spawn is given, not searched. Also makes creating faster |
+| `--generate-bonus-chest` (`-c`) | *later*, Soulshale places none yet |
+| `--biome @single:<biome>` | one biome everywhere. *Later*, see 4.6 |
+| `--generator-settings <json>` | layers and biome of a flat world, in Vanilla's form. *Later*, see 4.6 |
+| `--properties <a=b,c=d>` | properties (section 6) from the first moment |
+
+- An existing name, loaded or not, is refused **[O2]**, also a folder that already holds something: `import` is the way to that one.
+- **The command answers at once.** The world is prepared beside the tick; players go on playing. When it is ready, the sender is told, with the time it took and a click that leads there.
+- Until it is ready, the name is taken and a teleport there waits for it (7.4).
+- A server that dies in between makes the world again at the next start or removes the attempt; there is never half a world.
+- `world.create-limit-at-once` (1): further ones wait in a queue. **[ours]**
+
+### 4.2 Import
+
+> **`/worlds import <name> <normal | nether | the_end> [--generator <name[:id]>] [--biome …] [--no-adjust-spawn] [--skip-folder-check]`** · `soulworlds.core.import` · common · any
+
+- Takes a world whose folder is there but which has no entry: copied from another server, downloaded, or removed with `remove`. The folder is either at the world's place (section 3) or, as downloads come, `<name>/` in the server's folder.
+- **Before it is opened, the folder is looked at beside the tick:** is there a world, of which environment, from which Minecraft version, in which format, with which generator? What was typed and what is there must agree; the original only warns in its documentation that bad things happen otherwise [C]. `--skip-folder-check` skips this.
+- A world older than the server can read is refused with the way to upgrade it. If it is in another format than the server's and would be converted while opening, the answer says how large it is and that it has to be converted at a start, not while people play. Nothing is converted inside a tick.
+- Player data inside the folder are not used by the server. `/worlds inventories playerdata import` takes them over (14.8).
+- A folder copied from this very server has the identity of its original; SoulWorlds gives the copy a new one before it is opened, otherwise the server refuses it.
+
+### 4.3 Load and unload
+
+> **`/worlds load <world> [--skip-folder-check]`** · `soulworlds.core.load` · common · any
+>
+> **`/worlds unload <world> [--remove-players [destination]] [--no-save]`** · `soulworlds.core.unload` · common · any
+
+- `unload` keeps the entry; the world comes back with `load`, and after a restart if `auto-load` is on [C].
+- With players inside it is refused with a hint at `--remove-players` **[O4]**. With it, they go to the destination or to the main world's spawn, **each on their own way without holding up anybody**; the world goes once the last one has left. A player who cannot leave within 10 seconds (loading screen, dead) stops the unloading with their name. **[ours]**
+- Also refused: the main world, while a backup or pregeneration works in the world, and if a plugin says no. The reason is told.
+- `--no-save` drops what has changed since the last save; the answer says how old that one is. **[ours]**
+
+> **`/worlds remove <world> [--remove-players [destination]] [--no-unload-bukkit-world] [--no-save]`** · `soulworlds.core.remove` · common · any
+
+- Unloads and forgets the entry; the folder stays. The last entry is kept for `import`, which offers the old properties again. **[ours]** `--no-unload-bukkit-world` leaves the world loaded; it is also called `--keep-loaded`.
+
+### 4.4 Worlds that load when somebody comes **[ours]**
+
+An idle world costs a little of every tick and some megabytes (18.3). Servers with many worlds that are rarely visited need not pay for them:
+
+| Property | Default | Effect |
+|---|---|---|
+| `unload-empty-after` | 0 (never, as in the original) | minutes without players, chunks held by plugins or force-loaded chunks after which the world is unloaded, saved |
+| `load-on-visit` | `auto` | whether a teleport, a portal or a joining player loads the world. `auto`: yes for a world that was unloaded because it was empty, no for one an operator has unloaded; `true` or `false` settle it |
+
+- In the original a teleport into an unloaded world fails **[O4]**; that stays for worlds unloaded by hand.
+- `world.most-loaded` (0, no limit) limits how many extra worlds are loaded at once. If the limit is reached, the world empty the longest goes first; if none is empty, the visit is refused with a reason.
+- Clocks of an unloaded world stand still, crops do not grow. The help text of the property says so.
+
+### 4.5 At the start
+
+- Worlds with `auto-load` are loaded at the start, those players left in first. *Proposal:* the server is open for players as soon as the main world is there; the others follow beside the tick, and somebody who joins into one of them waits for it (8.3). `world.wait-for-worlds = true` opens the server only when all are there, as in the original.
+- **What was unfinished is finished first:** see 5.5.
+
+### 4.6 Generators
+
+> **`/worlds generators [--page] [--filter]`** · `soulworlds.core.generator` · rare · any
+
+- Lists the generators of plugins on this server and Soulshale's own.
+- Soulshale has a `void` generator built in; the original needs another plugin or a flat world without layers [CR].
+- Generators of Java plugins (`Terra`, `VoidGen` …) work where Soulshale's layer for them runs; the name is the plugin's as in the original. A name without a colon is looked up among native ones first.
+- **Flat worlds with layers of one's own and worlds of a single biome** wait for Soulshale: a plugin can only name the ready-made flat world. We could bring a generator of our own, but such a world would then need SoulWorlds for ever, although every other server can open it with Vanilla's settings.
+- Generators with settings for the suggestions, as plugins of the original offer them [WN], come *later*.
+
+## 5. Copying, regenerating, deleting
+
+### 5.1 The common way
+
+All three move folders. **They follow the same four rules:**
+
+1. **The intent is written down first,** then done. A server that dies at any point finishes or undoes it at the next start (5.5).
+2. **A folder is copied under another name** and gets its own only when it is complete. Half a copy never looks like a world.
+3. **A folder is taken away by renaming,** in one step, not by deleting file by file.
+4. **Reading, copying and deleting files happens beside the tick,** at most `files.copy-speed` (200 MB per second by default) so that saving the other worlds is not held up.
+
+Before copying, the free space on the disk is compared with the world's size.
+
+### 5.2 Clone
+
+> **`/worlds clone <world> <new name> [--reset-world-config] [--reset-gamerules] [--reset-world-border]`** · `soulworlds.core.clone` · common · any
+
+- Copies the world with entry, game rules and border [C]. The copy gets a new identity; last positions and beds of players belong to the original alone.
+- **A world that is not loaded** is copied beside the tick, whatever its size.
+- **A loaded world** changes while it is copied, and files that belong together would not fit. The original writes the whole world and copies it inside one tick **[O1]**. Here:
+  - *Goal:* the server hands out a consistent state while the world runs on. **This waits for Soulshale:** plugins cannot ask for it yet.
+  - *Until then:* without players inside, the world is unloaded, copied and loaded again; the answer says so before. With players inside it is refused with a hint at `--remove-players`, which sends them out and brings them back.
+
+### 5.3 Regen
+
+> **`/worlds regen <world> [--seed [seed]] [--reset-world-config] [--reset-gamerules] [--reset-world-border] [--remove-players [destination]]`** · `soulworlds.core.regen` · common · any
+
+- Makes the world anew: with the same seed, with a new random one (`--seed` alone) or a given one. Properties, game rules and border stay unless a switch says otherwise [C].
+- With `--remove-players` the players inside go out and come back when the new world is ready [C]. They come back to its spawn; the documentation does not say where **[A]**.
+- **The old world is kept** (5.4) until the new one runs, and after that as long as a deleted one. If the new one cannot be made, for example because the generator is missing, the old one is put back.
+- Where the spawn is: with the same seed the old one stays, checked for safety; with a new seed the server searches one **[A]**.
+- The answer names what remains from the old world and may surprise: beds, last positions, portals that lead there, and inventories of players (14.6). It offers the command that empties them. **[ours]**
+
+### 5.4 Delete
+
+> **`/worlds delete <world> [--remove-players [destination]] [--now]`** · `soulworlds.core.delete` · common · any
+
+- Works for loaded and unloaded worlds [WN]. The main world cannot be deleted; the original at least asks for it **[O3]**.
+- *Proposal* (decision 3): **the world is gone for players at once, but its folder is kept for 24 hours** in SoulWorlds' folder `deleted/`, then it is deleted beside the tick. `deleted-worlds.keep-for` changes the time, 0 deletes at once as the original does; `--now` does it for one world. The answer says until when it can be brought back and how much disk space it takes.
+- `deleted-worlds.at-most` (20 GB) limits the space; the oldest goes first. The newest is never removed for it before one hour has passed.
+
+> **`/worlds deleted`**, **`/worlds restore <world> [as <new name>]`** · `soulworlds.core.restore` · common · any **[ours]**
+
+- Lists deleted and regenerated worlds that are still there, and brings one back with its entry, game rules, portals and links.
+- If a world of this name exists again (after `regen`), the two change places after a confirmation.
+
+### 5.5 After a crash
+
+| The server died while | At the next start |
+|---|---|
+| creating | the world is made again with the same seed, or if the generator is missing, the attempt is removed and named |
+| cloning | the unfinished copy is deleted; the source was never touched. The console offers the command again |
+| regenerating, before the old folder was moved | nothing has happened |
+| regenerating, afterwards | the new world is made; if that fails, the old one is put back |
+| deleting | the deletion is finished; the folder is in `deleted/` |
+| emptying `deleted/` | goes on |
+
+## 6. Properties of a world
+
+> **`/worlds modify [world] <set | add | remove | reset> <property> [value]`** · `soulworlds.core.modify` · common · world
+>
+> **`/worlds info [world] [--page] [--filter]`** · `soulworlds.core.info` · common · world
+
+`set` for one value, `add` and `remove` for lists, `reset` for the default. A change applies at once and is on the disk within a second. All from [P] unless stated otherwise.
+
+| Property | Values | Default | | What it does |
+|---|---|---|---|---|
+| `alias` | text with colours | empty | common | the name players see |
+| `hidden` | yes/no | no | common | not in lists for players; no prefix in the chat |
+| `auto-load` | yes/no | yes | common | loaded at the start |
+| `difficulty` | peaceful, easy, normal, hard, 0 to 3 | the server's | common | |
+| `gamemode` | the four modes | survival | common | given to everybody who arrives (6.1) |
+| `pvp` | yes/no | yes | common | players can hurt each other |
+| `allow-flight` | yes/no | **no** **[O13]** | common | outside creative mode (6.1) |
+| `hunger` | yes/no | yes | common | the food bar goes down |
+| `auto-heal` | yes/no | yes | rare | health comes back by itself in peaceful |
+| `allow-weather` | yes/no | yes | common | with no, weather that is there ends and none begins |
+| `portal-form` | all, none, nether, end | all | common | which Vanilla portals may be lit or completed; whoever tries is told |
+| `player-limit` | number, -1 for none | -1 | common | section 9 |
+| `respawn-world` | a world | empty | common | section 8 |
+| `bed-respawn`, `anchor-respawn` | yes/no | yes | common | section 8 |
+| `adjust-spawn` | yes/no | yes | common | an unsafe spawn is corrected (8.1) |
+| `scale` | number above 0 | 1, Nether 8 | common | coordinates through Nether portals (12.3) |
+| `world-blacklist` | list of worlds | empty | rare | worlds one cannot go to from here |
+| `entryfee-enabled`, `-amount`, `-currency` | yes/no, number, item or `@economy` | no, 0, `@economy` | rare | section 9.3 |
+| `allow-advancement-grant` | yes/no | yes | rare | advancements are earned here |
+| `keep-spawn-in-memory` | yes/no | yes | – | kept, without effect: Minecraft has had no such chunks since 1.21.9 |
+| `unload-empty-after`, `load-on-visit` | 4.4 | 0, `auto` | rare | **[ours]** |
+| `view-distance`, `simulation-distance` | chunks, 0 for the server's | 0 | rare | **[ours]**; the cheapest way to a server with many worlds |
+| meta | 6.2 | | rare | |
+| spawning | section 10 | | common | |
+
+- `info` shows them in the original's order, in four pages **[O14]**; ours stand at the end.
+- A property that is at its default costs nothing: SoulWorlds listens for hunger, healing, weather, portals and advancements only while a loaded world forbids them (18.4).
+- `difficulty`, time, weather and game rules belong to one world only if Soulshale keeps them apart (`worlds.separate-values = true`). SoulWorlds checks it at the start; if it is not so, the console and `/worlds info` say in one line what to set, and commands that would change all worlds at once ask first. **[ours]**
+
+### 6.1 Game mode and flight on arrival
+
+- After changing worlds the player gets the world's game mode and the permission to fly or not, `gamemode-and-flight-enforce-delay` ticks later (10) [CF]. With 0 in the same step as the arrival, before anybody can act.
+- `soulworlds.bypass.gamemode.<world>` leaves the game mode alone. Operators have it like every permission, so for them no game mode is set [PS].
+- `world.enforce-gamemode` and `world.enforce-flight` switch both off for other plugins.
+- **Inventories come first, then the game mode,** both in the same step if the delay is 0, so nobody carries anything over.
+- A flying player who may no longer fly is set down softly: no fall damage for the first landing. **[ours]**
+
+### 6.2 Meta
+
+> **`/worlds meta info [world]`**, **`/worlds meta modify [world] <set <key> <value> | remove <key>>`** · `soulworlds.core.meta.info`, `.modify` · rare · world
+
+Any texts for other plugins, readable as placeholders [M]. Keys have no spaces. At most 100 per world, 1,000 characters each. **[ours: the limits]**
+
+## 7. Destinations and teleports
+
+### 7.1 Destinations
+
+A destination is a text that commands, portals, signs and settings understand alike [D]:
+
+| Form | Where | Example |
+|---|---|---|
+| `[w:]<world>[:<direction>]` | the world's spawn, perhaps with a direction to look: `n`, `ne`, `east` … | `arena`, `w:arena:se` |
+| `a:<anchor>` | a saved place (7.5). A direction behind it is refused **[O12]** | `a:hub` |
+| `e:<world>:<x>,<y>,<z>[:<pitch>:<yaw>]` | exactly there; `~` and `~5` count from the player; `e:@here` is replaced by one's place when it is stored | `e:arena:10,64,-3` |
+| `pl:<player>` | to a player who is online | `pl:Kim` |
+| `ca:<world>:<x>,<y>,<z>:<pitch>:<yaw>:<speed>` | there, and thrown in that direction | |
+| `r:<player>`, `r:@self` | bed, anchor or respawn point of a player | |
+| `p:<portal>[:<direction>]` | the middle of a portal | `p:exit:n` |
+| `ll:<world>` | where one was last in that world (14.5) | `ll:arena` |
+| `b:<player>`, `b:playerbed` | old form of `r:`, understood, not suggested | |
+
+- Other plugins can add kinds of their own under their name (17.3).
+- The pitch comes before the yaw, as in the original.
+
+### 7.2 Commands
+
+> **`/worlds tp [players] <destination> [--unsafe]`** (`teleport`, `/wtp`) · `soulworlds.teleport.<self | other>.<kind>[.<name>]` · common · any
+>
+> **`/worlds spawn [players] [--unsafe]`** (`/wspawn`) · `soulworlds.core.spawn.<self | other>[.<world>]` · common · any
+>
+> **`/worlds check <destination>`** · `soulworlds.core.check` · rare · player: may I go there, and if not, why?
+
+- Players: names with commas, `@a` and the other selectors, at most `teleport.concurrent-teleport-limit` (50) at once.
+- `spawn` leads to the spawn of the world each of them is in. Whoever is teleported by somebody else is told by whom, also if it was the console [C].
+- One may send others only where one may go oneself [C].
+- `teleport.use-finer-teleport-permissions` (on): the right for the kind **and** the one for the name are needed, `…self.w` and `…self.w.arena`. Off: the first is enough. `soulworlds.teleport.self.w.*` gives all worlds.
+- Vehicles and passengers: `teleport.passenger-mode` with the original's seven values [CF]; by default the server decides.
+
+### 7.3 A safe place
+
+- **Which destinations are made safe:** `w:`, `a:`, `r:`, `p:`, `ll:`, `pl:` and `spawn` **[A]**. `e:` and `ca:` are taken literally: the original puts players exactly there, also into stone, lava and the air, with and without `--unsafe` **[O6]**. *Difference as a setting:* `teleport.check-exact = true` makes `e:` safe as well.
+- **Safe is a place** with room for the player's body, with something to stand on or water below, without lava, fire, or a block that hurts, inside the world's border and height. In creative and spectator mode only the room for the body counts **[A]**.
+- First the place itself is looked at [WN], then outwards, `safe-location-horizontal-search-radius` and `-vertical-search-radius` (3 each) blocks far. If nothing is found, the player stays and is told; `--unsafe` goes there anyway.
+- The search reads chunks that are already there; it never makes the server wait for one (7.4).
+
+### 7.4 What happens on the way
+
+1. Rights, limits and fee are checked (section 9). A refusal comes at once.
+2. The chunks at the destination are requested. **The player stays where they are and goes on playing.** If the world is not loaded and may load (4.4), it is loaded first.
+3. When they are there, the safe place is looked for in memory and the player goes over in one step.
+4. If this takes longer than half a second, a line above the hotbar says so; after `teleport.wait-at-most` (20 seconds) it is given up. **[ours]**
+5. A second teleport replaces the first one. Whoever dies or leaves meanwhile does not travel.
+
+`teleport.teleport-intercept` (on): the rules of section 9 count for teleports of other plugins and Vanilla's `/tp` as well [CF].
+
+### 7.5 Anchors
+
+> **`/worlds anchor set <name> [location]`**, **`list`**, **`delete <name>`** · `soulworlds.core.anchor.<create | list | delete>` · common · any
+
+Named places with direction; `set` on an existing name moves it [AN]. An anchor in a world that is gone stays in the list, marked, and works again when the world is back.
+
+## 8. Spawn, joining, respawning
+
+### 8.1 Spawn of a world
+
+> **`/worlds setspawn [world:]<x,y,z[,pitch,yaw]>`** · `soulworlds.core.spawn.set` · common · any
+
+- Without a place it is where the player stands and looks. It is the world's real spawn, which Vanilla and other plugins see too.
+- `adjust-spawn`: if the spawn is not safe when a world is created or imported, the nearest safe place takes its stead. Setting it to an unsafe place on purpose switches the property off for this world [P].
+
+### 8.2 Joining
+
+- `spawn.first-spawn-override` with `first-spawn-location`: new players begin at this destination.
+- `spawn.enable-join-destination` with `join-destination`: everybody begins there at every login. `soulworlds.bypass.joinlocation` comes back where they were [PL].
+- Both off by default. The place is found while the login still runs, so nobody appears somewhere else first.
+
+### 8.3 Joining into a world that is not loaded **[ours]**
+
+The server puts somebody whose world is missing into the main world **at the same coordinates**, perhaps into rock. SoulWorlds:
+
+- loads the world while the login waits, if it may load by a visit (4.4) or is about to be loaded at the start; at most `spawn.wait-on-join` (5 seconds);
+- otherwise sends the player to the join destination or the main world's spawn, with the inventory that belongs there (14.4). The place in the missing world is kept as last position.
+
+### 8.4 Respawning
+
+Which place, in this order [RS] **[O9]**:
+
+1. **Bed or respawn anchor,** if there is one and `bed-respawn` or `anchor-respawn` of the world where the player died allows it. In which world it stands does not matter; section 14 can give each group its own.
+2. **World:** `respawn-world` of the world where the player died; else for a Nether or End world its overworld by name (`spawn.default-respawn-in-overworld`); else the same world (`spawn.default-respawn-within-same-world`); else the server decides.
+3. **Place:** the spawn of that world (`spawn.enforce-respawn-at-world-spawn`, on), or with the setting off a respawn point of the player if it lies there. Around the spawn players are spread as far as the game rule `respawn_radius` says (`spawn.apply-respawn-radius`), not in adventure mode or without a sky.
+
+- `respawn-world` takes a name or a key, no alias [P]. A world that is not loaded: loaded if it may (4.4); else a warning on the console and the server decides [RS].
+- **Leaving the End through its portal counts as respawning** and follows the same rules, unless links of 12.4 say otherwise.
+
+## 9. Who may go where
+
+### 9.1 Access
+
+- `world.enforce-access` is off by default: everybody may go everywhere [CF]. If it is on, `soulworlds.access.<world>` is needed, for teleports, portals, Vanilla's portals and joining alike.
+- `list` shows only worlds one may enter if it is on; hidden worlds are shown only to those who may change them **[A]**.
+- `world-blacklist` of a world names worlds one cannot go to from there.
+- Somebody whose right is taken away while inside stays until they leave **[A]**.
+
+### 9.2 Player limit
+
+`player-limit` counts players inside and those on their way. `soulworlds.bypass.playerlimit.<world>` comes in anyway. 0 lets nobody in **[O5]**.
+
+### 9.3 Entry fee
+
+- An amount of an item, or money through Soulshale's economy contract (`@economy`; `@vault-economy` is read as this). `soulworlds.exempt.<world>` pays nothing [FE].
+- **It is asked for at the start and taken on arrival,** in the same step in which the player goes over and before inventories change. If nothing comes of the journey, nothing is paid. A player who no longer has the amount by then goes back. Never twice, also through a portal.
+- Without a plugin that keeps money, worlds with a fee in money are closed for everybody without exemption, and the console says so at the start.
+- Coming back by joining or respawning costs nothing **[A]**.
+
+## 10. Beings: what may spawn, removing them
+
+> **`/worlds entity-spawn-config info [world]`** · `soulworlds.core.entityspawnconfig.info` · common · world
+>
+> **`/worlds entity-spawn-config modify [world] <kind> <set | add | remove | reset> <property> [value]`** · `soulworlds.core.entityspawnconfig.modify` · common · world
+
+- Kinds: `monster`, `animal`, `water_animal`, `water_ambient`, `water_underground_creature`, `ambient`, `axolotl`, `misc` (armour stands, boats, item frames, dropped items).
+- For each kind [P]:
+
+| Property | Default | Effect |
+|---|---|---|
+| `spawn` | yes | whether they may appear |
+| `exceptions` | empty | types for which the opposite of `spawn` holds |
+| `tick-rate` | `@unset` | ticks between two rounds of natural spawning; `@bukkit` for the server's default |
+| `spawn-limit` | `@unset` | how many of the kind there may be |
+
+- `tick-rate` and `spawn-limit` are handed to the server and cost nothing here. `spawn` with no exceptions is as well for natural spawning. Only exceptions, spawners, eggs and `misc` need a look at each new being.
+- `misc` has no natural spawning, so `tick-rate` and `spawn-limit` do nothing there.
+- `world.apply-entity-spawn-rate` and `world.apply-entity-spawn-limit` leave the two to other plugins.
+
+> **`/worlds purge-entities [world]`** · `soulworlds.core.purge` · rare · world: removes what may not spawn there
+>
+> **`/worlds purge-all-entities [world] [kinds]`** · `soulworlds.core.purgeall` · rare · world
+
+- They reach loaded chunks only, as in the original. **Spread over ticks**, at most `limits.tick-time` (18.2).
+- Players are never removed. Beings with a name, tamed ones and those that carry something of a player are kept unless `--also-named` is given. **[ours]** Reason: loss of data; one mistyped word would cost everybody's pets.
+- `world.auto-purge-entities` (off) does the first at every loading.
+
+## 11. Game rules, world border, information
+
+> **`/worlds gamerule list [world]`** · `soulworlds.core.gamerule.list` · common · world
+>
+> **`/worlds gamerule set <rule> <value> [worlds]`**, **`reset <rule> [worlds]`** · `soulworlds.core.gamerule.set` · common · world
+
+- Several worlds with commas, `*` for all. Rules have Minecraft's present names (`keep_inventory`); old ones (`keepInventory`) are understood. **[ours]**
+- They need separate values (section 6).
+
+> **`/worlds worldborder <add | set> <size> [time] [world]`**, **`center <x> <z>`**, **`damage <amount | buffer> <n>`**, **`warning <distance | time> <n>`**, **`get`** · `soulworlds.core.worldborder` · common · world
+
+- Times: a bare number is ticks, `10s` seconds, `2d` days of the game [C].
+
+> **`/worlds list [--raw]`** · `soulworlds.core.list.worlds` · common · any
+>
+> **`/worlds who [world]`**, **`/worlds whoall`** · `soulworlds.core.list.who`, `.who.all` · common · any
+>
+> **`/worlds coordinates [player]`** · `soulworlds.core.coord` · rare · any
+>
+> **`/worlds help [command]`**, **`version`**, **`reload`**, **`config <setting> [value]`**, **`debug [0–3]`** · `soulworlds.help`, `soulworlds.core.<version | reload | config | debug>` · common · any
+
+- `list` shows aliases, `--raw` names; unloaded worlds are marked. Players who are vanished for the sender are left out of `who`.
+- `/worlds usage` **[ours]**, `soulworlds.core.info`: for each loaded world players, loaded chunks, beings, its share of the tick and its size on the disk. The size is counted beside the tick. It answers "which world makes the server slow", for which people take other tools today. *Later* for the share of the tick, if Soulshale does not give it.
+- **`dumps`** uploads settings and logs to services on the internet in the original. Ours writes a file into the plugin's folder and leaves out secrets and addresses; what is done with it is up to the operator. *Later.*
+
+## 12. Nether and End links
+
+Part `netherportals`. Vanilla's portals in extra worlds lead to the main world's Nether and End without it.
+
+### 12.1 By name
+
+- Without an explicit link a portal follows the names: `arena` ↔ `arena_nether` through Nether portals, `arena` ↔ `arena_the_end` through End portals [NB]. `netherportals.portal-auto-link-when.<nether | end>.<prefix | suffix>` changes the pattern.
+- The original has a second pattern for respawning (`world.world-name-format`) that has to be kept the same by hand. Here both read **one** setting; the import takes it over and warns if the two differed.
+
+### 12.2 By command
+
+> **`/worlds netherportals link <nether | end> [from] <to> [--bidirectional]`** · `soulworlds.netherportals.link` · common · world
+>
+> **`/worlds netherportals unlink <nether | end> [from] [--bidirectional]`** · `soulworlds.netherportals.unlink` · common · world
+>
+> **`/worlds netherportals list [nether | end]`** · `soulworlds.netherportals.show` · common · any
+
+- One direction only, unless `-b`. An explicit link beats the names. A world linked to itself has this kind of portal switched off [NC].
+- `unlink -b` removes the way back only if it points here [NC].
+- Links between worlds of any environment are allowed [NB].
+
+### 12.3 Travelling
+
+- Coordinates are multiplied by scale of the source over scale of the target [NB]; an existing portal nearby is used, otherwise one is built, as Vanilla does. `portal.use-custom-portal-search` with `custom-portal-search-radius` (128) changes how far it is looked for; *later* if Soulshale does not offer it **[A]**.
+- **Unloaded target:** loaded if it may (4.4). While that lasts, the player stands in the portal as during Vanilla's delay.
+- No target or no right: nothing happens, the player is pushed out of a Nether portal (`bounceback`), and told so once per visit (`send-no-destination-message`, `send-disabled-portal-message`).
+- `teleport-entities` (on): mobs, boats, minecarts and items travel, too. They never load a world. **[ours]**
+- The rules of section 9 hold, fee included.
+
+### 12.4 The End
+
+- Leaving it through its portal leads to the spawn of the linked world (`handle-end-exit-respawn`, on), or to a bed or anchor if it is in that world or its Nether [RS]. Without a link the rules of 8.4 hold.
+- Arriving, the platform of obsidian is built; what it replaces drops as items (`end-platform-drop-blocks`).
+
+## 13. Portals
+
+Part `portals`: boxes in the world that do something with those who enter.
+
+### 13.1 Commands
+
+> **`/worlds portals wand`** · `soulworlds.portal.givewand` · common · player: a tool for two corners, left and right click
+>
+> **`/worlds portals create <name> [destination]`** · `soulworlds.portal.create` · common · player
+>
+> **`/worlds portals select [portal]`** · `soulworlds.portal.select` · common · player
+>
+> **`/worlds portals modify [portal] <property> <value>`** · `soulworlds.portal.modify` · common · any
+>
+> **`/worlds portals info <portal>`**, **`list [filter | world] [page]`**, **`remove <portal>`**, **`config`**, **`debug [on | off]`** · `soulworlds.portal.<command>` · common · any
+
+- **If SoulEdit is there, its selection is used,** the wand then is SoulEdit's [PB]. It is asked for through its placeholder and event; SoulWorlds does not need it.
+- `portal-creation.wand-material`: `wooden_pickaxe`, as in the original's settings; its text says wooden axe.
+- Without a destination the portal does nothing until it has one; the original's page says so in one place and something else in another (21.1).
+- `create` names the volume and asks for a box of more than 100,000 blocks. **[ours]** Names are unique; a portal belongs to one world.
+
+### 13.2 Properties
+
+[PC] **[O10]**
+
+| Property | Default | |
+|---|---|---|
+| `action-type`, `action` (`destination`, `dest`) | `destination` | 13.3. The original's name for the first type, `multiverse-destination`, is read as well |
+| `check-destination-safety` | yes | section 7.3 |
+| `safe-teleport` (`safe`) | yes | as above; both exist in the original, the difference is not documented **[A]**. Only if both are on, a safe place is looked for |
+| `teleport-non-players` | no | needs `teleport-entities` or `teleport-vehicles` as well |
+| `price`, `currency` | 0, `@economy` | as the fee of a world (9.3); `soulworlds.portal.exempt.<portal>` |
+| `action-success-message` | `@disabled` | text with `{player}` and `{portal}`, `@default`, `@@key` from the language file [PM] |
+| `no-permission-message` | `@default` | likewise |
+| `owner` | who made it | only shown |
+| `location` | the selection | `world:x,y,z:x,y,z` or `@selected-region` |
+
+### 13.3 What a portal can do
+
+| Type | Parameter | |
+|---|---|---|
+| `destination` | any destination of 7.1 | common |
+| `command` | a command, with `%player%`, `%world%` and placeholders of others; `console:` runs it as the console | rare |
+| `server` | name of a server behind a proxy | common on networks |
+
+- **`op:` is not taken over.** It makes the player an operator for the length of a command; a crash or an error in it can leave them one. `console:` does the same job. The import turns `op:` into `console:` only where the command does not depend on the player's place, and names the others.
+- Names of players in commands are inserted as they are: they consist of letters, digits and `_` only. Placeholders of others are put in as one word without line breaks. **[ours]**
+
+### 13.4 Entering
+
+- A player is in the portal as soon as the feet are in a block of the box. It works once when entering, not again while standing in it; `portal-cooldown` (1000 ms) between two journeys.
+- `portal-usage.enforce-portal-access` (on): `soulworlds.portal.access.<portal>` is needed, and the rules of section 9 for the world behind it [PP]. Without the right nothing happens but a message **[O10]** (`send-no-permission-messages`).
+- `teleport-vehicles` (off): a vehicle goes with everybody in it. `teleport-entities` (off): living beings, too, if the portal allows it.
+- **Filling:** water, lava, or the purple blocks of Nether portals; buckets and flint and steel work inside for those with `soulworlds.portal.fill.<portal>` (`bucket-filling`). `portals-default-to-nether` (off) lets a filled portal without a use behave as Vanilla's. `nether-animation` shows the swaying picture before the journey.
+- `frame-materials` (all) limits what a frame may be made of. `clear-on-remove` (off) removes the purple blocks with the portal.
+- `use-on-move` exists in the original to save time; here following costs nothing while no loaded world has a portal, so the setting is read and does nothing.
+- A portal in a world that is not loaded stays in the list, as in the original [PD].
+
+## 14. Inventories per group of worlds
+
+Part `inventories`. **This is where items could be lost or doubled; 14.7 is the most important section of this document.**
+
+### 14.1 Shares
+
+What belongs to a player is divided into shares [IS]:
+
+| Share | Also | Bundle |
+|---|---|---|
+| `inventory_contents`, `off_hand`, `armor_contents` (`armor`), `ender_chest` | | `inventory` |
+| `hit_points`, `max_hit_points`, `remaining_air`, `maximum_air`, `fall_distance`, `fire_ticks` | the original's further names | `health` (and `air`) |
+| `food_level`, `saturation`, `exhaustion` | | `hunger` |
+| `xp`, `lvl`, `total_xp` | | `experience` |
+| `potion_effects`, `bed_spawn` | | `stats` = health, hunger, experience and effects |
+| *optional:* `last_location` | | |
+| *optional, later:* `economy`, `recipes`, `advancements`, `game_statistics` | | |
+
+- `all` is everything, optional ones as far as they are switched on. A minus takes one out: `all,-last_location`.
+- Optional shares do nothing until **`/worlds inventories toggle <share>`** switches them on.
+
+### 14.2 Groups
+
+- A group is a list of worlds and a list of shares. Worlds may be patterns: `arena_*`, or `r=` with a regular expression [IG].
+- **What a group shares is the same in all its worlds. Everything else each world has for itself,** and a world without a group has all for itself.
+- After installation there is the group `default` with the main world's three dimensions, sharing `all` [IB]. Every other world has its own inventories from the first moment, which often surprises people; `create` therefore says so in its answer, with a click that adds the new world to a group. **[ours: the hint]**
+- A world may be in several groups as long as no share is in two of them. A conflict is refused when a command would make it; the original only reports it. **`check-group-conflicts`** looks for conflicts in files edited by hand.
+- `share-handling.default-ungrouped-worlds` (off) puts all worlds without a group into `default`.
+- `share-handling.enable-gamemode-share-handling` (off): each game mode has its own set, in every group.
+
+### 14.3 Commands
+
+> **`/worlds inventories create-group <name> <worlds> <shares>`**, **`delete-group <name>`**, **`add-worlds`**, **`remove-worlds`**, **`add-shares`**, **`remove-shares`**, **`add-disabled-shares`**, **`remove-disabled-shares <name> <list>`** · `soulworlds.inventories.<creategroup | deletegroup | addworlds | …>` · common · any
+>
+> **`/worlds inventories list`**, **`info <world | group>`**, **`check-group-conflicts`**, **`toggle <share>`**, **`config`**, **`reload`** · `soulworlds.inventories.<list | info | checkgroupconflict | toggle | config | reload>` · common · any
+>
+> **`/worlds inventories view <player> <world>`**, **`modify <player> <world>`** · `soulworlds.inventories.view`, `.view.modify` · common · player: a menu with what the player has there, also offline
+>
+> **`/worlds inventories give <player> <world> [gamemode] <item> [amount]`** · `soulworlds.inventories.give` · rare · any
+>
+> **`/worlds inventories bulkedit playerprofile <clear | delete | clone-world-group | clone-player> …`** · `soulworlds.inventories.bulkedit` · rare · any
+
+- **Changing a group changes what thousands of players carry.** The original warns of it in its documentation; ours says after each change in one line which worlds share what now, and:
+  - **a new group is empty,** as in the original. If its worlds already have players' things, the answer says so and offers the command that takes over the sets of one of them [IG];
+  - **a world that leaves a group** begins with a copy of what each player had in the group, as in the original (`always-write-world-profile`). This is noted once and done for each player at their next visit, instead of storing everything twice all the time;
+  - **a deleted group** keeps its sets for 30 days; making a group of the same name brings them back. **[ours]**
+- `bulkedit` for everybody (`@all`) is also noted and done player by player, so it is finished at once however many players there are. It asks first, names the number of players, and can be taken back for 24 hours with `bulkedit undo`. **[ours]**
+- `give` puts items into a set the player is not using; what does not fit is told, not dropped.
+- The original's menu without arguments (`group`) and the commands for its cache are not needed (section 20).
+
+### 14.4 When things change over
+
+- **At the change of world,** in the same step in which the player arrives, before anything else can happen to them.
+- **At a change of game mode,** if game modes have their own sets.
+- **On joining,** if the world somebody joins into has another set than the one they carry: the group was changed, the world is gone, or somebody moved them. The original keeps the last world of each player for this [IE].
+- **On respawning in another world:** what death leaves is done first, then the change.
+- Whoever has `soulworlds.inventories.bypass.world.<world>` or `.group.<group>` keeps everything. It counts only with `share-handling.enable-bypass-permissions` (off), because operators have all permissions.
+- Only shares that differ between the two worlds are touched. Between worlds of one group nothing happens at all.
+- An open menu, an item on the pointer and a crafting grid are put back into the inventory before.
+
+### 14.5 Last location
+
+Off by default. When it is on [IL]:
+
+- Going to a world or group with a last location leads there instead of to the destination asked for, whatever that was **[O11]**. A group has one place for all its worlds.
+- `apply-last-location-for-all-teleports = false`: only `ll:<world>` does it. `use-optionals-for-ungrouped-worlds = false`: only for groups. `add-disabled-shares <group> last_location`: not for this one, for example a lobby. `reset-last-location-on-death`: death forgets the place.
+- The original teleports twice, first to the destination, then to the last place, which confuses `/back` of other plugins. Ours finds the place before the journey and goes once.
+
+### 14.6 Worlds that are made anew
+
+`regen` and `delete` do not touch what players carry in the group; the original does not either and its documentation gives a command for it [IE]. Our answer to `regen` offers `bulkedit playerprofile clear @all world=<name>` with a click.
+
+### 14.7 Nothing is lost, nothing is doubled
+
+1. **What a player does not carry at the moment is stored with the player,** in the same record of the server as the inventory they carry, not in files of our own. Both are written in one go. A crash can only bring back an earlier state of the whole, in which everything is there once.
+2. **Which set the player carries is stored with it.** After a crash, an update or a change of settings it is never guessed from the world they stand in.
+3. **The change is one step** without another player, plugin or tick in between.
+4. **A set that cannot be read is kept as it is** and named on the console; the player gets an empty one in its place, may not lose the old one by playing on, and an admin can repair it.
+5. **Items are kept in the game's own format** with its version and brought up to date by the server, so shulker boxes, books and items of plugins survive updates. The original recommends its users the same and has it switched off by default [IF].
+6. **Chests and players fit together:** the server writes players and chunks that exchanged something in one go. With files of our own, a crash between two files could double what was just put into a chest.
+7. **Unused sets are compact.** One with 41 full slots takes some kilobytes; empty ones take nothing. They are only in memory for players who are online.
+
+### 14.8 Player data of worlds from elsewhere
+
+> **`/worlds inventories playerdata import <world> [folder]`** · `soulworlds.inventories.importplayerdata` · rare · any
+
+Takes over the players from the folder of a world copied from another server into the set of this world and its group [II]. In the original this needs a plugin of its own that brings fewer values; ours takes everything the server's own format has. Existing sets are not replaced unless `--replace`.
+
+## 15. Sign portals
+
+Part `signs`, *later*.
+
+- **Sign:** `[mv]` on the second line, a destination on the third [SG]. A right click travels. Ours is `[world]` *(Proposal)*; `signs.words` accepts others, and with the import `[mv]` is added, because thousands of signs stand on existing maps and nobody can change them all. The word on a sign is not a command.
+- **Portal style:** a sign next to a Nether portal makes the portal lead to the destination [SP].
+- **Redstone:** `[A:5:UP]` on the first line sends animals (`A`), monsters (`M`), players (`P`) or `ALL` within that distance when the sign is powered [SR].
+- `soulworlds.signportal.create`, `.use`, `.validate`. A valid sign turns green, an invalid one red.
+
+## 16. Settings, storage, moving over from Multiverse
+
+### 16.1 Files
+
+| File | Holds |
+|---|---|
+| `config.toml` | everything for the whole server, with a section for each part |
+| `worlds.toml` | the worlds with their properties |
+| `anchors.toml`, `portals.toml`, `links.toml`, `groups.toml` | what their names say |
+| `deleted/` | deleted worlds until they expire (5.4) |
+| `work/` | what is unfinished: intents and copies (5.5) |
+| `lang/<language>.json` | texts |
+
+- *Proposal* (decision 6): TOML instead of the original's YAML, as in our other plugins; names and defaults are the original's.
+- Files are written beside the tick, first complete under another name, then put in place. The last five versions are kept.
+- A file edited by hand keeps its comments and order. It counts after `/worlds reload`, which names what has changed.
+- What a player has in other groups is in the server's player data (14.7).
+
+### 16.2 The parts
+
+`parts.portals`, `parts.netherportals`, `parts.inventories` (and later `parts.signs`): `true` or `false`. *Proposal* (decision 2): one plugin, all parts in it.
+
+- **A part that is off** has no commands, no handlers, no files, and costs nothing.
+- `portals` and `netherportals` are on from the start; both do nothing noticeable until there is a portal or a second Nether.
+- **`inventories` is on as well,** as for most servers with the original. Whoever wants one inventory for all worlds switches it off, or adds the worlds to the group. It is the part that changes something at once, therefore the first start names it on the console, and it comes into effect only for worlds outside the main one.
+- **Switching `inventories` off later** loses nothing: everybody keeps what they carry, the other sets stay stored. Switching it on again goes on from there.
+
+### 16.3 Settings of the original, taken over
+
+Section and name are the original's [CF] [PF] [NF] [IF]; sections of the add-ons stand below the name of the part.
+
+| Section | Names, default in brackets |
+|---|---|
+| `world` | `auto-import-default-worlds` (yes), `auto-import-3rd-party-worlds` (yes), `enforce-access` (no), `enforce-gamemode` (yes), `enforce-flight` (yes), `gamemode-and-flight-enforce-delay` (10), `apply-entity-spawn-rate` (yes), `apply-entity-spawn-limit` (yes), `auto-purge-entities` (no) |
+| `teleport` | `use-finer-teleport-permissions` (yes), `passenger-mode` (`default`), `concurrent-teleport-limit` (50), `teleport-intercept` (yes), `safe-location-horizontal-search-radius` (3), `safe-location-vertical-search-radius` (3) |
+| `spawn` | `first-spawn-override` (no), `first-spawn-location`, `enable-join-destination` (no), `join-destination`, `default-respawn-in-overworld` (yes), `default-respawn-within-same-world` (yes), `enforce-respawn-at-world-spawn` (yes), `apply-respawn-radius` (yes) |
+| `portal` | `use-custom-portal-search` (no), `custom-portal-search-radius` (128) |
+| `messaging` | `enable-chat-prefix` (no), `chat-prefix-format` (`[%world%]%chat%`), `register-papi-hook` (yes), `invalid-papi-format-returns-blank` (yes), `default-locale` (`en`), `per-player-locale` (yes) |
+| `command` | `resolve-alias-name` (yes), `simplified-destination-tab-completion` (no), `confirm-mode` (`enable`), `use-confirm-otp` (yes), `confirm-timeout` (30) |
+| `misc` | `global-debug` (0), `debug-permissions` (no) |
+| `portals` | `portal-creation`: `wand-material`, `bucket-filling` (yes), `frame-materials` (all), `clear-on-remove` (no); `portal-usage`: `enforce-portal-access` (yes), `send-no-permission-messages` (yes), `portal-cooldown` (1000), `portals-default-to-nether` (no), `nether-animation` (yes), `teleport-vehicles` (no), `teleport-entities` (no) |
+| `netherportals` | `portal-auto-link-when` (`_nether`, `_the_end`), `handle-end-exit-respawn` (yes), `bounceback` (yes), `teleport-entities` (yes), `send-disabled-portal-message` (yes), `send-no-destination-message` (yes), `end-platform-drop-blocks` (yes) |
+| `inventories` | `share-handling`: `enable-bypass-permissions` (no), `enable-gamemode-share-handling` (no), `default-ungrouped-worlds` (no), `use-optionals-for-ungrouped-worlds` (yes), `active-optional-shares` (none); `sharables`: `reset-last-location-on-death` (no), `apply-last-location-for-all-teleports` (yes) |
+
+**Ours besides:** `commands.short-names` (yes), `.extra-names` (none); `world.create-limit-at-once` (1), `.auto-import-ignore` (none), `.wait-for-worlds` (no), `.most-loaded` (0), and the defaults of `unload-empty-after` (0) and `load-on-visit` (`auto`); `teleport.check-exact` (no), `.wait-at-most` (20 s); `spawn.wait-on-join` (5 s); `deleted-worlds.keep-for` (24 h), `.at-most` (20 GB); `files.copy-speed` (200 MB/s); `limits.tick-time` (2 ms); `colors`; `parts`.
+
+### 16.4 Not taken over
+
+| Names | Reason |
+|---|---|
+| `world.world-name-format` | the same as `portal-auto-link-when` (12.1) |
+| `event-priority.*` | meant for conflicts between Java plugins; comes if somebody needs it |
+| `misc.bukkit-yml-path`, `server-properties-path`, `paper-global-config-path`, `auto-detect-generator-plugins`, `silent-start` | Paper's files; nothing to detect |
+| `misc.show-donation-message` | we ask for none |
+| `command.show-legacy-aliases`, `messaging.warn-invalid-papi-format` | no such names here; wrong placeholders are named with `debug` |
+| `portal-usage.use-on-move` | 13.4 |
+| `sharables.use-byte-serialization-for-inventory-data`, `use-improved-respawn-location-detection`; `performance.*` | one format, one store, no cache to tune (14.7) |
+
+The import names each of these if its value differs from the default.
+
+### 16.5 Moving over
+
+> **`/worlds migrate multiverse [folder] [--dry-run]`** · `soulworlds.core.migrate` · common · any
+
+- `--dry-run` shows what would happen and changes nothing. The original's folders are never changed. What was made here already is not replaced; it is named.
+- The import refuses while the original itself runs on the same server (Soulshale can run it as a Java plugin): two managers for the same worlds would undo each other's work. SoulWorlds then does nothing but say so.
+- **Versions:** the files of version 5; those of version 4 are first brought up to date by the original itself. It says so if it finds them.
+
+| From **[O13]** | To | Notes |
+|---|---|---|
+| `Multiverse-Core/worlds.yml` | `worlds.toml` | one entry per key such as `minecraft:arena`. All properties of section 6; `spawning`, `meta`, `entry-fee`; the spawn. `@vault-economy` becomes `@economy`. Folder, seed and generator are compared with the world on the disk; the disk wins and the difference is named |
+| `Multiverse-Core/anchors.yml` | `anchors.toml` | `world:x,y,z:pitch:yaw` |
+| `Multiverse-Core/config.yml` | `config.toml` | 16.3, 16.4 |
+| `Multiverse-Portals/portals.yml`, `config.yml` | `portals.toml`, `config.toml` | the action, box, price, messages, owner |
+| `Multiverse-NetherPortals/links.yml`, `config.yml` | `links.toml`, `config.toml` | |
+| `Multiverse-Inventories/groups.yml`, `config.yml` | `groups.toml`, `config.toml` | |
+| `Multiverse-Inventories/worlds/…`, `groups/…`, `players/…` | the player data | one file per player and world or group, by name of the player; `playernames.json` and `players/<uuid>.json` tell who that is |
+| Permissions | a table in the documentation | `multiverse.` becomes `soulworlds.`, `mv.bypass.` and `mvinv.bypass.` become `soulworlds.bypass.` and `soulworlds.inventories.bypass.` |
+| Commands in signs, menus, command blocks | listed as far as they stand in portals | the rule of 2.1; `commands.extra-names` helps in between |
+
+**Inventories need the most care:**
+
+- They come over **beside the tick, player by player**; somebody who joins before their turn is done first, while the login waits. A server with 50,000 players can be used at once.
+- **The live inventory stays** what the server has. The files count only for sets that are not in use. Which set is in use says the last world of the player.
+- Items are written there in one of two forms (a description of the item, or bytes of the game's own format) and with the version they were stored with; the server brings them up to date.
+- A file that cannot be read, or a name that belongs to nobody we know, is left out and named. Nothing is guessed.
+- **The import can be repeated** as long as a player has not played here since. Every player who came over is noted with it.
+- A report has: worlds, portals, groups; for five players the number of items per set before and after; all that was left out.
+
+**What Soulshale does itself:** its first start in a Paper folder reads the worlds from the original's list and declares them in its own settings (section 3). The import takes them into `worlds.toml` and names the entries that may be removed from `soulshale.toml`.
+
+## 17. What SoulWorlds offers other plugins
+
+### 17.1 Placeholders
+
+`%soulworlds_<name>[_<world>]%`, without a world for the one the player is in [PH]: `alias`, `animalspawn`, `autoheal`, `blacklist`, `currency`, `difficulty`, `entryfee`, `environment`, `flight`, `gamemode`, `generators`, `hunger`, `isloaded`, `key`, `meta_<key>`, `monstersspawn`, `name`, `playercount`, `playerlimit`, `price`, `pvp`, `seed`, `time`, `time_12h`, `time_24h`, `time_<format>`, `type`, `weather`. Of groups [IH]: `world_groups`, `group_name`, `group_worlds`, `group_shares`, `group_players`, `group_playercount`.
+
+- The original's begin with `multiverse-core_` and `multiverse-inventories_`. They are answered as well while no other plugin does, so that scoreboards go on working.
+- A name with an underscore is read as the longest world that fits; quotes as in the original work, too.
+
+### 17.2 Events
+
+Before (may be refused) and after: creating, loading, unloading, cloning, regenerating, removing, deleting a world; a property that changes; a teleport to a destination; a portal that is used; a change of inventories. A plugin that nobody listens to costs nothing.
+
+### 17.3 Functions
+
+After the rules all our plugins share: list and data of worlds, properties, create, load, unload, clone, regenerate, delete (as an order that reports its end), destinations read and travelled to, portals and links, groups and what a player has in one. **Extensions:** kinds of destinations, actions of portals, shares, suggestions for generators.
+
+- **`worlds.claim`:** a plugin says "I manage the worlds `plot_*`". SoulWorlds then does not list them among its own, does not unload or delete them, and gives them no inventories of their own but those of the group the plugin names. SoulPlots needs this.
+
+**Java plugins that build on Multiverse** do not find it with SoulWorlds. Imitating its Java interface would be a project of its own. Such servers can go on running the original on Soulshale.
+
+## 18. Nothing holds up the tick
+
+### 18.1 Operations
+
+"In the tick" is what has to run there because it changes what the server's threads share. The goal is SoulWorlds and the server together. "Today" is what Soulshale's development version of 2026-12-24 does; read in its code and documentation, not measured.
+
+| Operation | Beside the tick | In the tick | Goal per tick | Soulshale today |
+|---|---|---|---|---|
+| **Create** | search of the spawn, first chunks, files | registering the world | 2 ms | preparing runs on its own thread; the few files of a new world and starting the generator do not |
+| **Import, load** | look at the folder, read spawn and settings | registering | 2 ms | as above. **A conversion of the format would run in the tick;** 4.2 excludes it |
+| **Unload** | writing the chunks | taking the world out | 5 ms | **saves and waits for the disk in the tick** (reported). Until it changes, SoulWorlds has the world saved before and unloads when little is left to write |
+| **Clone** | copying | hand-out of a consistent state | 2 ms | **no way to get one from a loaded world:** 5.2 |
+| **Regenerate** | the same as unload and create | renaming the folder, registering | as these | |
+| **Delete** | deleting files, hours later | renaming the folder | 1 ms | a plugin does it with the files itself |
+| **Back up one world** | copying | consistent state | 2 ms | only the whole server at once |
+| **Safe place** | loading the chunks | looking at up to 343 places in memory | 0.1 ms per player | chunks can be requested without waiting |
+| **Teleport** | loading world and chunks | the step from world to world | 0.2 ms per player | the player stays in the old world until the new place is ready |
+| **Change of inventories** | reading player data at the login | exchanging the sets in memory | 0.1 ms per player | slots are written in one call; player data are saved by the writer's thread |
+| **Properties, portals, groups** | writing files | changing them in memory | 0.05 ms | |
+| **Purging, counting** | sizes on the disk | beings, spread over ticks | 2 ms | |
+| **Import of 50,000 players** | all of it | – | – | player data can be read and written on any thread |
+
+### 18.2 Rules
+
+- **No call that waits runs inside a tick:** none for a chunk, a file, a lock another thread holds for long, or the internet. This is checked by a lint and a review list, as in our other plugins.
+- What has to run in the tick and is many things (beings, players) has a budget: `limits.tick-time`, 2 ms for all of SoulWorlds together; the rest goes on in the next tick.
+- One heavy operation at a time (create, clone, regenerate, delete); others queue and say so. Loading and unloading may run beside it.
+- `/worlds usage` shows the longest time SoulWorlds has needed in one tick since the start, and for what.
+
+### 18.3 Idle worlds and many worlds
+
+- Measured on beta.38: a world in which nothing happens costs 16 to 26 µs of every tick and 2 MB; 300 of them 7.9 ms. Shorter times for them are reported as a wish.
+- What SoulWorlds adds to an idle world: **nothing per tick,** and less than 1 KB.
+- **1,000 known worlds of which 20 are loaded cost as much as 20,** with `unload-empty-after`. The timer looks at a world when its last player leaves, not regularly.
+- Soulshale can hold at most 1,024 *different* worlds between two starts, the main world's dimensions included (reported). SoulWorlds warns at 900 and says what happens then: no further world can be loaded until a restart.
+
+### 18.4 What rests while nobody needs it
+
+| Handler | Awake while |
+|---|---|
+| movement of players | a loaded world has a portal |
+| new beings | a loaded world has exceptions, or forbids `misc` |
+| hunger, healing, weather, lighting of portals, advancements | a loaded world forbids it |
+| Nether and End portals | the part is on and there is an extra world |
+| change of world, respawn, teleport | always; one look into a table |
+| blocks (buckets, fire) | a loaded world has a portal that may be filled |
+
+## 19. Goals
+
+### 19.1 What the original needs
+
+Seen on 2026-12-24 (Paper 26.1.2, two processor cores, no players or one), as the time in which the server answered nothing else **[O1]**. A tick has 50 ms.
+
+| Operation | Original | Goal, longest single tick |
+|---|---|---|
+| create a normal world | 4.6 to 5.3 s | 2 ms |
+| create a Nether, End, flat world | 0.8 s, 0.2 s, 0.1 to 0.3 s | 2 ms |
+| clone a world of 256 chunks | 1.0 s | 2 ms |
+| unload it | 1.0 s | 5 ms |
+| load it | 0.5 s | 2 ms |
+| regenerate it | **11.5 s** | 5 ms |
+| delete a small world | 0.05 s | 1 ms |
+
+Whether the goals can be met depends partly on Soulshale (18.1). They count for SoulWorlds' own part in any case.
+
+### 19.2 Targets
+
+| Goal | Value | Reason |
+|---|---|---|
+| **T1** One world besides the main one, nobody does anything | below 0.01 ms per tick for SoulWorlds, below 2 MB | |
+| **T2** A normal world, from the command to the arrival | below 10 s, no tick above 50 ms because of it | |
+| **T3** Clone a world of 5 GB that is not loaded | below 60 s, no effect on ticks | 200 MB/s |
+| **T4** Delete a world of 50 GB | gone for players in below 100 ms, no tick above 50 ms while it is deleted later | |
+| **T5** Teleport into a loaded world whose chunks are there | in the next two ticks | |
+| **T6** Teleport into a world that has to be loaded | below 2 s | players wait that long without asking |
+| **T7** Change of inventories, 41 full slots both ways | below 0.1 ms | 100 players in one tick, from a lobby for example: 10 ms |
+| **T8** 500 players moving in worlds with 1,000 portals | below 0.05 ms per tick | one look into a table by chunk |
+| **T9** 1,000 known, 20 loaded worlds | below 5 MB for SoulWorlds, start below 1 s longer than with 20 | |
+| **T10** 50,000 imported players with four sets each | below 10 minutes, no tick above 50 ms | |
+| **T11** Stored size of a set with 41 ordinary items | below 4 KB | |
+| **T12** Killing the server at any point of 5.5 and 14.4, a thousand times | nothing lost, nothing doubled | the test decides about the release |
+
+## 20. Differences from the original
+
+| Difference | Reason |
+|---|---|
+| Names of the main commands and permissions | our own name; the rest of each command is the same (2.1) |
+| One plugin with parts instead of five | one command, one help, one start; nothing to keep in step. A part that is off costs nothing |
+| Creating, copying, regenerating and deleting answer at once and work beside the tick | speed, the reason for this plugin |
+| The server opens before all extra worlds are loaded | speed; a setting brings the other back |
+| Deleted and regenerated worlds are kept for 24 hours; `restore`, `deleted` | loss of data; a setting switches it off |
+| Unfinished work is finished or undone after a crash | loss of data |
+| The main world cannot be deleted | loss of data |
+| `clone` refuses a loaded world with players inside, and unloads one without for the time of copying | Soulshale, until it hands out a consistent state; otherwise the copy could be damaged |
+| `import` checks environment, version, format and generator | loss of data: the original's own documentation warns of it |
+| What players have in other groups is in the server's player data | loss of items: only so are inventory and chests saved in one go |
+| Inventories need no cache and no settings for it | follows from it |
+| The set a player carries is stored with them | loss of items |
+| Files of players' names are not needed | the server's ids are used; a new name loses nothing |
+| Bulk changes for everybody are noted and done player by player, and can be undone for 24 hours | speed; loss of data |
+| Sets of a deleted group stay for 30 days | loss of items |
+| `last_location` travels once, not twice | clearly better; `/back` of others works |
+| The fee is taken on arrival | loss of items: nobody pays for a journey that does not happen |
+| Portals' `op:` is not taken over | safety: a crash could leave operators behind |
+| `purge` spares beings with a name, tamed ones, and those that carry something of a player | loss of data; a switch includes them |
+| Joining into a world that is not loaded | loss of items: the server would put players at the same place of another world, perhaps into rock |
+| `unload-empty-after`, `load-on-visit`, `view-distance`, `simulation-distance`, `usage` | additions, off or without effect by default |
+| One setting for the names of Nether and End | two that must agree would be a trap |
+| A changed language file counts after `reload` | nothing speaks for a restart |
+| Worlds of other plugins can be left out | addition; needed for plots with worlds of their own |
+| Settings in TOML (*Proposal*) | as in our other plugins; mistakes are found with their line, comments stay |
+| `dumps` uploads nothing | privacy |
+| No `group` menu in the chat, no `cache` commands, no `bulkedit globalprofile`, `migrate` | `create-group` and its relatives do the first; there is no cache, no global profile and one format |
+| Bonus chest, own flat layers, single biome come later | Soulshale |
+| `spawn-limit` and `tick-rate` of `misc` do nothing | the game has no natural spawning for it |
+
+## 21. Where the public documentation is silent or contradicts itself
+
+### 21.1 Contradictions, and what we take
+
+| Topic | Sources | We take |
+|---|---|---|
+| Default of `allow-flight` | properties: true; written file: false | false, observed **[O13]** |
+| Spaces in names of worlds | commands page: impossible in one paragraph, with quotes in another | impossible, observed **[O2]** |
+| Switch for the spawn | `--adjust-spawn` and `--no-adjust-spawn` on one page | `--no-adjust-spawn` |
+| Seed when regenerating | text: the same; switch: random without a value | both: without the switch the same, with a bare switch random |
+| `gamerule` | page: one world at the end; in the game: several or `*` | several |
+| Names of game rules | page: `doDaylightCycle`; in the game: `keep_inventory` and so on | the new, the old are understood |
+| Tool for portals | text: wooden axe; settings: wooden pickaxe | the pickaxe |
+| Portal without a destination | one place: leads to where one stood; another: has none until set | none |
+| Destination `e:` and `--unsafe` | page: the switch is needed for unsafe places; seen: `e:` goes anywhere | what was seen **[O6]** |
+| Command for conflicts | page: `check-group-conflict`; in the game with an s | with an s; the other is understood |
+| Bypass permissions for operators | said to be off by default, and to come with operator | operators have them |
+| `animals`, `monsters` as properties | one page still names them | only the spawn settings; old names lead there |
+| Which respawn setting comes first | configuration and respawn page agree; the FAQ sounds different | the respawn page |
+
+### 21.2 Observed on the original
+
+On 2026-12-24, from outside, with scripted players and by reading files the original wrote. Core 5.9.0, Portals 5.3.0, NetherPortals 5.1.0, Inventories 5.3.7, SignPortals 5.0.4 (the makers' published files), Paper 26.1.2, LuckPerms.
+
+| | Question | Seen | Section |
+|---|---|---|---|
+| **O1** | How long does work on worlds hold up the server? | the times of 19.1, taken as the time the console command kept the server's thread | 18, 19 |
+| **O2** | Names | capitals are kept in lists, the key is lower case; spaces refused; an existing name refused | 3, 4.1 |
+| **O3** | Confirmation | three digits, 30 seconds; asked for the main world, too. Confirming that was not tried | 2.5, 5.4 |
+| **O4** | Unloaded worlds, players inside | a teleport there fails and loads nothing; unloading and deleting are refused with a hint at `--remove-players` | 4.3, 4.4 |
+| **O5** | Rights and limits | with finer permissions the right for the kind alone is not enough. A teleport ordered by the console is refused, too, if the player may not enter or the world is full; a limit of 0 lets nobody in | 9 |
+| **O6** | Safe place | with `e:` the player is put exactly there, in survival too: into stone, lava, the air, with or without `--unsafe`. Other kinds were not tried | 7.3 |
+| **O7** | Entry fee | items are taken on the way in | 9.3 |
+| **O8** | Game mode | the world's mode is given on arrival | 6.1 |
+| **O9** | Respawning | without `respawn-world` near the spawn of the same world; with it in that world | 8.4 |
+| **O10** | Portals | walking in is enough; without the right a message and nothing else; a price refuses or is taken; the success message comes on arrival | 13 |
+| **O11** | Inventories | worlds without a group have their own inventory and experience, which come back on return. With `last_location` on, even an `e:` destination led to the last place | 14 |
+| **O12** | Destinations | `a:hub:n` is refused; `ca:` and `ll:` work | 7.1 |
+| **O13** | Files | names and structure as used in 16.5; new worlds have `allow-flight: false` | 6, 16.5 |
+| **O14** | Lists and colours | as in 2.6; `info` has four pages in the order key, names, id, mode, difficulty, spawn, respawn world; beds, anchors, seed, kind, biome, generator; structures, loading, fee, scale, weather, flight, advancements; healing, hunger, fighting, portals, limit, blacklist | 2.6, 6 |
+
+**Not seen** and still assumptions: everything marked **[A]**; safe places of kinds other than `e:`; sign portals; several groups with overlapping shares; money as currency; vehicles and beings in portals. The architecture plan names the runs that settle them.
+
+## 22. SoulKit, our other plugins and the WASM build
+
+### 22.1 What belongs into SoulKit
+
+SoulKit takes what a second plugin really needs:
+
+| Part | Who needs it besides SoulWorlds |
+|---|---|
+| **Teleport that never waits:** chunks requested, safe place found in memory, a line above the hotbar, given up after a time | SoulPlots (`visit`, `home`), SoulGuard (`teleport`, `spawn`) |
+| **Confirmation with a number** | an option of the confirmation SoulKit has |
+| **Work on folders beside the tick:** copy with a limit of speed, rename away, delete later, intent written first | SoulPlots (worlds of plots, backups) |
+| **Price in items or money,** asked first, taken later, given back | SoulPlots |
+| **Player data in the server's own record,** also for players who are offline | none yet: stays here at first |
+
+There already: commands, settings, messages, finding a world by name, selection from SoulEdit, safe files, protection.
+
+### 22.2 SoulPlots
+
+- Plot worlds are created by SoulPlots with its generator. SoulWorlds lists them, gives them properties and inventories, and can load and unload them.
+- `regen`, `clone` and `delete` ask SoulPlots first, because plots and owners belong to the world. A refusal names the command of SoulPlots.
+- Plots that are worlds of their own: SoulPlots claims them (17.3) and does loading, unloading and joining itself, or uses 4.4 and 8.3. Both plugins must not do it at once; SoulPlots' plan decides.
+
+### 22.3 SoulGuard
+
+- Regions belong to a world by its key. `clone` offers to copy them, `delete` and `regen` keep them with the deleted world, `restore` brings them back. This needs an event with old and new world (17.2), nothing more.
+- Both can set game mode and flight. **The region wins inside, the world everywhere else;** SoulGuard gives back the world's value on leaving.
+- Protection does not come from SoulWorlds. `access` is a rule for entering a world, not for building.
+
+### 22.4 SoulEdit
+
+- Its history of a world is dropped when the world is deleted or regenerated, because undoing would write old blocks into a new world. It hears of it by the event.
+- Its selection makes portals (13.1).
+
+### 22.5 The WASM build
+
+- **Can:** list, properties, destinations, teleports, portals, links, inventories, as far as the server's calls go.
+- **Cannot:** everything that touches folders of worlds: clone, regenerate, delete, look at a folder before importing, `deleted/`. A plugin in the sandbox sees only its own folder.
+- *Proposal* (decision 5): keep the code free of anything that hinders WASM, publish the package only when Soulshale has calls to delete and copy a world. A manager of worlds that cannot delete one is of little use.
+
+## 23. The first version and what can come later
+
+### 23.1 The first version
+
+*Proposal* (decision 4):
+
+| Part | In the first version |
+|---|---|
+| Worlds (Multiverse-Core) | all commands of sections 4 to 11 except what is listed below |
+| Nether and End links (NetherPortals) | everything |
+| Portals | everything |
+| Inventories | groups, all shares except four optional ones, last location, `view`, `modify`, `give`, `bulkedit`, import |
+| Moving over | worlds, anchors, portals, links, groups, inventories, settings |
+
+**Why inventories from the start:** a creative world beside a survival world is the most common reason for a second world, and without separate inventories everything from the creative world ends up in survival.
+
+### 23.2 Later
+
+| What | Why not at once |
+|---|---|
+| Sign portals | rare; portals do the same and more. Their place is kept (section 15) |
+| `economy` as a share | the original calls it flawed itself [IS]; it cannot be made safe with a balance another plugin keeps |
+| `recipes`, `advancements`, `game_statistics` as shares | the server keeps them in files of their own, not in the record of 14.7; a crash in between could mix them. Comes when Soulshale changes them together, or with the restriction in writing |
+| Functions and extensions for other plugins (17.3) | after placeholders and events; `worlds.claim` comes when SoulPlots needs it |
+| `dumps` as a file, share of the tick in `usage` | convenient, not needed for moving over |
+| Suggestions for settings of generators | needs plugins that offer them |
+
+**Waits for Soulshale**
+
+| What | For what |
+|---|---|
+| Clone a loaded world while it runs, back up a single world | a consistent state of one world |
+| Unload without the tick waiting for the disk | reported |
+| Bonus chest; flat worlds with layers of one's own; single biome | switches when creating |
+| More than 1,024 different worlds between two starts | reported |
+| Game rules, time, weather and difficulty per world without an operator changing a setting | a plugin that can ask for it |
+| WASM package | calls to delete and copy a world |
+
+### 23.3 Left out for good
+
+| What | Why |
+|---|---|
+| Names of commands after the original | our own name |
+| `op:` in portals | 13.3 |
+| Uploads of `dumps` | privacy |
+| The interface for Java plugins, and the plugin that imitates version 4 | the original runs on Soulshale for those who need it |
+| Import from MultiInv, WorldInventories, PerWorldInventory | the original has moved it into a plugin of its own; those who need it go by way of the original |
+| Import of version 4 files | the original brings them up to date |
+| Slime worlds | another format for worlds; Soulshale has its own |
+| Settings of section 16.4 | reasons there |
+
+## 24. Licence
+
+- Core, Portals, NetherPortals, Inventories and SignPortals are under the **BSD 3-clause licence** (The Multiverse Team). It would allow taking parts over if its text and the names of the authors are kept. The plugin that imports inventories from elsewhere names no licence, so nothing of it may be used.
+- **We do not make use of that.** As in all our plugins, code, messages, help texts, documentation and default files are written new, and nobody who works on SoulWorlds opens the original's source or message files. Its documentation links to them; these links are not followed. Names of subcommands, properties, settings and permissions, defaults and the form of its files are used as facts, so that users find their way.
+- The licence forbids advertising with the names of the authors. "Multiverse" appears only where it is needed to say what SoulWorlds replaces or imports. No logo; the page says that there is no connection to the Multiverse Team.
+- SoulWorlds is under Apache-2.0.
+- This is our reading, not legal advice.
+
+## 25. Decisions on the scope
+
+Open, each with what this document assumes:
+
+1. **Names of the commands:** `/worlds`, short `/wo`, besides `/soulworlds`; `/wtp` and `/wspawn`. (2.1)
+2. **One plugin** with parts that can be switched off, not five. (16.2)
+3. **Deleted worlds stay for 24 hours** and can be brought back; a setting changes it. (5.4)
+4. **First version** with worlds, links, portals and inventories; sign portals later. (23)
+5. **WASM:** no package until plugins there can delete and copy worlds. (22.5)
+6. **Settings files in TOML** instead of YAML. (16.1)
+
+## 26. Commands and permissions at a glance
+
+All permissions begin with `soulworlds.`; the original's with `multiverse.`. "World": `[world]` may be left out by players.
+
+**`/worlds`, `/wo`** (the original's `/mv`)
+
+| Command | Aliases | Permission | World |
+|---|---|---|---|
+| anchor set, list, delete | | core.anchor.create, .list, .delete | |
+| check | | core.check | |
+| clone | | core.clone | |
+| config | | core.config | |
+| confirm | | core.confirm | |
+| coordinates | | core.coord | |
+| create | | core.create | |
+| debug | | core.debug | |
+| delete | | core.delete | |
+| deleted, restore **[ours]** | | core.restore | |
+| dumps *(later)* | | core.dumps | |
+| entity-spawn-config info, modify | | core.entityspawnconfig.info, .modify | yes |
+| gamerule list, set, reset | | core.gamerule.list, .set | yes |
+| generators | | core.generator | |
+| help | | help | |
+| import | | core.import | |
+| info | | core.info | yes |
+| list | | core.list.worlds | |
+| load, unload, remove | | core.load, .unload, .remove | |
+| meta info, modify | | core.meta.info, .modify | yes |
+| migrate **[ours]** | | core.migrate | |
+| modify set, add, remove, reset | | core.modify | yes |
+| purge-entities, purge-all-entities | | core.purge, .purgeall | yes |
+| regen | | core.regen | |
+| reload | | core.reload | |
+| setspawn | | core.spawn.set | |
+| spawn | `/wspawn` | core.spawn.self, .other, with finer rights `.<world>` | |
+| tp | teleport, `/wtp` | teleport.self.<kind>, .other.<kind>, with finer rights `.<name>` | |
+| usage **[ours]** | | core.info | |
+| version | | core.version | |
+| who, whoall | | core.list.who, .who.all | yes |
+| worldborder add, set, center, damage, get, warning | | core.worldborder | yes |
+
+**`/worlds portals`, `/wo p`** (the original's `/mvp`): `config`, `create`, `debug`, `info`, `list`, `modify`, `remove`, `select` with the permission `portal.<command>`; `wand` with `portal.givewand`.
+
+**`/worlds netherportals`, `/wo np`** (the original's `/mvnp`): `link`, `unlink` with `netherportals.<command>`; `list` with `netherportals.show`.
+
+**`/worlds inventories`, `/wo inv`** (the original's `/mvinv`): permissions below `inventories.`
+
+| Command | Permission |
+|---|---|
+| add-disabled-shares, remove-disabled-shares | adddisabledshares, removedisabledshares |
+| add-shares, remove-shares | addshares, removeshares |
+| add-worlds, remove-worlds | addworlds, removeworlds |
+| bulkedit playerprofile clear, delete, clone-world-group, clone-player; bulkedit undo **[ours]** | bulkedit |
+| check-group-conflicts | checkgroupconflict |
+| config, reload, toggle | the same words |
+| create-group, delete-group | creategroup, deletegroup |
+| give | give |
+| info, list | info, list |
+| playerdata import | importplayerdata |
+| view, modify | view, view.modify |
+
+**Without a command:** `access.<world>`; `exempt.<world>`; `bypass.gamemode.<world>`, `bypass.playerlimit.<world>`, `bypass.joinlocation`; `portal.access.<portal>`, `portal.exempt.<portal>`, `portal.fill.<portal>`; `inventories.bypass.world.<world>`, `inventories.bypass.group.<group>`; *later* `signportal.create`, `.use`, `.validate`. `*` in place of a name means all.
+
+## 27. Sources
+
+Read on 2026-12-24, all below `https://mvplugins.org/`.
+
+| Letter | Page |
+|---|---|
+| [AN] | `core/how-to/manage-anchors` |
+| [API] | `core/developers/api-usage`, `core/developers/developer-api-starter`, `netherportals/developers/api-usage`, `inventories/developers/api-usage` |
+| [BU] | `core/fundamentals/basic-usage` |
+| [C] | `core/fundamentals/commands-usage` |
+| [CC] | `mv5/welcome/command-changes`, `mv5/welcome/upgrading` |
+| [CF] | `core/reference/configuration-file` |
+| [CR] | `core/how-to/customise-world-creation` |
+| [D] | `core/reference/destinations` |
+| [FE] | `core/how-to/setup-entry-fee` |
+| [FQ] | `core/reference/faq` |
+| [G] | `core/reference/custom-generator-plugins` |
+| [IB] | `inventories/fundamentals/basic-usage` |
+| [IC] | `inventories/fundamentals/commands-usage` |
+| [IE] | `inventories/how-to/bulkedit-inventory-data` |
+| [IF] | `inventories/reference/configuration-file` |
+| [IG] | `inventories/how-to/advanced-group-config` |
+| [IH] | `inventories/reference/placeholders` |
+| [II] | `inventories/how-to/import-playerdata` |
+| [IL] | `inventories/how-to/configure-last-location` |
+| [IS] | `inventories/reference/shares-list`, `inventories/reference/sharing-details` |
+| [L] | `core/how-to/customise-locales` |
+| [M] | `core/how-to/world-meta` |
+| [NB] | `netherportals/fundamentals/basic-usage` |
+| [NC] | `netherportals/fundamentals/commands-usage` |
+| [NF] | `netherportals/reference/configuration-file`, `netherportals/reference/faq` |
+| [P] | `core/fundamentals/world-properties` |
+| [PA] | `portals/how-to/configure-portal-actions` |
+| [PB] | `portals/fundamentals/basic-usage` |
+| [PC] | `portals/fundamentals/commands-usage` |
+| [PD] | `portals/developers/api-usage` |
+| [PF] | `portals/reference/configuration-file` |
+| [PH] | `core/reference/placeholders` |
+| [PL] | `core/reference/permissions-list` |
+| [PM] | `portals/how-to/configure-portal-messages` |
+| [PP] | `portals/fundamentals/permissions-setup` |
+| [PS] | `core/fundamentals/permissions-setup` |
+| [RS] | `core/how-to/configure-respawn` |
+| [SG] | `signportals/fundamentals/create-sign-style` |
+| [SP] | `signportals/fundamentals/create-portal-style` |
+| [SR] | `signportals/fundamentals/redstone-teleporting` |
+| [WN] | `mv5/whats-new/multiverse-core`, `mv5/whats-new/multiverse-inventories` |
+
+Versions and licences: the projects' pages on https://github.com/Multiverse and https://modrinth.com, 2026-12-24. Soulshale: `docs/worlds.md`, `docs/plugins*.md`, `docs/migration.md`, `docs/architecture/travel.md` and the plugin interface of the development version `e060d9931`.
