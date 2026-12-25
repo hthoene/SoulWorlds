@@ -28,11 +28,11 @@ mod tests {
     use soulkit::testing::{Somebody, type_line};
 
     use crate::COMMANDS;
-    use crate::tests::english;
+    use crate::tests::{english, seen};
 
     #[test]
     fn it_names_version_build_and_server_to_those_with_the_permission() {
-        let anna = Somebody::player(());
+        let anna = Somebody::player(seen("version"));
         let typed = |line: &str, who: &_| type_line(COMMANDS, line, who, &english()).lines;
         for line in ["/worlds version", "/soulworlds version", "/wo version"] {
             let told = typed(line, &anna);

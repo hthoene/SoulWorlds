@@ -31,9 +31,20 @@ They are in `plugins/soulworlds/config.toml`.
 
 ### `[commands]`
 
+The names of the commands.
+
 | Setting | Default | What it does |
 |---|---|---|
 | `short-names` | `true` | Whether /worlds also answers to /wo. A name another plugin has already taken stays with it. Takes effect after a restart. |
+| `extra-names` | `[]` | Further names for /worlds, for players who are used to something else, such as ["welten"]. Takes effect after a restart. |
+
+### `[command]`
+
+How commands understand what is typed.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `resolve-alias-name` | `true` | Whether a world can be named by its alias as well. |
 
 ### `[messages]`
 

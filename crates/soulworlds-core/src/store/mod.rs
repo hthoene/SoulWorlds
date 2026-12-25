@@ -1,0 +1,17 @@
+//! The files of the plugin's folder.
+//!
+//! | Module | For |
+//! |---|---|
+//! | `worlds` | `worlds.toml` as text: reading it, and bringing changes into it |
+//! | `versions` | the last versions of a file |
+//! | `known` | [`Known`]: the state in force and the files behind it |
+//!
+//! What stands in a file and is not understood stays there. Only what has changed in memory is
+//! written, so comments, order and whatever somebody has edited meanwhile stay as well.
+
+mod known;
+mod versions;
+mod worlds;
+
+pub use known::{Configured, Files, Known, Renewed};
+pub use worlds::{Change, FILE, What, entry_from_text, entry_to_text};

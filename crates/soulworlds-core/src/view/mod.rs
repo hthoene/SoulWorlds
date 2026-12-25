@@ -112,21 +112,14 @@ impl World {
 }
 
 impl View {
-    /// The worlds of a file, none of them loaded. Of two with the same key the first counts.
+    /// These worlds, none of them loaded.
     pub fn new(settings: Arc<Settings>, entries: Vec<Entry>) -> Self {
-        let world = |entry| World {
-            entry: Arc::new(entry),
-            status: Status::Unloaded(Why::NotYet),
-        };
-        let mut worlds: Vec<_> = entries.into_iter().map(world).collect();
-        worlds.sort_by(|one, other| one.entry.key.cmp(&other.entry.key));
-        worlds.dedup_by(|later, first| later.entry.key == first.entry.key);
-        Self {
-            worlds: Arc::new(worlds),
-            loaded: Arc::default(),
+        let mut view = Self {
             settings,
-            is_closed: false,
-        }
+            ..Self::default()
+        };
+        view.put_all(entries);
+        view
     }
 
     /// What handlers ask about a loaded world. For one SoulWorlds does not know nothing is
@@ -160,9 +153,12 @@ impl View {
     }
 
     /// The world a text means: its name, its key with or without `minecraft:`, or its alias, in
-    /// this order and in any case. Of several with the same alias the first by name counts.
+    /// this order and in any case. Of several with the same alias the first by name counts. The
+    /// setting `command.resolve-alias-name` decides whether aliases count at all.
     pub fn find(&self, text: &str) -> Option<&World> {
-        self.find_named(text).or_else(|| self.find_alias(text))
+        let by_alias = || self.find_alias(text);
+        let found = self.find_named(text);
+        found.or_else(|| self.settings.command.resolve_alias_name.then(by_alias)?)
     }
 
     /// The same without aliases.
@@ -193,13 +189,20 @@ impl View {
     }
 
     /// Puts a world in, or replaces what is known about it.
-    pub fn put(&mut self, entry: Entry) {
-        let entry = Arc::new(entry);
-        match self.place(&entry.key) {
-            Ok(at) => self.worlds_mut()[at].entry = entry,
-            Err(at) => {
-                let status = Status::Unloaded(Why::NotYet);
-                self.worlds_mut().insert(at, World { entry, status });
+    pub fn put(&mut self, entry: impl Into<Arc<Entry>>) {
+        self.put_all([entry]);
+    }
+
+    /// The same for several at once.
+    pub fn put_all(&mut self, entries: impl IntoIterator<Item = impl Into<Arc<Entry>>>) {
+        for entry in entries {
+            let entry = entry.into();
+            match self.place(&entry.key) {
+                Ok(at) => self.worlds_mut()[at].entry = entry,
+                Err(at) => {
+                    let status = Status::Unloaded(Why::NotYet);
+                    self.worlds_mut().insert(at, World { entry, status });
+                }
             }
         }
         self.renew();
@@ -346,6 +349,10 @@ mod tests {
         assert_eq!(found("the hall"), Some("minecraft:y"));
         assert_eq!((found(""), found("nowhere")), (None, None));
         assert!(view.find_named("the hall").is_none());
+        let mut settings = Settings::default();
+        settings.command.resolve_alias_name = false;
+        view.settings = Arc::new(settings);
+        assert!(view.find("the hall").is_none() && view.find("z").is_some());
     }
 
     #[test]

@@ -1,29 +1,44 @@
 //! The settings of `config.toml`. A new one is an entry here; the file, its comments, its checks and
 //! the defaults come from that.
 
-use std::path::Path;
-
-use soulkit::config::{self, Colors, Switch};
+use soulkit::config::{Colors, List, Rule, Section, Switch, Value};
 use soulkit::files::Problem;
+use soulkit::message::Message;
 use soulkit::{message_settings, settings};
 
 /// The name of the file.
 pub const FILE: &str = "config.toml";
 
+/// The tables whose settings count from the next start on.
+const AT_START: &[&str] = &["commands"];
+
 settings! {
     /// SoulWorlds' settings. A wrong value is reported with its line, and its default stays in force.
     pub struct Settings {
         commands: Commands,
+        command: Typing,
         messages: Messages,
         colors: Colors,
     }
 }
 
 settings! {
+    /// The names of the commands.
     pub struct Commands {
         /// Whether /worlds also answers to /wo. A name another plugin has already taken stays with it.
         /// Takes effect after a restart.
         short_names: bool = true => Switch,
+        /// Further names for /worlds, for players who are used to something else, such as ["welten"].
+        /// Takes effect after a restart.
+        extra_names: Vec<String> = Vec::new() => List(CommandName, 20),
+    }
+}
+
+settings! {
+    /// How commands understand what is typed.
+    pub struct Typing {
+        /// Whether a world can be named by its alias as well.
+        resolve_alias_name: bool = true => Switch,
     }
 }
 
@@ -31,9 +46,79 @@ message_settings! {
     pub struct Messages for "SoulWorlds" {}
 }
 
-/// The settings from the plugin's folder; writes the file if there is none. Touches files.
-pub fn load(folder: &Path) -> (Settings, Vec<Problem>) {
-    config::load(&folder.join(FILE), FILE)
+/// The first word of a command, without the slash.
+#[derive(Clone, Copy, Debug)]
+struct CommandName;
+
+impl Rule for CommandName {
+    type Value = String;
+
+    fn read(&self, value: &Value<'_>) -> Result<String, Message> {
+        let is_known = |b: u8| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-');
+        let name = value.as_str().filter(|name| {
+            let length = name.len();
+            (1..=32).contains(&length) && name.bytes().all(is_known)
+        });
+        let name = name.map(str::to_owned);
+        name.ok_or_else(|| Message::new("settings.not-a-command"))
+    }
+
+    fn write(&self, value: &String) -> String {
+        format!("\"{value}\"")
+    }
+}
+
+/// Every setting with its whole key and its value as it stands in the file, in the order of the
+/// file.
+pub fn values(settings: &Settings) -> Vec<(String, String)> {
+    let parts = settings.parts("").into_iter();
+    let entries = parts.flat_map(|part| {
+        let path = part.path;
+        let entries = part.entries.into_iter();
+        entries.map(move |entry| (format!("{path}.{}", entry.name), entry.value))
+    });
+    entries.collect()
+}
+
+/// The settings with another value for one of them, typed with or without the quotes and brackets
+/// of the file.
+pub(crate) fn with(settings: &Settings, key: &str, typed: &str) -> Result<Settings, Vec<Problem>> {
+    let quoted = |text: &str| format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""));
+    let list: Vec<_> = typed.split(',').map(|one| quoted(one.trim())).collect();
+    let ways = [
+        typed.to_owned(),
+        quoted(typed),
+        format!("[{}]", list.join(", ")),
+    ];
+    let mut wrong = Vec::new();
+    for value in ways {
+        let line = format!("{key} = {value}");
+        let (read, mut problems) = Settings::read_over(settings, FILE, &line);
+        if problems.is_empty() {
+            return Ok(read);
+        }
+        // What is no TOML at all has no key; what the rule says about a value is worth more.
+        problems.retain(|problem| !problem.key.is_empty());
+        if wrong.is_empty() {
+            wrong = problems;
+        }
+    }
+    for problem in &mut wrong {
+        problem.line = None;
+    }
+    Err(wrong)
+}
+
+/// The settings that differ and count only from the next start on.
+pub(crate) fn waiting(at_start: &Settings, now: &Settings) -> Vec<String> {
+    let both = values(at_start).into_iter().zip(values(now));
+    let differ = both.filter(|(before, now)| before != now);
+    let keys = differ.map(|(_, (key, _))| key);
+    keys.filter(|key| {
+        let table = key.split_once('.').map(|(table, _)| table);
+        table.is_some_and(|table| AT_START.contains(&table))
+    })
+    .collect()
 }
 
 #[cfg(test)]
@@ -45,5 +130,29 @@ mod tests {
     #[test]
     fn every_setting_is_explained_and_reads_its_own_default() {
         check_settings::<Settings>();
+    }
+
+    #[test]
+    fn a_setting_is_typed_with_or_without_the_signs_of_the_file() {
+        let default = Settings::default();
+        let with = |key, typed| with(&default, key, typed);
+        let read = with("command.resolve-alias-name", "false").unwrap();
+        assert!(!read.command.resolve_alias_name);
+        for typed in ["Welt \"1\"", "\"Welt \\\"1\\\"\""] {
+            assert_eq!(
+                with("messages.prefix", typed).unwrap().messages.prefix,
+                "Welt \"1\""
+            );
+        }
+        for typed in ["welten,mondes", "[\"welten\", \"mondes\"]"] {
+            let read = with("commands.extra-names", typed).unwrap();
+            assert_eq!(read.commands.extra_names, ["welten", "mondes"]);
+            assert_eq!(waiting(&default, &read), ["commands.extra-names"]);
+        }
+        let wrong = with("commands.extra-names", "Zwei Worte").unwrap_err();
+        assert_eq!((wrong.len(), wrong[0].line), (1, None));
+        assert!(with("command.resolve-alias-name", "maybe").is_err());
+        assert!(with("no.such", "1").is_err());
+        assert_eq!(waiting(&default, &default), Vec::<String>::new());
     }
 }

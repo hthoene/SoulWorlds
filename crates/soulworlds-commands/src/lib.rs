@@ -10,15 +10,37 @@ mod admin;
 #[cfg(test)]
 mod reference;
 
+use std::fmt;
+use std::sync::Arc;
+
 use soulkit::command::{self, App};
+use soulworlds_core::store::Files;
+use soulworlds_core::view::View;
 
 /// The plugin, as its commands and their argument types see it.
 #[derive(Clone, Copy, Debug)]
 pub struct SoulWorlds;
 
 impl App for SoulWorlds {
-    type Own = ();
+    type Own = Seen;
     type Effect = Effect;
+}
+
+/// What commands may use.
+#[derive(Clone)]
+pub struct Seen {
+    /// The worlds and settings, the same for all of one typed line.
+    pub view: Arc<View>,
+    /// The files behind them.
+    pub files: Arc<dyn Files>,
+}
+
+impl fmt::Debug for Seen {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Seen")
+            .field("view", &self.view)
+            .finish_non_exhaustive()
+    }
 }
 
 /// What a command can want besides an answer. The plugin does it.
@@ -39,9 +61,20 @@ pub const COMMANDS: command::Commands<SoulWorlds> = &[admin::COMMANDS];
 
 #[cfg(test)]
 mod tests {
-    use soulkit::testing::{English, Somebody, check_commands, check_random_lines};
+    use soulkit::testing::{English, Somebody, check_commands, check_random_lines, folder};
+    use soulworlds_core::store::Known;
 
     use super::*;
+
+    /// The worlds of a folder of this name, with files in it.
+    pub fn seen(name: &str) -> Seen {
+        let (known, problems) = Known::open(folder(name), ());
+        assert_eq!(problems, []);
+        Seen {
+            view: known.view(),
+            files: Arc::new(known),
+        }
+    }
 
     pub fn english() -> English {
         let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../lang");
@@ -52,12 +85,30 @@ mod tests {
     fn descriptions_and_texts_are_complete() {
         // The core and the plugin have texts as well.
         let source = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
-        check_commands(COMMANDS, &Somebody::player(()), &english(), source);
+        check_commands(
+            COMMANDS,
+            &Somebody::player(seen("texts")),
+            &english(),
+            source,
+        );
     }
 
     #[test]
     fn no_command_fails_on_random_lines() {
-        let words = ["worlds", "wo", "soulworlds", "version", "world", "2"];
-        check_random_lines(COMMANDS, &Somebody::player(()), &words);
+        let words = [
+            "worlds",
+            "wo",
+            "soulworlds",
+            "version",
+            "world",
+            "2",
+            "reload",
+            "config",
+            "commands.short-names",
+            "true",
+            "\"",
+            "-x",
+        ];
+        check_random_lines(COMMANDS, &Somebody::player(seen("random")), &words);
     }
 }
