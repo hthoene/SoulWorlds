@@ -1,0 +1,22 @@
+at the start: p p p p p p p p p
+0 killed   158 ms after the call, world being written: before f p p p f p f p p, after the start p p p p p p p p p
+1 killed   474 ms after the call, world being written: before f f f p f f f f n, after the start f f f p f f f f p
+2 killed   791 ms after the call, world being written: before f f p p p n f n f, after the start f f p p p p f p f
+3 killed  1107 ms after the call, world being written: before f p n f p f f f n, after the start f p p f p f f f p
+4 killed  1423 ms after the call, world being written: before n f p f f p f n n, after the start p f p f f p f p p
+5 killed  1739 ms after the call, world being written: before p f f f p f f f f, after the start p f f f p f f f f
+6 killed  2056 ms after the call, world being written: before n n f f f p f n n, after the start p p f f f p f p p
+7 killed  2372 ms after the call, world gone: before f f f f p f f n f, after the start f f f f p f f p f
+
+0 of 8 wrong
+at the start: p p p p p p p p p
+0 killed   158 ms after the call, world being written: before f p n p f p p p f, after the start f p p p f p p p f
+1 killed   474 ms after the call, world gone: before n f f f f p n f f, after the start p f f f f p p f f
+2 killed    54 ms after the call, world asked: before p f f f f f p f f, after the start p f f f f p p f f
+3 killed    75 ms after the call, world asked: before f f p p p p f p p, after the start p f f f f p p f f
+4 killed    97 ms after the call, world asked: before f f p f p f p f p, after the start p f f f f p p f f
+5 killed   119 ms after the call, world asked: before p p p p f f f f f, after the start p f f f f p p f f
+6 killed   140 ms after the call, world being written: before p f f p f f f p p, after the start p f f f f p p f f
+7 killed   162 ms after the call, world being written: before p f f p f p f f p, after the start p f f f f p p f f
+
+0 of 8 wrong

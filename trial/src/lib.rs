@@ -114,6 +114,20 @@ impl Used {
 struct Open {
     began: Used,
     first: String,
+    /// What was used between the end of the last tick and this one, sleeping included.
+    gap: String,
+    ended: Used,
+    /// When a world was told to go in this tick: from there to the next look the server does nothing else.
+    leaving: Option<Used>,
+    left: String,
+}
+
+impl Open {
+    fn look(&mut self) {
+        if let Some(before) = self.leaving.take() {
+            self.left = Used::now().since(before);
+        }
+    }
 }
 
 struct Waiting {
@@ -423,13 +437,18 @@ impl ConcurrentPlugin for Trial {
     fn load(load: &mut Load<Self, Concurrent>) -> Result<Self> {
         load.on::<event::TickStart>().handle(|this, _, e| {
             this.0.tick.store(e.tick(), Relaxed);
-            *this.0.open.lock().unwrap() = Open { began: Used::now(), first: String::new() };
+            let mut open = this.0.open.lock().unwrap();
+            let began = Used::now();
+            let gap = began.since(open.ended);
+            *open = Open { began, gap, ..Open::default() };
             Ok(())
         })?;
         load.on::<event::TickEnd>().handle(|this, _, e| {
-            let open = this.0.open.lock().unwrap();
+            let mut open = this.0.open.lock().unwrap();
+            open.look();
             let all = Used::now().since(open.began);
-            let line = format!("tick,{},{},{},{},{all}", e.tick(), micros(), e.duration() / 1000, open.first);
+            let line = format!("tick,{},{},{},{},{all},{},{}", e.tick(), micros(), e.duration() / 1000, open.first, open.gap, open.left);
+            open.ended = Used::now();
             writeln!(this.0.ticks.lock().unwrap(), "{line}").unwrap();
             Ok(())
         })?;
@@ -443,6 +462,7 @@ impl ConcurrentPlugin for Trial {
         })?;
         load.on::<event::WorldUnload>().handle(|this, _, e| {
             this.0.say(&format!("event unload {}", e.dimension()));
+            this.0.open.lock().unwrap().leaving.get_or_insert_with(Used::now);
             if e.dimension().strip_prefix("minecraft:") == Some(this.0.refused.lock().unwrap().as_str()) {
                 e.cancel();
             }
@@ -478,6 +498,7 @@ impl ConcurrentPlugin for Trial {
         scheduler::every(Owner::Global, 0, 1, move |_| {
             {
                 let mut open = this.open.lock().unwrap();
+                open.look();
                 open.first = Used::now().since(open.began);
             }
             this.look();

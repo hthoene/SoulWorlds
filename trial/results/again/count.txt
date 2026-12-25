@@ -1,0 +1,54 @@
+create-normal summary: 102136931
+load-normal summary: 6794581
+unload-normal summary: 6382472
+create-nether summary: 101611901
+load-nether summary: 5948888
+unload-nether summary: 6517347
+create-flat summary: 98349328
+load-flat summary: 6643252
+unload-flat summary: 7040897
+
+102,136,931 (100.0%)  PROGRAM TOTALS
+102,136,931 (100.0%)  /rustc/b940084d7eb6a299eb4bfeb8e34901bc051e7ac4/library/alloc/src/boxed.rs:<std::sys::thread::unix::Thread>::new::thread_start
+102,136,931 (100.0%)  0x00000000000924a0
+102,136,931 (100.0%)  <soulshale_server::server::Server>::run_or_sleep
+102,136,931 (100.0%)  <soulshale_server::server::Server>::tick_loop
+102,136,931 (100.0%)  <std::thread::lifecycle::spawn_unchecked<soulshale::run<core::iter::adapters::skip::Skip<std::env::Args>>::{closure#1}, core::option::Option<soulshale_server::server::idle::Ended>>::{closure#1} as core::ops::
+102,136,931 (100.0%)  clone
+102,136,931 (100.0%)  std::sys::backtrace::__rust_begin_short_backtrace::<soulshale::run<core::iter::adapters::skip::Skip<std::env::Args>>::{closure#1}, core::option::Option<soulshale_server::server::idle::Ended>>
+101,996,427 (99.86%)  <soulshale_server::server::Server>::tick_game
+ 94,142,429 (92.17%)  <soulshale_server::server::Server>::global_pre_phase
+ 92,370,397 (90.44%)  <<soulshale_server::frame::Frame as soulshale_plugin_bridge::frame::PluginFrame>::open_world::{closure#14} as core::ops::function::FnOnce<(&mut soulshale_server::server::Server,)>>::call_once::{shim:vtable#0}
+ 92,369,662 (90.44%)  <soulshale_server::server::Server>::open_requested
+ 92,367,586 (90.44%)  <soulshale_server::server::Server>::open_world_with
+ 90,743,698 (88.85%)  <soulshale_server::server::world_convert::WorldFiles>::settle
+ 90,742,435 (88.84%)  <soulshale_server::worlds::WorldFolder>::write::<core::result::Result<soulshale_server::world_format::FormatPlan, soulshale_server::server::start_error::StartError>, <soulshale_server::server::world_convert::
+ 90,742,202 (88.84%)  soulshale_server::world_format::plan_in
+ 90,698,301 (88.80%)  soulshale_storage::format::mark_own_format
+ 90,677,620 (88.78%)  soulshale_storage::format::write_id_table
+ 61,741,295 (60.45%)  soulshale_storage::upgrade::id_table_text
+ 51,577,404 (50.50%)  /rustc/b940084d7eb6a299eb4bfeb8e34901bc051e7ac4/library/core/src/fmt/mod.rs:core::fmt::write
+ 28,914,951 (28.31%)  zstd::bulk::compress
+ 28,908,550 (28.30%)  <zstd::bulk::compressor::Compressor>::compress
+ 28,906,079 (28.30%)  <zstd_safe::CCtx>::compress2::<alloc::vec::Vec<u8>>
+ 28,906,030 (28.30%)  ZSTD_compress2
+ 28,118,044 (27.53%)  ZSTD_compressStream_generic
+ 28,117,943 (27.53%)  ZSTD_compressEnd_public
+ 28,117,709 (27.53%)  ZSTD_compress_frameChunk
+ 27,062,521 (26.50%)  /rustc/b940084d7eb6a299eb4bfeb8e34901bc051e7ac4/library/core/src/fmt/rt.rs:core::fmt::write
+ 25,770,635 (25.23%)  ZSTD_compressBlock_internal
+ 24,871,021 (24.35%)  <&str as core::fmt::Display>::fmt
+ 23,323,032 (22.84%)  /rustc/b940084d7eb6a299eb4bfeb8e34901bc051e7ac4/library/core/src/fmt/mod.rs:<str as core::fmt::Display>::fmt
+ 21,619,457 (21.17%)  /rustc/b940084d7eb6a299eb4bfeb8e34901bc051e7ac4/library/core/src/fmt/mod.rs:<core::fmt::Formatter>::pad
+ 21,111,885 (20.67%)  <alloc::string::String as core::fmt::Write>::write_str
+ 13,648,944 (13.36%)  ZSTD_buildSeqStore
+ 13,646,134 (13.36%)  ZSTD_compressBlock_doubleFast
+  8,485,249 ( 8.31%)  ZSTD_encodeSequences
+  8,484,365 ( 8.31%)  ZSTD_encodeSequences_bmi2.isra.0
+  8,404,790 ( 8.23%)  0x0000000000162840
+  3,331,998 ( 3.26%)  ZSTD_buildSequencesStatistics
+  2,700,977 ( 2.64%)  <soulshale_server::server::lent::LentWorlds as soulshale_plugin_host::global_worlds::GlobalWorlds>::hold
+  2,681,298 ( 2.63%)  soulshale_server::plugins::hold_worlds
+  2,655,143 ( 2.60%)  <soulshale_plugin_host::PluginHost>::tick_event
+  2,647,719 ( 2.59%)  <soulshale_plugin_host::Inner>::fire_kind_in
+  2,615,207 ( 2.56%)  <soulshale_plugin_host::Inner>::fire_list

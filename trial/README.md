@@ -15,3 +15,12 @@ It stays on this branch and never lands. The outcome is in that section on `main
 cargo build --release && gcc -shared -fPIC -O2 -o disk.so disk.c
 SERVER=<soulshale> PLAYER=<test player of SoulGuard> ./drive.py <folder> ticks:slow:idle names kill
 ```
+
+## Tried again
+
+`fae5b6ce0` beside `55dbc7e9d`, the same plugin (built against the older one), results in `results/again/`:
+
+- `drive.py <root>/<old|new>.<round> ticks:…` for many rounds, then `drive.py <root> compare`: the longest piece on the
+  server's thread. `pooled.py` puts the conditions together, `beside.py` compares all ticks with those at rest.
+- `torn.py`: killed while a world is written, with items on their way.
+- `dirty.py`: an unload with many changed chunks in the main world.

@@ -205,8 +205,8 @@ def analyse(folder):
     for line in open(folder / "ticks.csv"):
         if line.startswith("tick,"):
             part = line.rstrip().split(",")
-            if len(part) == 26:
-                rows[int(part[1])] = int(part[3]), numbers(",".join(part[4:15])), numbers(",".join(part[15:]))
+            if len(part) >= 38:
+                rows[int(part[1])] = int(part[3]), numbers(",".join(part[4:15])), numbers(",".join(part[15:26]))
             continue
         _, tick, _, text = line.rstrip().split(",", 3)
         tick, words = int(tick), text.split(" ")
@@ -249,6 +249,69 @@ def analyse(folder):
     out.append("the call itself")
     for what, all_ in sorted(calls.items()):
         out.append(f"{what:21} {len(all_):4} | {ms([c[0] for c in all_])} | {ms([c[0] - c[2] for c in all_])} | {ms([c[1] for c in all_])} | {ms([c[4] for c in all_])} | " + " ".join(f"{statistics.median([c[at] for c in all_]):.0f}" for at in (3, 5, 6)))
+    return "\n".join(out)
+
+
+def pieces(file):
+    """For each operation of a run: `what, kind, longest piece, ms until it was done, ticks meanwhile, longest way
+    from one tick's end to the next`. A piece is a stretch of the server's thread without the ticks of the worlds:
+    the first part of a tick (opening, ending an unload; in the old servers the unload too) and what follows
+    `WORLD_UNLOAD` in the same tick. Each is `without queue, processor, waited, queue`, in ms."""
+    rows, open_, out, seen = {}, {}, [], {}
+    for line in open(file):
+        if line.startswith("tick,"):
+            part = line.rstrip().split(",")
+            if len(part) == 38:
+                part[37:] = ["0"] * 11
+            if len(part) == 48:
+                rows[int(part[1])] = int(part[2]), *(numbers(",".join(part[at:at + 11] if part[at] else ["0"] * 11)) for at in (4, 15, 26, 37))
+            continue
+        _, tick, at, text = line.rstrip().split(",", 3)
+        tick, at, words = int(tick), int(at), text.split(" ")
+        name = words[1] if len(words) > 1 else ""
+        turn = int(re.search(r"\d*$", name)[0] or 0)
+        if words[0] in ("create", "load", "unload") and " ok " in text:
+            what = words[0]
+            if what == "unload":
+                seen[name] = seen.get(name, 0) + 1
+                what = "unload changed" if seen[name] == 1 else "unload unsaved" if turn % 3 == 2 else "unload clean"
+            open_[name] = what, tick, at
+        elif words[:2] == ["mark", "rest"]:
+            open_["rested"] = "rest", tick, at
+        elif words[:2] in (["event", "load"], ["mark", "rested"]) or words[0] == "gone":
+            name = words[-1].removeprefix("minecraft:") if words[0] == "event" else name
+            if name in open_:
+                out.append((*open_.pop(name), tick, at, re.sub(r"\d+$", "", name)))
+    result = []
+    split = lambda u: ((u[0] - u[2]) / 1000, u[1] / 1000, max(0, u[0] - u[1] - u[2]) / 1000, u[2] / 1000)
+    for what, since, began, until, ended, kind in out:
+        inside = [rows[t] for t in range(since, until + 1) if t in rows]
+        if not inside:
+            continue
+        every = [split(r[1]) for r in inside] + [split(r[4]) for r in inside if r[4][0]]
+        ends = [rows[t][0] for t in range(since - 1, until + 2) if t in rows]
+        apart = max((b - a for a, b in zip(ends, ends[1:])), default=0) / 1000
+        if what == "rest":
+            result += [(what, "-", one, 0, 1, 0) for one in every]
+        else:
+            result.append((what, kind, max(every), (ended - began) / 1000, until - since, apart))
+    return result
+
+
+def compare(root):
+    """All runs `<build>.<round>/ticks-<disk>-<load>*` below `root`, each build beside the other."""
+    groups, out = {}, []
+    for file in sorted(root.glob("*.*/ticks-*/ticks.csv")):
+        build = file.parent.parent.name.split(".")[0]
+        _, disk, load = file.parent.name.split("-")[:3]
+        for what, kind, *rest in pieces(file):
+            groups.setdefault((what, kind, disk, load, build), []).append(rest)
+    out.append("longest piece in ms      disk load build |   n | without queue: median, 90 %, most | processor: median, most | waited: least, median, most | above 5 ms: all, processor | done after, median, most | ticks | tick to tick: median, most")
+    for key, all_ in sorted(groups.items()):
+        at = lambda i: sorted(one[0][i] for one in all_)
+        whole, cpu, waited = at(0), at(1), at(2)
+        mid = statistics.median
+        out.append(f"{key[0]:15} {key[1]:7} {key[2]:5} {key[3]:5} {key[4]:4} | {len(all_):4} | {mid(whole):8.2f} {whole[int(len(whole) * 0.9)]:8.2f} {whole[-1]:8.2f} | {mid(cpu):7.2f} {cpu[-1]:7.2f} | {waited[0]:7.2f} {mid(waited):8.2f} {waited[-1]:8.2f} | {sum(v > 5 for v in whole):3} {sum(v > 5 for v in cpu):3} | {mid(o[1] for o in all_):7.0f} {max(o[1] for o in all_):7.0f} | {mid(o[2] for o in all_):4.0f} | {mid(o[3] for o in all_):6.0f} {max(o[3] for o in all_):6.0f}")
     return "\n".join(out)
 
 
@@ -497,7 +560,7 @@ def settle(folder, disk):
     rows, since, out = {}, {}, []
     lines = [l.rstrip() for l in open(folder / "ticks.csv")]
     for part in (l.split(",") for l in lines if l.startswith("tick,")):
-        if len(part) == 26:
+        if len(part) >= 26:
             rows[int(part[1])] = numbers(",".join(part[4:15]))
     for line in (l for l in lines if l.startswith("mark,")):
         _, tick, _, text = line.split(",", 3)
@@ -560,6 +623,9 @@ def one(root, case):
 if __name__ == "__main__":
     root = pathlib.Path(sys.argv[1]).resolve()
     root.mkdir(parents=True, exist_ok=True)
+    if sys.argv[2] == "compare":
+        print(compare(root))
+        sys.exit()
     if sys.argv[2] == "analyse":
         print(analyse(pathlib.Path(sys.argv[3])))
         sys.exit()

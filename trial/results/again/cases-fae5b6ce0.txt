@@ -1,0 +1,65 @@
+== again (load 80 to 92 on 32)
+gap 0 s: unload twice; load twice; event unload minecraft:twice; gone twice after 2051 ms; event init minecraft:twice; event load minecraft:twice; then: twice uid 4213e0cd2e8c4f74a426472afd10a8
+gap 0 s: unload twice; load twice; event unload minecraft:twice; gone twice after 1751 ms; event init minecraft:twice; event load minecraft:twice; then: twice uid 4213e0cd2e8c4f74a426472afd10a8
+gap 0 s: unload twice; load twice; event unload minecraft:twice; gone twice after 252 ms; event init minecraft:twice; event load minecraft:twice; then: twice uid 4213e0cd2e8c4f74a426472afd10a8
+gap 0.3 s: unload twice; event unload minecraft:twice; gone twice after 251 ms; load twice; event init minecraft:twice; event load minecraft:twice; then: twice uid 4213e0cd2e8c4f74a426472afd10a8
+gap 0.3 s: unload twice; event unload minecraft:twice; gone twice after 257 ms; load twice; event init minecraft:twice; event load minecraft:twice; then: twice uid 4213e0cd2e8c4f74a426472afd10a8
+gap 0.3 s: unload twice; event unload minecraft:twice; load twice; event init minecraft:twice; event load minecraft:twice; then: twice uid 4213e0cd2e8c4f74a426472afd10a8
+ticks: unload@22 load@22 unload@143 load@143 unload@266 load@266 unload@388 load@394 unload@515 load@522 unload@644 load@649
+
+== copy (load 80 to 86 on 32)
+a world as the server makes it: README-SOULSHALE.txt data/minecraft/game_rules.dat data/minecraft/raids.dat data/minecraft/weather.dat data/minecraft/world_clocks.dat data/minecraft/world_gen_settings.dat data/paper/level_overrides.dat data/paper/metadata.dat data/soulshale-memo.bin entities/r.0.0.swr level.dat level.dat_old poi/r.0.0.swr region/r.-1.-1.swr region/r.-1.0.swr region/r.0.-1.swr region/r.0.0.swr session.lock soulshale/format soulshale/ids-5141.txt.zst
+copy in the server's place: event load minecraft:copy1; copy1 uid 6db87c01769839669e3bf436d8bf9d9d flags 23 seed -4552679198412816954 kind 0 in world/dimensions/minecraft/copy1; block there: True
+own folder, key overworld: event load minecraft:bukkit; bukkit uid 3a3e6faa411034d6a7f09e5d5b6ddbe5 flags 23 seed -4552679198412816954 kind 0 in bukkit/dimensions/minecraft/overworld; block there: True
+  its copy under another name: event load minecraft:bukkit2; bukkit2 uid 4211126bd36837a79cbc2f508bac1a27 flags 23 seed -4552679198412816954 kind 0 in bukkit2/dimensions/minecraft/overworld; block there: True
+own folder, key older: event load minecraft:older; older uid a2f1e8a2caa73f138ecf95b9c6c68b4f flags 23 seed -4552679198412816954 kind 0 in older/dimensions/minecraft/older; block there: True
+  its copy under another name: event load minecraft:older2; older2 uid 4e130d09072632f4a32a63b0dc3ee9fe flags 23 seed -4552679198412816954 kind 0 in older2/dimensions/minecraft/older; block there: True
+  its copy, the chunks' folder renamed too: event load minecraft:older3; older3 uid be5ab78e4f06399499997285349c197e flags 23 seed -4552679198412816954 kind 0 in older3/dimensions/minecraft/older; block there: False
+[15:29:19] [Server thread/WARN]: The server runs in offline mode: player identities are not verified
+[15:29:19] [Server thread/WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+
+== closing (load 80 to 91 on 32)
+a plugin refuses: unload shut ok 18,18,0,0,0,0,0,0,0,5,0; event unload minecraft:shut; event unload-failed minecraft:shut: a plugin cancelled it; then: shut uid b9173ded7c59423cbdfeb5dd426d70c1 flags 19 seed 7453558986716288449 kind 0 in world/dimensions/minecraft/shut
+somebody inside: unload shut failed 1112,95,732,0,0,0,0,0,0,4,0 players are in the world (InvalidArgument); then: shut uid b9173ded7c59423cbdfeb5dd426d70c1 flags 19 seed 7453558986716288449 kind 0 in world/dimensions/minecraft/shut
+somebody comes while it closes: unload shut ok 38,38,0,0,0,0,0,0,0,7,0; event unload-failed minecraft:shut: players are in the world; then: shut uid b9173ded7c59423cbdfeb5dd426d70c1 flags 19 seed 7453558986716288449 kind 0 in world/dimensions/minecraft/shut
+load right after unload: unload shut ok 20,20,0,0,0,0,0,0,0,5,0; load shut ok 18,18,0,0,0,0,0,0,0,5,0; event unload minecraft:shut; gone shut after 18661 ms; gone shut after 10762 ms; gone shut after 5508 ms; event init minecraft:shut; event load minecraft:shut; then: shut uid b9173ded7c59423cbdfeb5dd426d70c1 flags 19 seed 7453558986716288449 kind 0 in world/dimensions/minecraft/shut
+backup: unload shut ok 25,25,0,0,0,0,0,0,0,22,0; event unload-failed minecraft:shut: a backup is running; then: shut uid b9173ded7c59423cbdfeb5dd426d70c1 flags 19 seed 7453558986716288449 kind 0 in world/dimensions/minecraft/shut
+at last: unload shut ok 38,37,0,0,0,0,0,0,0,11,0; event unload-failed minecraft:shut: a backup is running; then: shut uid b9173ded7c59423cbdfeb5dd426d70c1 flags 19 seed 7453558986716288449 kind 0 in world/dimensions/minecraft/shut
+[15:29:21] [Server thread/WARN]: The server runs in offline mode: player identities are not verified
+[15:29:21] [Server thread/WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[15:29:23] [Server thread/WARN]: Cannot unload the world minecraft:shut: a plugin cancelled it
+[15:29:31] [Server thread/WARN]: Cannot unload the world minecraft:shut: players are in the world
+    backup<--[HERE]
+[15:29:47] [Server thread/INFO]: System chat: Soulshale » Backup started, you are told when it is written.
+[15:29:47] [Server thread/WARN]: Cannot unload the world minecraft:shut: a backup is running
+[15:29:47] [Server thread/INFO]: [worldstrial] trial: event unload-failed minecraft:shut: a backup is running
+[15:29:50] [Backup/INFO]: Backing up level 'world'
+[15:29:52] [Server thread/WARN]: Cannot unload the world minecraft:shut: a backup is running
+[15:29:52] [Server thread/INFO]: [worldstrial] trial: event unload-failed minecraft:shut: a backup is running
+[15:29:53] [Backup/INFO]: Backup saved to ./backups/world-2026-12-25_15-29-50.manifest (2.8s)
+[15:29:53] [Backup/INFO]: System chat: Soulshale » Backup written in 2.8 s: world-2026-12-25_15-29-50.manifest
+
+== names (load 80 to 88 on 32)
+0 asked normal: same uid 9753d6dd6ce74013a648f941369de758 flags 19 seed -312191869868853469 kind 0 in world/dimensions/minecraft/same, block of the one before: False, placed: True
+1 asked nether: same uid 3630849b847d4380a7eb6c27d7895c67 flags 19 seed -5410566634001339733 kind 1 in world/dimensions/minecraft/same, block of the one before: False, placed: True
+2 asked end: same uid 80da9f7a0bfc4114a95c12069a420e00 flags 19 seed -7639662527389561393 kind 2 in world/dimensions/minecraft/same, block of the one before: False, placed: True
+3 asked normal: same uid 34bd4ae4f5264d98a070d3217d6389ca flags 19 seed -795251190399222504 kind 0 in world/dimensions/minecraft/same, block of the one before: False, placed: True
+4 asked nether: same uid b678896926dd46b68909fa3c1c1f94ba flags 19 seed -2142050054617276937 kind 1 in world/dimensions/minecraft/same, block of the one before: False, placed: True
+5 asked end: same uid c545b6d4de9d4ea796c60818ad422342 flags 19 seed 136048385325756855 kind 2 in world/dimensions/minecraft/same, block of the one before: False, placed: True
+6 asked normal: same uid 1ad66e63d06e42469db121aaaa08d692 flags 19 seed -5924342607415989423 kind 0 in world/dimensions/minecraft/same, block of the one before: False, placed: True
+7 asked nether: same uid 8e403d8cc87944d287b2107f4a1c6847 flags 19 seed -755948004252918584 kind 1 in world/dimensions/minecraft/same, block of the one before: False, placed: True
+8 asked end: same uid 7260e4896eae4c6abb1a5b14a144bbba flags 19 seed 6527895750944870272 kind 2 in world/dimensions/minecraft/same, block of the one before: False, placed: True
+9 asked normal: same uid e25e5195bd8f4e3a93c07a6979194daa flags 19 seed 5608817363947004159 kind 0 in world/dimensions/minecraft/same, block of the one before: False, placed: True
+[15:29:20] [Server thread/WARN]: The server runs in offline mode: player identities are not verified
+[15:29:20] [Server thread/WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+
+== kill (load 80 to 119 on 32)
+0 22 files; at the kill still there: False; after the start back: False, moved one unchanged: True, about gone failed no world gone (NotFound); new one has the old block: False; moved one has it: True
+1 24 files; at the kill still there: False; after the start back: False, moved one unchanged: True, about gone failed no world gone (NotFound); new one has the old block: False; moved one has it: True
+2 22 files; at the kill still there: False; after the start back: False, moved one unchanged: True, about gone failed no world gone (NotFound); new one has the old block: False; moved one has it: True
+3 24 files; at the kill still there: False; after the start back: False, moved one unchanged: True, about gone failed no world gone (NotFound); new one has the old block: False; moved one has it: True
+4 23 files; at the kill still there: False; after the start back: False, moved one unchanged: True, about gone failed no world gone (NotFound); new one has the old block: False; moved one has it: True
+[15:30:10] [main/WARN]: The previous run (process 360418, started 13 s ago) ended without shutting down: it was killed, or it crashed without a crash report (see the end of its log in logs/)
+[15:30:12] [Server thread/WARN]: The server runs in offline mode: player identities are not verified
+[15:30:12] [Server thread/WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+
