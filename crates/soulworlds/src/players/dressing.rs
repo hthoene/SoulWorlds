@@ -10,6 +10,7 @@ use soulworlds_core::carried::{Going, LastPlace, Record, Unread, dress};
 use soulworlds_core::group::{Mode, Owner, Share, Wants};
 use soulworlds_core::name::Key;
 use soulworlds_core::named::Named as _;
+use soulworlds_core::outside;
 use soulworlds_core::view::View;
 
 use super::outfit::{Goods, Numbers, Wearer};
@@ -83,7 +84,12 @@ impl Players {
         let noted = wearer.noted.take();
         lock(&self.0.closets).insert(player.to_u128(), closet);
         match result {
-            Ok(unread) => self.tell_unread(player, &here, unread),
+            Ok(unread) => {
+                self.tell_unread(player, &here, unread);
+                if noted.is_some() {
+                    self.tell_dressed(player, view, &here, &wants);
+                }
+            }
             Err(why) => {
                 trouble::note("the inventory of a player", &why);
                 let line = Message::new("players.not-changed").arg(name_of(player));
@@ -92,6 +98,21 @@ impl Players {
             }
         }
         Ok(noted)
+    }
+
+    /// Tells other plugins whose set a player has now.
+    fn tell_dressed(&self, player: Uuid, view: &View, here: &Key, wants: &Wants) {
+        let event = self.0.worlds.others().inventory;
+        if !event.is_heard() {
+            return;
+        }
+        let groups = wants.parts().iter().filter_map(|(owner, _)| match owner {
+            Owner::Group(number) => view.groups().all().iter().find(|one| one.number == *number),
+            Owner::World(_) => None,
+        });
+        let groups = groups.map(|group| group.name());
+        let lines = outside::dressed(player.to_u128(), &outside::World::of(view, here), groups);
+        event.tell_soon(vec![lines]);
     }
 
     fn goods(&self) -> Result<&Goods> {

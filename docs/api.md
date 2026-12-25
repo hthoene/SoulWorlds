@@ -29,7 +29,7 @@ Fields:
 |---|---|---|---|
 | `what` | a text | not allowed | What: `create`, `import`, `load`, `unload`, `remove`, `clone`, `regenerate`, `delete`, `restore`, `exchange` or `purge` for the world, `property` for one of its values, `travel` for a player who wants to go there, `portal` for one who has entered a portal there. There may be more one day. |
 | `ask` | a whole number | not allowed | The number of this question, for `ask.refuse`. |
-| `player` | a UUID as text |  | The player who wants it. `None` for the console. |
+| `player` | a UUID as text |  | The player who wants it; with `travel` the one who goes, whoever has sent them. `None` for the console. |
 | `name` | a text | not allowed | The name of the world. |
 | `world` | a text | not allowed | The id of the world. |
 | `identity` | a UUID as text |  | Its identity. Missing for a world that does not exist yet, or was never opened. |
@@ -85,7 +85,7 @@ Answer: no fields.
 
 - **An event can come twice** if the server has crashed right after the first one. Do the same again without harm: do not copy into a world that has data already.
 - **A new world can be open for some ticks** before you hear of it.
-- **Worlds others load and unload** are told as well, as far as SoulWorlds knows them; those that are loaded at the start are not.
+- **Worlds others load and unload** are told as well, as far as SoulWorlds knows them; those that are loaded at the start, and those that rest while nobody is in them, are not. The server's own events tell of these.
 
 ### `soulworlds:world-fields`
 
@@ -187,6 +187,20 @@ Fields:
 | `name` | a text | not allowed | The name of the world the portal is in. |
 | `world` | a text | not allowed | Its id. |
 | `identity` | a UUID as text |  | Its identity. |
+
+### `soulworlds:inventory-fields`
+
+SoulWorlds has put away what a player carried and given them what belongs into the world or game mode they have come to. It cannot be refused: refuse the journey instead. The same as `soulworlds:inventory`, which has lines.
+
+Fields:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `player` | a UUID as text | not allowed | Who. |
+| `name` | a text | not allowed | The name of the world they are in. |
+| `world` | a text | not allowed | Its id. |
+| `identity` | a UUID as text |  | Its identity. |
+| `groups` | a list, each a text | not allowed | The groups whose sets they have now. Empty if the world has everything for itself. |
 
 ## Worlds of your own
 

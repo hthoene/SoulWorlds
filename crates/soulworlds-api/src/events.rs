@@ -198,6 +198,23 @@ record! {
     }
 }
 
+record! {
+    /// A player has other things now.
+    #[non_exhaustive]
+    pub struct Dressed {
+        /// Who.
+        player: Uuid,
+        /// The name of the world they are in.
+        name: String,
+        /// Its id.
+        world: String,
+        /// Its identity.
+        identity: Option<Uuid>,
+        /// The groups whose sets they have now. Empty if the world has everything for itself.
+        groups: Vec<String>,
+    }
+}
+
 /// Something is about to happen. Whoever cancels it keeps it from happening;
 /// [`refuse`](crate::refuse) also says why.
 pub const ASK: Event<Asked> = Event::of_lines(
@@ -238,6 +255,15 @@ pub const PORTAL: Event<PortalUsed> = Event::of_lines(
     used,
 )
 .and_fields("soulworlds:portal-fields");
+
+/// SoulWorlds has put away what a player carried and given them what belongs into their world.
+pub const INVENTORY: Event<Dressed> = Event::of_lines(
+    "soulworlds:inventory",
+    "SoulWorlds has put away what a player carried and given them what belongs into the world or game \
+     mode they have come to. It cannot be refused: refuse the journey instead.",
+    dressed,
+)
+.and_fields("soulworlds:inventory-fields");
 
 /// A value written as text.
 fn read<T: Value>(lines: &Lines<'_>, key: &str) -> Result<Option<T>, Wrong> {
@@ -375,6 +401,23 @@ fn used(lines: &Lines<'_>) -> Result<PortalUsed, Wrong> {
     })
 }
 
+fn dressed(lines: &Lines<'_>) -> Result<Dressed, Wrong> {
+    let World {
+        name,
+        world,
+        identity,
+    } = world(lines, "")?;
+    let groups = lines.need("groups")?;
+    let groups = groups.split(',').filter(|name| !name.is_empty());
+    Ok(Dressed {
+        player: need(read(lines, "player")?, "player")?,
+        name,
+        world,
+        identity,
+        groups: groups.map(str::to_owned).collect(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -415,5 +458,13 @@ mod tests {
         assert!(travel.x > 1.0 && travel.portal.as_deref() == Some("gate"));
         let text = format!("player={ID}\n{place}portal=gate\naction=command\n");
         assert_eq!(PORTAL.read(&lines(&text)).unwrap().action, "command");
+        let read = |groups| {
+            let text = format!("player={ID}\n{place}groups={groups}\n");
+            INVENTORY.read(&lines(&text)).unwrap().groups
+        };
+        assert_eq!(
+            (read(""), read("a,b")),
+            (vec![], vec!["a".into(), "b".into()])
+        );
     }
 }

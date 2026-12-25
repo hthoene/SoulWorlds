@@ -165,7 +165,7 @@ pub struct Deed {
     pub what: What,
     /// The world, as it is called afterwards.
     pub world: World,
-    /// The one it is copied from, or what it was called when it was deleted.
+    /// The one it is a copy of, or what it was called when it was deleted.
     pub from: Option<World>,
     /// The one that has to go for it.
     pub left: Option<World>,
@@ -256,6 +256,14 @@ pub fn used(player: u128, world: &World, portal: &str, action: &str) -> Lines {
         .with_world("", world)
         .with("portal", portal)
         .with("action", action)
+}
+
+/// Tells that a player in this world has put on the set of these groups.
+pub fn dressed<'a>(player: u128, world: &World, groups: impl Iterator<Item = &'a str>) -> Lines {
+    let groups: Vec<_> = groups.collect();
+    Lines::of("player", uuid::write(player))
+        .with_world("", world)
+        .with("groups", groups.join(","))
 }
 
 /// What is different in the properties and texts of worlds, one event for each.
@@ -352,7 +360,7 @@ mod tests {
             told[2],
             format!("property=meta.team\n{of}value=red\\nblue\n")
         );
-        assert!(changes(&new, &new.clone(), None).is_empty());
+        assert_eq!(changes(&new, &new.clone(), None).len(), 0);
     }
 
     #[test]

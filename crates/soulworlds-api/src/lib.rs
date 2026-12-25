@@ -33,7 +33,7 @@
 //! |---|---|
 //! | [`ASK`], [`refuse`] | what is about to happen, and how to say no |
 //! | [`WORLD`] | what has become of a world: a copy, new ground, deleted, restored, exchanged |
-//! | [`PROPERTY`], [`TRAVEL`], [`PORTAL`] | values of worlds, journeys of players, portals |
+//! | [`PROPERTY`], [`TRAVEL`], [`PORTAL`], [`INVENTORY`] | values of worlds, journeys of players, portals, what players carry |
 //! | [`claim_worlds`], [`Claim`] | worlds your plugin looks after itself |
 //! | [`SOULWORLDS`] | says whether SoulWorlds is there |
 //!
@@ -53,8 +53,8 @@ use soulkit_api::{Api, Function, Heard, record};
 
 pub use claim::{ADDS_VERSION, Adds, Claim, claim_worlds};
 pub use events::{
-    ASK, Asked, PORTAL, PROPERTY, PortalUsed, PropertyChanged, TRAVEL, Travelled, WORLD, Was, What,
-    World, WorldChanged,
+    ASK, Asked, Dressed, INVENTORY, PORTAL, PROPERTY, PortalUsed, PropertyChanged, TRAVEL,
+    Travelled, WORLD, Was, What, World, WorldChanged,
 };
 pub use soulkit_api::sdk;
 
@@ -155,7 +155,8 @@ does not allow it: …\".
   without harm: do not copy into a world that has data already.
 - **A new world can be open for some ticks** before you hear of it.
 - **Worlds others load and unload** are told as well, as far as SoulWorlds knows them; those that are \
-  loaded at the start are not.";
+  loaded at the start, and those that rest while nobody is in them, are not. The server's own events tell \
+  of these.";
 
     const CLAIMING: &str = "\
 A plugin that makes, loads and deletes worlds by itself says so by offering a small interface: `<its \
@@ -184,6 +185,7 @@ starts first and whichever is loaded anew, and asks once each time. In Rust `cla
         page.event(&PROPERTY);
         page.event(&TRAVEL);
         page.event(&PORTAL);
+        page.event(&INVENTORY);
         page.section("Worlds of your own", CLAIMING);
         page.function(&describe::<Adds>());
         page.check(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/api.md"));

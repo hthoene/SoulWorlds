@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import time
 
+import trial_groups
 from project import ID, ROOT, TARGET
 from server import report
 
@@ -129,6 +130,23 @@ def outside(worlds, _player):
     expect("round_1" not in server.settled(), "it was taken in")
     server.do("import round_1 normal", "round_1 belongs to neighbour")
     server.stop()
+
+
+def visitor(worlds, program):
+    """What is told of a player: a journey, and other things to carry."""
+    trial = trial_groups.begin(worlds, "-outside-visitor", program)
+    neighbour(trial.server)
+    heard = Heard(trial.server)
+    trial.joins("Anna")
+    trial.give("Anna", "container.0", "diamond 5")
+    start = len(trial.server.lines)
+    trial.goes("Anna", "arena", "4 -60 4")
+    report("ok ", trial.server.wait_for(r'heard inventory of \["arenas"\] in arena', 5, start))
+    heard.of("tp Anna overworld", r"heard travel from arena to \S+ through nothing", r'heard inventory of \["default"\]')
+    # A journey that is refused, with the reason.
+    heard.ask("refuse travel arena")
+    trial.server.do("tp Anna arena", "neighbour does not allow it: A match is on")
+    trial.server.stop()
 
 
 OWNER = "00000000-0000-0000-0000-00000000000"
@@ -270,4 +288,4 @@ def family(worlds, _player):
     server.stop()
 
 
-TRIALS = {"outside": outside, "family": family}
+TRIALS = {"outside": outside, "outside-visitor": visitor, "family": family}

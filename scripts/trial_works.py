@@ -6,7 +6,8 @@ usage: trial_works.py [<trial>...]       build | start | people | travel | rules
                                          links-lava | links-lava-waiting |
                                          links-lava-things | portals | portals-worlds |
                                          portals-things | portals-fill | kept | kept-people |
-                                         kept-refused | outside | family | players-join |
+                                         kept-refused | outside | outside-visitor | family |
+                                         players-join |
                                          players-gone | players-beds | players-kept |
                                          players-crash | players-respawn | rest | rest-clock |
                                          rest-ways | rest-join | rest-most | rest-crowd |

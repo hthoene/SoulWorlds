@@ -15,7 +15,7 @@ use soulkit_api::sdk::abi::worlds::environment;
 use soulkit_api::sdk::prelude::*;
 use soulkit_api::sdk::{Concurrent, ConcurrentPlugin, Error, export_plugin, info, services};
 use soulworlds_api::{
-    ASK, Claim, PORTAL, PROPERTY, TRAVEL, WORLD, World as Named, claim_worlds, refuse,
+    ASK, Claim, INVENTORY, PORTAL, PROPERTY, TRAVEL, WORLD, World as Named, claim_worlds, refuse,
 };
 
 /// The plugin.
@@ -110,6 +110,10 @@ impl ConcurrentPlugin for Neighbour {
                 "heard portal {} in {}: {}",
                 one.portal, one.name, one.action
             );
+            Ok(())
+        })?;
+        INVENTORY.listen(load, |_, _, one| {
+            info!("heard inventory of {:?} in {}", one.groups, one.name);
             Ok(())
         })?;
         let line =

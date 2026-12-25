@@ -14,6 +14,6 @@ mod placeholder;
 mod question;
 
 pub use claim::{Claim, Claims};
-pub use event::{ASK, Deed, Lines, What, World, ask, changes, travelled, used};
+pub use event::{ASK, Deed, Lines, What, World, ask, changes, dressed, travelled, used};
 pub use placeholder::{Around, Asked, Placeholder};
 pub use question::Questions;

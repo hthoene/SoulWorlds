@@ -6,7 +6,6 @@ use soulkit::message::Message;
 use super::import::Check;
 use super::{Load, Operation as _, cannot_open};
 use crate::name::{Key, fits};
-use crate::settings::Settings;
 use crate::view::{Status, View, Why, World, WorldNumber};
 use crate::world::property::Visit;
 use crate::world::{Entry, Environment, Identity};

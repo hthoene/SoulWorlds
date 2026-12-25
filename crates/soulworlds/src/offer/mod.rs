@@ -43,6 +43,8 @@ pub struct Others {
     pub travel: BothForms<api::Travelled>,
     /// What portals have done.
     pub portal: BothForms<api::PortalUsed>,
+    /// Who has other things now.
+    pub inventory: BothForms<api::Dressed>,
     questions: Arc<Mutex<Questions>>,
 }
 
@@ -66,6 +68,7 @@ impl Others {
             property: BothForms::new(&api::PROPERTY)?,
             travel: BothForms::new(&api::TRAVEL)?,
             portal: BothForms::new(&api::PORTAL)?,
+            inventory: BothForms::new(&api::INVENTORY)?,
             questions: Arc::default(),
         })
     }

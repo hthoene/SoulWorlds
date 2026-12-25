@@ -75,3 +75,11 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
   makes room. Nothing goes while somebody is on the way or a plugin holds chunks in it.
 - `/worlds usage` shows players, chunks, beings and size of each loaded world, and the longest time
   SoulWorlds has held up a tick.
+- **Other plugins** are asked before something happens to a world, may refuse it with a reason, and hear
+  what has become of it: whether it is a copy, has new ground, was deleted, is back or has taken the
+  place of another one. They hear of properties, journeys, portals and inventories as well, and can claim
+  worlds they look after themselves. `docs/api.md` and the crate `soulworlds-api` describe it.
+- SoulGuard, SoulPlots and SoulEdit follow worlds with it: regions and plots go and come back with a
+  world and are copied with it, and what was edited does not come into new ground.
+- Placeholders `%soulworlds_...%` for worlds and groups, those of the original's names included.
+  `api.placeholders` switches them off.

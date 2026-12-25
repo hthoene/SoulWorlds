@@ -306,13 +306,14 @@ A name can mean several worlds one after another. Everything that belongs to a *
 | Bed or respawn anchor in it | set aside; the rules of 8.4 hold | nobody has one | valid again, unless the player has got another one meanwhile |
 | Anchors (7.5) in it | stay in the list, marked | do not lead into it; `anchor set` gives the name a new place | work again |
 | Texts that **name** it: destinations of portals, `e:` places, `respawn-world`, `join-destination`, blacklists, links that lead to it | stay and lead nowhere | lead into the new world, because they name it. `create` lists them | lead into it |
-| Regions, plots, history of edits | each plugin sets them aside for this world (22) | none | as before |
+| Regions, plots, history of edits | each plugin sets them aside for this world, because it was deleted on purpose (22) | none | as before |
 
 - **`regen` changes nothing of this:** the world keeps its identity (5.3).
 - **`remove` and `import`** of the same folder keep it as well.
 - **`restore … as <new name>`** takes along what belongs to the world; texts that name the old name stay as they are. If another world has its identity now, which is so after `regen`, the one brought back gets an identity of its own and with it nothing that belongs to players.
 - What a player has in worlds that are not there is kept for the last 64 of them, beds and places each. Nobody can say of a world that it never comes back: its folder may lie in a backup.
-- Plugins that know nothing of this and store something by the name of the world alone will find it again in the new one. We cannot change that.
+- **Regions and plots go by the name of a world, as in the originals,** as long as nobody says more: a folder that was moved, or a map that is copied afresh, stays protected, and a setting of SoulGuard and SoulPlots lets a new world under an old name begin empty. What SoulWorlds deletes, restores, copies or exchanges leaves nothing to guess, so it holds whatever that setting says.
+- Plugins that know nothing of this and store something by the name of the world alone will find it again in the new one. We cannot change that; the events (17.2) tell them enough to do better.
 
 ### 5.6 After a crash
 
@@ -864,16 +865,24 @@ The import names each of these if its value differs from the default.
 
 - The original's begin with `multiverse-core_` and `multiverse-inventories_`. They are answered as well while no other plugin does, so that scoreboards go on working.
 - A name with an underscore is read as the longest world that fits; quotes as in the original work, too.
+- `difficulty` is the property of the world, not what somebody has set since with the game's own command.
+- What nobody knows, such as a world that does not exist, stays as it was typed. `api.placeholders` switches all of them off.
 
 ### 17.2 Events
 
-Before (may be refused) and after: creating, loading, unloading, cloning, regenerating, removing, deleting, restoring a world, and when a kept one is gone for good; a property that changes; a teleport to a destination; a portal that is used; a change of inventories. A plugin that nobody listens to costs nothing.
+Before (may be refused) and after: creating, importing, loading, unloading, cloning, regenerating, removing, deleting, restoring and exchanging a world, and when a kept one is gone for good; a property that changes; a teleport to a destination; a portal that is used. Only after: a change of inventories, for whoever is in a world must have what belongs there; a plugin refuses the journey instead. What nobody listens to costs nothing. `docs/api.md` describes all of them.
+
+- **A refusal is told with its reason** and the name of the plugin: "arena does not allow it: A match is on." Without a reason it says so, too. Nothing has changed then.
+- **Silence is consent.** For work on a world the question is asked beside the tick and waits five seconds at most. If a plugin has not come back by then, the work begins and the console says so. The other way round one broken plugin could keep an operator from every world. Journeys, portals and properties are asked where they happen, as any event of the server.
+- **Asked and told is what somebody wants:** a command, and later a plugin's order. What SoulWorlds does by itself is not: loading at the start, worlds that come and go with their players (4.4), kept worlds whose time is over, and work that a crash has cut off. That one was asked about before, and its end is told.
+- **What has happened tells which world is meant** by name, key and identity, and tells apart: a copy with an identity of its own; new ground under the old identity; deleted, with the number under which the world is kept, or for good; back, perhaps under another name; and one world in the place of another, or the same one in an earlier state. So another plugin knows whether its data go, stay, move or are copied.
+- After a crash the same can be told twice, and a new world can be open for some ticks before it is told.
 
 ### 17.3 Functions
 
 After the rules all our plugins share: list and data of worlds, properties, create, load, unload, clone, regenerate, delete (as an order that reports its end), destinations read and travelled to, portals and links, groups and what a player has in one. **Extensions:** kinds of destinations, actions of portals, shares, suggestions for generators.
 
-- **Claiming worlds:** a plugin says "I manage the worlds `plot_*`". SoulWorlds then does not list them among its own, does not unload or delete them, and gives them no inventories of their own but those of the group the plugin names. SoulPlots needs this.
+- **Claiming worlds:** a plugin says "I manage the worlds `plot_*`". SoulWorlds then does not take them in, load, list, unload or delete them, and gives them the inventories of the group the plugin names. The main world, its Nether and its End nobody can claim. SoulPlots needs this for plots that are worlds of their own.
 
 **Java plugins that build on Multiverse** do not find it with SoulWorlds. Imitating its Java interface would be a project of its own. Such servers can go on running the original on Soulshale.
 
@@ -1084,20 +1093,22 @@ There already: commands, settings, messages, finding a world by name, selection 
 ### 22.2 SoulPlots
 
 - Plot worlds are created by SoulPlots with its generator. SoulWorlds lists them, gives them properties and inventories, and can load and unload them.
-- `regen`, `clone`, `delete` and an exchange by `restore` ask SoulPlots first, because plots and owners belong to the world. A refusal names the command of SoulPlots.
-- Plots that are worlds of their own: SoulPlots claims them (17.3) and does loading, unloading and joining itself, or uses 4.4 and 8.3. Both plugins must not do it at once; SoulPlots' plan decides.
+- **Plots go by the name of the world** as in the original, and stay with it (5.5). With a world that is deleted here they are put aside in any case and come back with it, also under another name; a clone has the same areas, plots and clusters; after an exchange each world has its own.
+- **SoulPlots refuses** `regen` as long as plots there have owners, for what they have built would be gone, and `regen`, `clone` and an exchange while it is changing ground there. `delete` it does not refuse: nothing is lost.
+- A plot world that was deleted here SoulPlots does not make anew at the next start.
+- Plots that are worlds of their own: SoulPlots claims them (17.3) and does loading, unloading and joining itself, or uses 4.4 and 8.3. Both plugins must not do it at once; SoulPlots' plan decides. It has no such worlds yet, so it claims none.
 
 ### 22.3 SoulGuard
 
-- Regions belong to a world by its key today. They have to follow its identity: SoulGuard notes it beside the regions, sets them aside when a world with another one appears under the name, and takes them back with the old one. It needs no SoulWorlds for that, because every plugin can ask the server for the identity. After `regen` the regions stay.
-- `clone` offers to copy them. This needs an event with old and new world (17.2).
+- **Regions go by the name of the world** as in the original, and stay with it (5.5). SoulGuard notes the identity beside them and says when another world keeps them; with `regions.new-world-starts-empty` that one begins without any. With a world that is deleted here they are put aside in any case and come back with it, also under another name; after an exchange each world has its own. After `regen` the regions stay.
+- `clone` copies them, unless there are some already.
 - Both can set game mode and flight. **The region wins inside, the world everywhere else;** SoulGuard gives back the world's value on leaving, also one that has changed in the meantime. Both talk about it through SoulKit's event `soulkit:effect`, SoulPlots as well. For flight that takes a SoulGuard and SoulPlots with SoulKit from this version on.
 - Fighting, hunger, healing, beings: whoever forbids it wins, since each cancels the event and neither allows what the other has refused. So `pvp: allow` of a region does not help where the world has `pvp` off.
 - Protection does not come from SoulWorlds. `access` is a rule for entering a world, not for building.
 
 ### 22.4 SoulEdit
 
-- Its history of a world is dropped when the world is deleted or regenerated, because undoing would write old blocks into a new world. It hears of it by the event; a world with another identity than the noted one counts as deleted.
+- Its history of a world goes by the identity: undoing would write blocks of a deleted world into a new one. After `regen`, and when an earlier state comes back, the identity is the same and the ground is not, so the event gives the world a new history; the former one is back with its ground.
 - Its selection makes portals (13.1).
 
 ### 22.5 The WASM build
