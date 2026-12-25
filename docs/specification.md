@@ -115,7 +115,7 @@ The original's commands begin with `mv`, short for its name. Ours are not named 
 ### 2.6 Messages
 
 - All texts are ours, in language files, English by default, the client's language where a file exists (`messaging.per-player-locale`, `messaging.default-locale`). A changed text counts after `/worlds reload`; the original needs a restart [L].
-- Colours follow the original **[O14]**: headings of lists gold, page line grey, normal worlds green, Nether worlds red, End worlds aqua; success green with values blue, failures red; labels aqua and values white in `info`; portals and groups aqua with gold labels. Section `colors` of the settings changes them.
+- Messages follow the [chat design](https://github.com/hthoene/SoulKit/blob/main/docs/chat-design.md) of our plugins, not the colours of the original: the name in front, grey text, white values, gold for what can be clicked or typed, red refusals. The kind of a world stands as a word in its line, not as a colour. Sections `messages` and `colors` of the settings change name and colours.
 - **Long work reports itself:** at once that it has begun, every few seconds how far it is if it takes longer than five seconds, and its end with the time it took. If the player has gone, the end is on the console.
 - Colour codes in texts of operators (aliases, portal messages) are `&a` as in the original and hexadecimal `&#rrggbb`.
 
@@ -917,6 +917,7 @@ Whether the goals can be met depends partly on Soulshale (18.1). They count for 
 
 | Difference | Reason |
 |---|---|
+| Messages have the look of our plugins, not the colours of the original (2.6) | one look for all plugins |
 | Names of the main commands and permissions | our own name; the rest of each command is the same (2.1) |
 | One plugin with parts instead of five | one command, one help, one start; nothing to keep in step. A part that is off costs nothing |
 | Creating, copying, regenerating and deleting answer at once and work beside the tick | speed, the reason for this plugin |
