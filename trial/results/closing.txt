@@ -1,0 +1,18 @@
+== closing (load 89 to 86 on 32)
+a plugin refuses: unload shut ok 27,27,0,0,0,0,0,0,0,10; event unload minecraft:shut; event unload-failed minecraft:shut: a plugin cancelled it; then: shut uid 70fdbf2438c64f8f976b87a52881a656 flags 19 seed 1954494303573843996 kind 0 in world/dimensions/minecraft/shut
+somebody inside: unload shut failed 18,18,0,0,0,0,0,0,0,7 players are in the world (InvalidArgument); then: shut uid 70fdbf2438c64f8f976b87a52881a656 flags 19 seed 1954494303573843996 kind 0 in world/dimensions/minecraft/shut
+somebody comes while it closes: unload shut ok 19,19,0,0,0,0,0,0,0,6; event unload-failed minecraft:shut: players are in the world; then: shut uid 70fdbf2438c64f8f976b87a52881a656 flags 19 seed 1954494303573843996 kind 0 in world/dimensions/minecraft/shut
+load right after unload: unload shut ok 18,18,0,0,0,0,0,0,0,7; load shut ok 20,20,0,0,0,0,0,0,0,5; event unload minecraft:shut; gone shut after 19811 ms; gone shut after 9821 ms; gone shut after 4472 ms; then: about shut failed no world shut (NotFound)
+backup: unload shut ok 19,18,0,0,0,0,0,0,0,17; event unload-failed minecraft:shut: a backup is running; then: shut uid 70fdbf2438c64f8f976b87a52881a656 flags 19 seed 1954494303573843996 kind 0 in world/dimensions/minecraft/shut
+at last: unload shut ok 31,30,0,0,0,0,0,0,0,9; event unload minecraft:shut; gone shut after 7384 ms; gone shut after 2036 ms; then: about shut failed no world shut (NotFound)
+[09:51:03] [Server thread/WARN]: The server runs in offline mode: player identities are not verified
+[09:51:03] [Server thread/WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[09:51:07] [Server thread/WARN]: Cannot unload the world minecraft:shut: a plugin cancelled it
+[09:51:15] [Server thread/WARN]: Cannot unload the world minecraft:shut: players are in the world
+    backup<--[HERE]
+[09:51:30] [Server thread/INFO]: System chat: Backup started; you are told when it is written
+[09:51:30] [Server thread/WARN]: Cannot unload the world minecraft:shut: a backup is running
+[09:51:30] [Server thread/INFO]: [worldstrial] trial: event unload-failed minecraft:shut: a backup is running
+[09:51:32] [Backup/INFO]: Backing up level 'world'
+[09:51:34] [Backup/INFO]: Backup saved to ./backups/world-2026-12-25_09-51-32.manifest (2.4s)
+[09:51:34] [Backup/INFO]: System chat: Backup written: world-2026-12-25_09-51-32.manifest (2.4 s)

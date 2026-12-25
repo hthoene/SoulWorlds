@@ -1,0 +1,12 @@
+== copy (load 89 to 88 on 32)
+a world as the server makes it: README-SOULSHALE.txt data/minecraft/game_rules.dat data/minecraft/raids.dat data/minecraft/weather.dat data/minecraft/world_clocks.dat data/minecraft/world_gen_settings.dat data/paper/level_overrides.dat data/paper/metadata.dat data/soulshale-memo.bin entities/r.-1.-1.swr entities/r.0.-1.swr level.dat level.dat_old poi/r.-1.-1.swr poi/r.0.-1.swr poi/r.0.0.swr region/r.-1.-1.swr region/r.-1.0.swr region/r.0.-1.swr region/r.0.0.swr session.lock soulshale/format soulshale/ids-5141.txt.zst
+copy in the server's place: event load minecraft:copy1; copy1 uid 6db87c01769839669e3bf436d8bf9d9d flags 23 seed 7048189620093392967 kind 0 in world/dimensions/minecraft/copy1; block there: True
+own folder, key overworld: event load minecraft:bukkit; bukkit uid 3a3e6faa411034d6a7f09e5d5b6ddbe5 flags 23 seed 7048189620093392967 kind 0 in bukkit/dimensions/minecraft/overworld; block there: True
+  its copy under another name: event load minecraft:bukkit2; bukkit2 uid 4211126bd36837a79cbc2f508bac1a27 flags 23 seed 7048189620093392967 kind 0 in bukkit2/dimensions/minecraft/overworld; block there: True
+own folder, key older: event load minecraft:older; older uid a2f1e8a2caa73f138ecf95b9c6c68b4f flags 23 seed 7048189620093392967 kind 0 in older/dimensions/minecraft/older; block there: True
+  its copy under another name: load older2 failed 403,387,16,0,0,11,1,0,0,63 no matching dimension in ./older2 (InvalidArgument)
+  its copy, the chunks' folder renamed too: load older3 failed 555,374,181,0,0,11,1,0,0,56 no matching dimension in ./older3 (InvalidArgument)
+[09:51:02] [Server thread/WARN]: The server runs in offline mode: player identities are not verified
+[09:51:02] [Server thread/WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[09:51:09] [Server thread/WARN]: Cannot load the world older2: no matching dimension in ./older2
+[09:51:09] [Server thread/WARN]: Cannot load the world older3: no matching dimension in ./older3

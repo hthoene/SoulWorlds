@@ -1,0 +1,48 @@
+== player (load 91 to 88 on 32)
+respawn is none
+respawn is respawn:{dimension:"minecraft:home",pos:[I;3,-60,4],yaw:90.0f,pitch:0.0f,forced:1b},SleepTimer:0s,attributes:[{id:"minecraft:entity_interaction_range",base:3.0d
+respawn set ok 927,494,204,0,0,0,0,0,0,15,0
+dies and wakes at: 1798192449877529 at 3.5 -59.9 4.5
+respawn is none
+sets 0
+save ok 519,519,0,0,0,0,0,0,0,10,0
+save ok 148,148,0,0,0,0,0,0,0,7,0
+save ok 146,145,0,0,0,0,0,0,0,15,0
+save ok 385985,288,8,0,0,0,0,0,0,20,142
+save ok 96516,186,6,0,0,0,0,0,0,16,31
+  plain, 0 sets: file 1727 bytes
+sets 1 the first 1836 bytes, all 1836, 0.1 µs: read 18 pack 136 get 25 unpack 166 write 32 put 15
+save ok 413,229,183,0,0,0,0,0,0,13,1
+save ok 35676,208,4,0,0,0,0,0,0,7,47
+save ok 36707,118,946,0,0,0,0,0,0,11,36
+save ok 991,114,5,0,0,0,0,0,0,10,1
+save ok 1731,110,3,0,0,0,0,0,0,14,1
+  plain, 1 sets: file 1930 bytes
+sets 20 the first 1836 bytes, all 36720, 0.1 µs: read 17 pack 123 get 37 unpack 149 write 30 put 24
+save ok 296,296,0,0,0,1,0,0,0,18,0
+save ok 899,255,644,0,0,0,0,0,0,15,3
+save ok 4257,152,3,0,0,0,0,0,0,14,1
+save ok 25756,216,659,0,0,0,0,0,0,10,1
+save ok 2724,193,6,0,0,0,0,0,0,16,1
+  plain, 20 sets: file 2957 bytes
+sets 0
+save ok 569,569,0,0,0,1,0,0,0,25,0
+save ok 3341,220,3,0,0,0,0,0,0,17,1
+save ok 17203,262,7161,0,0,0,0,0,0,20,1
+save ok 8013,229,9,0,0,0,0,0,0,11,1
+save ok 9690,244,7730,0,0,0,0,0,0,14,1
+  rich, 0 sets: file 2131 bytes
+sets 1 the first 13494 bytes, all 13494, 0.1 µs: read 41 pack 743 get 25 unpack 1701 write 120 put 25
+save ok 612,612,0,0,0,1,0,0,0,22,0
+save ok 1884,258,3,0,0,0,0,0,0,22,1
+save ok 8612,280,522,0,0,0,0,0,0,18,1
+save ok 6736,250,8,0,0,0,0,0,0,14,1
+save ok 3156,198,3,0,0,0,0,0,0,11,1
+  rich, 1 sets: file 2425 bytes
+sets 20 the first 13494 bytes, all 271627, 0.1 µs: read 46 pack 723 get 264 unpack 1706 write 105 put 133
+save ok 845,845,0,0,0,1,0,0,0,24,0
+save ok 11539,358,675,0,0,0,0,0,0,8,1
+save ok 3277,301,4,0,0,0,0,0,0,8,1
+save ok 6592,297,9,0,0,0,0,0,0,9,1
+save ok 9816,317,10,0,0,0,0,0,0,10,1
+  rich, 20 sets: file 8482 bytes

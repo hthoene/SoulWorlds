@@ -1,0 +1,62 @@
+Trigger: dump nothing
+summary: 0
+Trigger: dump create-normal
+summary: 836651731
+Trigger: dump load-normal
+summary: 751778647
+Trigger: dump unload-normal
+summary: 10149535
+Trigger: dump create-nether
+summary: 440661404
+Trigger: dump load-nether
+summary: 352601265
+Trigger: dump unload-nether
+summary: 10463497
+Trigger: dump create-flat
+summary: 441821774
+Trigger: dump load-flat
+summary: 344167157
+Trigger: dump unload-flat
+summary: 10295170
+
+load-normal, with what it called
+751,778,647 (100.0%)  <soulshale_server::server::Server>::run_or_sleep
+751,778,647 (100.0%)  <soulshale_server::server::Server>::tick_loop
+751,778,647 (100.0%)  <std::thread::lifecycle::spawn_unchecked<soulshale::run<core::iter::adapters::skip::Skip<std::env::Args>>::{closure#1}, core::option::Option<soulshale_server::server::idle::Ended
+751,778,647 (100.0%)  std::sys::backtrace::__rust_begin_short_backtrace::<soulshale::run<core::iter::adapters::skip::Skip<std::env::Args>>::{closure#1}, core::option::Option<soulshale_server::server::
+751,575,057 (99.97%)  <soulshale_server::server::Server>::tick_game
+738,931,732 (98.29%)  <soulshale_server::server::Server>::global_pre_phase
+738,864,186 (98.28%)  <<soulshale_server::frame::Frame as soulshale_plugin_bridge::frame::PluginFrame>::open_world::{closure#14} as core::ops::function::FnOnce<(&mut soulshale_server::server::Server,)
+738,863,271 (98.28%)  <soulshale_server::server::Server>::open_requested
+738,839,648 (98.28%)  <soulshale_server::server::Server>::open_world_with
+738,211,280 (98.20%)  <soulshale_server::server::Server>::open_settled
+737,345,074 (98.08%)  <soulshale_server::worlds::WorldFactory>::build
+630,009,497 (83.80%)  soulshale_server::generator_choice::create
+630,009,207 (83.80%)  <soulshale_server::world_setup::BuiltInGenerators as soulshale_chunk::slots::ChunkGeneratorProvider>::create
+630,009,143 (83.80%)  <soulshale_server::world_setup::BuiltInGenerators as soulshale_chunk::slots::ChunkGeneratorProvider>::create_with
+629,640,359 (83.75%)  <soulshale_worldgen::slot::SharedTerrain>::rebuildable::<<soulshale_server::world_setup::BuiltInGenerators as soulshale_chunk::slots::ChunkGeneratorProvider>::create_with::{closu
+629,637,674 (83.75%)  <soulshale_server::world_setup::BuiltInGenerators as soulshale_chunk::slots::ChunkGeneratorProvider>::create_with::{closure#6}
+623,754,940 (82.97%)  <soulshale_worldgen::generator::TerrainGenerator>::with_settings
+623,754,931 (82.97%)  <soulshale_worldgen::generator::TerrainGenerator>::build
+556,144,442 (73.98%)  <serde_json::value::Value as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>'2
+381,798,263 (50.79%)  <soulshale_worldgen::biome::source::BiomeSource>::from_json
+381,795,301 (50.79%)  <soulshale_worldgen::biome::source::BiomeSource>::from_preset
+282,161,323 (37.53%)  <serde_json::value::Value as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>'2
+242,503,876 (32.26%)  <soulshale_worldgen::biome::rtree::Builder>::build_node'2
+201,586,696 (26.81%)  <soulshale_worldgen::biome::climate::ParameterList<u16>>::new
+199,540,753 (26.54%)  <soulshale_worldgen::biome::rtree::RTree>::build
+198,058,527 (26.35%)  <soulshale_worldgen::biome::rtree::Builder>::build_node
+176,378,455 (23.46%)  <soulshale_worldgen::biome::preset::Preset>::entries
+171,789,669 (22.85%)  <serde_json::value::Value as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>
+159,422,960 (21.21%)  core::slice::sort::stable::driftsort_main::<usize, <[usize]>::sort_by<<soulshale_worldgen::biome::rtree::Builder>::build_node::{closure#1}>::{closure#0}, alloc::vec::Vec<usize>>
+159,280,457 (21.19%)  core::slice::sort::stable::drift::sort::<usize, <[usize]>::sort_by<<soulshale_worldgen::biome::rtree::Builder>::build_node::{closure#1}>::{closure#0}>
+140,582,633 (18.70%)  <soulshale_worldgen::feature::FeatureSet>::load_with
+133,358,654 (17.74%)  alloc::vec::in_place_collect::from_iter_in_place::<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<(alloc::vec::Vec<usize>,
+122,004,818 (16.23%)  <serde_json::value::Value as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>
+109,169,807 (14.52%)  alloc::vec::in_place_collect::from_iter_in_place::<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<(alloc::vec::Vec<usize>,
+108,627,943 (14.45%)  <soulshale_worldgen::feature::FeatureParser>::feature
+105,873,981 (14.08%)  <soulshale_worldgen::feature::FeatureParser>::placed
+105,581,482 (14.04%)  soulshale_server::world_setup::tree_features
+105,581,282 (14.04%)  <soulshale_game::state::block::tree::TreeFeatures>::load
+104,214,890 (13.86%)  <soulshale_worldgen::feature::FeatureParser>::placed_list
+104,178,680 (13.86%)  <alloc::vec::Vec<soulshale_worldgen::feature::PlacedFeatureId> as alloc::vec::spec_from_iter::SpecFromIter<soulshale_worldgen::feature::PlacedFeatureId, core::iter::adapters::Gen

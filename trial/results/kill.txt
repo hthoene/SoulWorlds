@@ -1,0 +1,9 @@
+== kill (load 89 to 83 on 32)
+0 24 files; at the kill still there: False; after the start back: False, moved one unchanged: True, about gone failed no world gone (NotFound); new one has the old block: False; moved one has it: True
+1 22 files; at the kill still there: False; after the start back: False, moved one unchanged: True, about gone failed no world gone (NotFound); new one has the old block: False; moved one has it: True
+2 23 files; at the kill still there: False; after the start back: False, moved one unchanged: True, about gone failed no world gone (NotFound); new one has the old block: False; moved one has it: True
+3 22 files; at the kill still there: False; after the start back: False, moved one unchanged: True, about gone failed no world gone (NotFound); new one has the old block: False; moved one has it: True
+4 22 files; at the kill still there: False; after the start back: False, moved one unchanged: True, about gone failed no world gone (NotFound); new one has the old block: False; moved one has it: True
+[09:51:47] [main/WARN]: The previous run (process 49077, started 9 s ago) ended without shutting down: it was killed, or it crashed without a crash report (see the end of its log in logs/)
+[09:51:47] [Server thread/WARN]: The server runs in offline mode: player identities are not verified
+[09:51:47] [Server thread/WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!

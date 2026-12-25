@@ -1,0 +1,7 @@
+== identity (load 71 to 83 on 32)
+idnormal uid 5f97251276314301801bf0f565739546 flags 19 seed 5 kind 0 in world/dimensions/minecraft/idnormal
+  new one with it: idnormal uid 5f97251276314301801bf0f565739546 flags 19 seed 6 kind 0 in world/dimensions/minecraft/idnormal, old block: False
+idnether uid b11b66a0f7184a5ba42e7440c0ad3d74 flags 19 seed 5 kind 1 in world/dimensions/minecraft/idnether
+  new one with it: idnether uid b11b66a0f7184a5ba42e7440c0ad3d74 flags 19 seed 6 kind 1 in world/dimensions/minecraft/idnether, old block: False
+[09:50:12] [Server thread/WARN]: The server runs in offline mode: player identities are not verified
+[09:50:12] [Server thread/WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!

@@ -14,11 +14,13 @@
 #include <time.h>
 #include <unistd.h>
 
-struct numbers { uint64_t syncs, sync_ns, opens, writes, renames, removes, other_ns; };
+struct numbers { uint64_t syncs, sync_ns, opens, writes, renames, removes, other_ns, all_syncs; };
 static __thread struct numbers mine;
 static long sync_us = -2;
+/* Of all threads. */
+static uint64_t syncs_of_all;
 
-void trial_disk(struct numbers *out) { *out = mine; }
+void trial_disk(struct numbers *out) { *out = mine; out->all_syncs = __atomic_load_n(&syncs_of_all, __ATOMIC_RELAXED); }
 
 static uint64_t now(void) {
     struct timespec t;
@@ -48,6 +50,7 @@ static int synced(int fd, int (*real)(int)) {
     }
     mine.sync_ns += now() - start;
     mine.syncs++;
+    __atomic_fetch_add(&syncs_of_all, 1, __ATOMIC_RELAXED);
     return result;
 }
 int fsync(int fd) { REAL(fsync); return synced(fd, real); }

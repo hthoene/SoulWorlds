@@ -1,0 +1,14 @@
+== settle:slow (load 243 to 152 on 32)
+drop46x0  ms    39.4 without queue    37.3 processor   2.9 syncs of all 2
+drop46x1  ms    22.5 without queue     3.2 processor   3.2 syncs of all 0
+drop46x2  ms    77.3 without queue     9.6 processor   3.2 syncs of all 0
+save0x0   ms  3750.0 without queue  3075.6 processor  15.4 syncs of all 51
+save0x1   ms   929.9 without queue   899.6 processor   6.5 syncs of all 28
+save0x2   ms  1657.5 without queue  1513.0 processor   8.4 syncs of all 44
+save10x0  ms  1840.7 without queue  1721.9 processor   8.6 syncs of all 54
+save10x1  ms  1847.8 without queue  1766.8 processor   9.7 syncs of all 47
+save10x2  ms  2213.5 without queue  2127.7 processor  12.5 syncs of all 53
+save45x0  ms  2200.0 without queue  1823.4 processor   8.0 syncs of all 52
+save45x1  ms   958.5 without queue   950.8 processor   6.3 syncs of all 29
+save45x2  ms   922.3 without queue   842.0 processor   6.8 syncs of all 27
+after 46 s and without saving the changes are there: [True, True, True]

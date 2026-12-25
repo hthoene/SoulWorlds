@@ -8,7 +8,7 @@
 //!   `World::find` no longer knows it: `move <to>`, `movekill <to>`, `delete`, or a `create …` line
 //! - `move <from> <to>`, `delete <name>`: at once, on the server's thread
 //! - `send <player> <world> <y>`, `refuse <name|->`, `about <world>`
-//! - `respawn <player> [<snbt>]`, `fill <player> <plain|rich>`, `sets <player> <count>`, `save <player>`
+//! - `respawn <player> [<snbt>]`, `fill <player> <plain|rich>`, `sets <player> <plain|rich> <count>`, `save <player>`
 //! - `mark <words>`, `dump <file>`
 
 use std::fmt::Write as _;
@@ -25,7 +25,7 @@ use soulshale_plugin::abi::{
 };
 use soulshale_plugin::prelude::*;
 use soulshale_plugin::{
-    BlockPos, Concurrent, Ctx, ItemStack, Location, NewWorld, Owner, World, WorldHandle, event, info,
+    BlockPos, Concurrent, Ctx, ItemStack, Location, NewWorld, Owner, Vec3, World, WorldHandle, event, info,
     raw, scheduler,
 };
 
@@ -50,6 +50,8 @@ struct Disk {
     renames: u64,
     removes: u64,
     other_ns: u64,
+    /// Of all threads.
+    all_syncs: u64,
 }
 
 fn clock(which: libc::clockid_t) -> u64 {
@@ -85,13 +87,13 @@ impl Used {
         Used { wall: clock(libc::CLOCK_MONOTONIC), cpu: clock(libc::CLOCK_THREAD_CPUTIME_ID), queue, disk }
     }
 
-    /// `wall cpu queue syncs sync opens writes renames removes files`, times in µs. The own look at
+    /// `wall cpu queue syncs sync opens writes renames removes files all-syncs`, times in µs. The own look at
     /// the thread opens one file, which is taken off.
     fn since(self, before: Used) -> String {
         let us = |now: u64, then: u64| now.saturating_sub(then) / 1000;
         let (a, b) = (self.disk, before.disk);
         format!(
-            "{},{},{},{},{},{},{},{},{},{}",
+            "{},{},{},{},{},{},{},{},{},{},{}",
             us(self.wall, before.wall),
             us(self.cpu, before.cpu),
             us(self.queue, before.queue),
@@ -102,6 +104,7 @@ impl Used {
             a.renames - b.renames,
             a.removes - b.removes,
             us(a.other_ns, b.other_ns),
+            a.all_syncs - b.all_syncs,
         )
     }
 }
@@ -182,7 +185,7 @@ impl Shared {
     fn rename(&self, from: &Path, to: &Path) {
         let what = format!("move {} {}", from.display(), to.display());
         self.timed(&what, || {
-            std::fs::rename(from, to).map_err(|e| soulshale_plugin::Error::new(soulshale_plugin::ErrorCode::Error, e.to_string()))
+            std::fs::rename(from, to).map_err(|e| soulshale_plugin::Error::new(soulshale_plugin::ErrorCode::InvalidArgument, e.to_string()))
         });
     }
 
@@ -254,16 +257,16 @@ fn unpack(mut bytes: &[u8]) -> Result<Vec<ItemStack>> {
 }
 
 /// 41 slots: blocks and tools as players carry them, or each with a name, lore and enchantments.
-fn stacks(rich: bool) -> Result<Vec<ItemStack>> {
+fn stacks(rich: bool, salt: usize) -> Result<Vec<ItemStack>> {
     const ARMOUR: [&str; 5] = ["diamond_boots", "diamond_leggings", "diamond_chestplate", "diamond_helmet", "shield"];
     const PLAIN: [&str; 6] = ["stone", "oak_log", "cooked_beef", "torch", "iron_ingot", "dirt"];
     (0..41_usize)
         .map(|slot| {
             let worn = slot.checked_sub(36).map(|at| ARMOUR[at]);
-            let kind = worn.unwrap_or(if rich { "diamond_sword" } else { PLAIN[slot % 6] });
-            let stack = ItemStack::of(kind, if rich || worn.is_some() { 1 } else { 64 })?;
+            let kind = worn.unwrap_or(if rich { "diamond_sword" } else { PLAIN[(slot + salt) % 6] });
+            let stack = ItemStack::of(kind, if rich || worn.is_some() { 1 } else { u32::try_from((slot * 7 + salt * 13) % 64 + 1).unwrap() })?;
             if rich {
-                stack.set_component("minecraft:custom_name", &format!("{{text:\"Blade of the {slot}th king\",color:\"gold\"}}"))?;
+                stack.set_component("minecraft:custom_name", &format!("{{text:\"Blade of the {}th king\",color:\"gold\"}}", salt * 7919 + slot * 31))?;
                 stack.set_component("minecraft:lore", "[{text:\"Found below the old mill\"},{text:\"Bound to its owner\",color:\"gray\"}]")?;
                 stack.set_component("minecraft:enchantments", "{\"minecraft:unbreaking\":3,\"minecraft:mending\":1}")?;
                 stack.set_component("minecraft:damage", &format!("{}", slot + 1))?;
@@ -276,9 +279,13 @@ fn stacks(rich: bool) -> Result<Vec<ItemStack>> {
 const KEY: &str = "worldstrial:sets";
 
 /// One change of inventories, as section 7.2 has it, with so many sets in the record.
-fn change(this: &Shared, ctx: &Ctx<'_>, player: Uuid, count: usize) -> Result<()> {
+fn change(this: &Shared, ctx: &Ctx<'_>, player: Uuid, rich: bool, count: usize) -> Result<()> {
     let one = pack(&read(ctx, player)?)?;
-    let record: Vec<u8> = one.iter().copied().cycle().take(one.len() * count).collect();
+    let mut record = Vec::new();
+    for salt in 0..count {
+        // The first is what the player carries, so that it can take its place.
+        record.extend(pack(&stacks(rich, salt)?)?);
+    }
     let them = ctx.entity(player);
     if count == 0 {
         them.remove_data(KEY)?;
@@ -289,10 +296,11 @@ fn change(this: &Shared, ctx: &Ctx<'_>, player: Uuid, count: usize) -> Result<()
     let mut parts = [0_u64; 6];
     const ROUNDS: u64 = 50;
     for _ in 0..ROUNDS {
-        let mut last = Instant::now();
+        // The time on the processor: others on this machine would count otherwise.
+        let mut last = clock(libc::CLOCK_THREAD_CPUTIME_ID);
         let mut lap = |at: usize| {
-            parts[at] += u64::try_from(last.elapsed().as_nanos()).unwrap();
-            last = Instant::now();
+            parts[at] += clock(libc::CLOCK_THREAD_CPUTIME_ID) - last;
+            last = clock(libc::CLOCK_THREAD_CPUTIME_ID);
         };
         let worn = read(ctx, player)?;
         lap(0);
@@ -310,8 +318,9 @@ fn change(this: &Shared, ctx: &Ctx<'_>, player: Uuid, count: usize) -> Result<()
     }
     let [read, pack, get, unpack, write, put] = parts.map(|ns| ns / ROUNDS / 100);
     this.say(&format!(
-        "sets {count} each {} bytes, 0.1 µs: read {read} pack {pack} get {get} unpack {unpack} write {write} put {put}",
-        one.len()
+        "sets {count} the first {} bytes, all {}, 0.1 µs: read {read} pack {pack} get {get} unpack {unpack} write {write} put {put}",
+        one.len(),
+        record.len()
     ));
     Ok(())
 }
@@ -320,7 +329,7 @@ fn about(name: &str) -> Result<String> {
     let mut text = String::new();
     World::find(name)?.info(|i| {
         // SAFETY: the host's strings are valid during the call.
-        let place = unsafe { i.dimension_dir.as_str() };
+        let place = unsafe { i.dimension_dir.to_str() }.unwrap_or_default();
         text = format!("{name} uid {:032x} flags {} seed {} kind {} in {place}", i.uid.to_u128(), i.flags, i.seed, i.environment);
     })?;
     Ok(text)
@@ -357,7 +366,7 @@ fn obey(this: &Arc<Shared>, line: &str) -> Result<()> {
         ["move", from, to] => this.rename(Path::new(from), Path::new(to)),
         ["delete", name] => drop(this.timed(&format!("delete {name}"), || World::delete(name))),
         ["send", player, world, y] => {
-            let to = Location { world: World::find(world)?.0, x: 0.5, y: y.parse().unwrap(), z: 0.5, yaw: 0.0, pitch: 0.0 };
+            let to = Location { world: World::find(world)?.0, pos: Vec3 { x: 0.5, y: y.parse().unwrap(), z: 0.5 }, yaw: 0.0, pitch: 0.0 };
             Player::find(player)?.move_to(&to)?;
         }
         ["refuse", name] => {
@@ -379,16 +388,16 @@ fn obey(this: &Arc<Shared>, line: &str) -> Result<()> {
             })?;
         }
         ["fill", player, how] => {
-            let (this, stacks) = (this.clone(), stacks(how == "rich")?);
+            let (this, stacks) = (this.clone(), stacks(how == "rich", 0)?);
             on_player(player, move |ctx, player| {
                 write(ctx, player, &stacks)?;
                 this.say("filled");
                 Ok(())
             })?;
         }
-        ["sets", player, count] => {
-            let (this, count) = (this.clone(), count.parse().unwrap());
-            on_player(player, move |ctx, player| change(&this, ctx, player, count))?;
+        ["sets", player, how, count] => {
+            let (this, rich, count) = (this.clone(), how == "rich", count.parse().unwrap());
+            on_player(player, move |ctx, player| change(&this, ctx, player, rich, count))?;
         }
         ["save", player] => {
             let this = this.clone();
@@ -447,7 +456,7 @@ impl ConcurrentPlugin for Trial {
             this.0.say(&format!("event unload-failed {}: {}", e.dimension(), e.reason()));
             Ok(())
         })?;
-        let line = Command::<Self>::argument("line", ArgType::GreedyString).executes(|this, _, given| {
+        let line = Command::<Self, Concurrent>::argument("line", ArgType::GreedyString).executes(|this, _, given| {
             let line = given.string("line").unwrap_or_default().to_owned();
             let this = this.0.clone();
             // Where SoulWorlds would do it: on the global owner, between the ticks of the worlds.
