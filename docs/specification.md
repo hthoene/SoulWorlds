@@ -685,7 +685,9 @@ What belongs to a player is divided into shares [IS]:
 - A group is a list of worlds and a list of shares. Worlds may be patterns: `arena_*`, or `r=` with a regular expression [IG].
 - **What a group shares is the same in all its worlds. Everything else each world has for itself,** and a world without a group has all for itself.
 - After installation there is the group `default` with the main world's three dimensions, sharing `all` [IB]. Every other world has its own inventories from the first moment, which often surprises people; `create` therefore says so in its answer, with a click that adds the new world to a group. **[ours: the hint]**
-- A world may be in several groups as long as no share is in two of them. A conflict is refused when a command would make it; the original only reports it. **`check-group-conflicts`** looks for conflicts in files edited by hand.
+- A world may be in several groups as long as no share is in two of them. A conflict is refused when a command would make it; the original only reports it. In a file edited by hand the group that comes first by its name has the share; each conflict is named at the start and after a reload, and by **`check-group-conflicts`**.
+- **`disabled-shares`** of a group: what its worlds leave alone. Whoever comes there keeps it as it is, and it goes on belonging to where they come from [IG].
+- **`groups.toml` counts as a whole.** With a mistake in it the groups from before hold; if it is there at the start already, nobody's inventory changes until it is mended. **[ours]**
 - `share-handling.default-ungrouped-worlds` (off) puts all worlds without a group into `default`.
 - `share-handling.enable-gamemode-share-handling` (off): each game mode has its own set, in every group.
 
@@ -717,7 +719,8 @@ What belongs to a player is divided into shares [IS]:
 - **On respawning in another world:** what death leaves is done first, then the change.
 - Whoever has `soulworlds.inventories.bypass.world.<world>` or `.group.<group>` keeps everything. It counts only with `share-handling.enable-bypass-permissions` (off), because operators have all permissions.
 - Only shares that differ between the two worlds are touched. Between worlds of one group nothing happens at all.
-- An open menu, an item on the pointer and a crafting grid are put back into the inventory before.
+- An open menu is closed before; what lies in a workbench goes back into the inventory. What is on the pointer and in the own crafting grid goes there as well. What finds no room stays with the set that is put away and comes back with it as soon as there is some. Nothing is dropped.
+- **Beds:** with `bed_spawn` the respawn point belongs to the group, or to the world without one. After dying, that of the world one has died in counts.
 
 ### 14.5 Last location
 
@@ -726,6 +729,7 @@ Off by default. When it is on [IL]:
 - Going to a world or group with a last location leads there instead of to the destination asked for, whatever that was **[O11]**. A group has one place for all its worlds.
 - `apply-last-location-for-all-teleports = false`: only `ll:<world>` does it. `use-optionals-for-ungrouped-worlds = false`: only for groups. `add-disabled-shares <group> last_location`: not for this one, for example a lobby. `reset-last-location-on-death`: death forgets the place.
 - The original teleports twice, first to the destination, then to the last place, which confuses `/back` of other plugins. Ours finds the place before the journey and goes once.
+- Each player has one last place for a world or group, whatever their game mode. `ll:<world>` without one leads to the spawn. Coming back after death and leaving the End are no journeys: they go where the game sends one.
 
 ### 14.6 Worlds that are made anew
 
@@ -973,6 +977,12 @@ Whether the goals can be met depends partly on Soulshale (18.1). They count for 
 | Files of players' names are not needed | the server's ids are used; a new name loses nothing |
 | Bulk changes for everybody are noted and done player by player, and can be undone for 24 hours | speed; loss of data |
 | Sets of a deleted group stay for 30 days | loss of items |
+| Of two groups that share the same, the first by name has it, and each conflict is named | the documentation only says that it must not be; so it is the same after each start |
+| With a mistake in `groups.toml` no group changes, and nobody's inventory | loss of items: without one group its players would get the sets of single worlds |
+| What has no room when a set is put away stays with it instead of being dropped | loss of items |
+| Where a group is entered is `respawn-world` and the spawn of a world, not a setting of the group | one place for it instead of two |
+| One last location for all game modes | a game mode changes what one carries, not where one was |
+| A world leaves the groups that name it when it is deleted, and is back in them when it is restored | otherwise the next world of that name would share what a group carries |
 | `last_location` travels once, not twice | clearly better; `/back` of others works |
 | The fee is taken on arrival | loss of items: nobody pays for a journey that does not happen |
 | Selectors with conditions, such as `@a[distance=..5]`, are refused in lists of players | Soulshale resolves selectors only in arguments the server reads itself |
@@ -1022,6 +1032,7 @@ Whether the goals can be met depends partly on Soulshale (18.1). They count for 
 | Portal without a destination | one place: leads to where one stood; another: has none until set | none |
 | Destination `e:` and `--unsafe` | page: the switch is needed for unsafe places; seen: `e:` goes anywhere | what was seen **[O6]** |
 | Command for conflicts | page: `check-group-conflict`; in the game with an s | with an s; the other is understood |
+| Several groups with the same world | how the original picks one if two share the same is not told; only that it is a mistake | a world may be in several, each share only in one of them |
 | Bypass permissions for operators | said to be off by default, and to come with operator | operators have them |
 | `animals`, `monsters` as properties | one page still names them | only the spawn settings; old names lead there |
 | Which respawn setting comes first | configuration and respawn page agree; the FAQ sounds different | the respawn page |
@@ -1047,7 +1058,7 @@ On 2026-12-24, from outside, with scripted players and by reading files the orig
 | **O13** | Files | names and structure as used in 16.5; new worlds have `allow-flight: false` | 6, 16.5 |
 | **O14** | Lists and colours | as in 2.6; `info` has four pages in the order key, names, id, mode, difficulty, spawn, respawn world; beds, anchors, seed, kind, biome, generator; structures, loading, fee, scale, weather, flight, advancements; healing, hunger, fighting, portals, limit, blacklist | 2.6, 6 |
 
-**Not seen** and still assumptions: everything marked **[A]**; safe places of kinds other than `e:`; sign portals; several groups with overlapping shares; money as currency; vehicles and beings in portals, whose rules in 13.4 are ours. The architecture plan names the runs that settle them.
+**Not seen** and still assumptions: everything marked **[A]**; safe places of kinds other than `e:`; sign portals; money as currency; vehicles and beings in portals, whose rules in 13.4 are ours. The architecture plan names the runs that settle them.
 
 ## 22. SoulKit, our other plugins and the WASM build
 

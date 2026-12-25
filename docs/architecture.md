@@ -283,7 +283,7 @@ plugins/soulworlds/deleted/
     world/             the world's folder, as it was
 ```
 
-`kept.toml` holds the number, the reason (`deleted`, `regenerated`, `exchanged`), former name and key, identity, environment, time, size, whether it was loaded, the entry with all properties, game rules, border, time and weather, and what belongs to it: portals in it and its link (`core/belongings.rs`; groups come with theirs). A folder without `kept.toml`, or one that cannot be read, is listed with what is known and never deleted by time; `restore` brings the folder back with default properties, `purge-deleted` removes it.
+`kept.toml` holds the number, the reason (`deleted`, `regenerated`, `exchanged`), former name and key, identity, environment, time, size, whether it was loaded, the entry with all properties, game rules, border, time and weather, and what belongs to it: portals in it and its link (`core/belongings.rs`), also the groups that name it. A folder without `kept.toml`, or one that cannot be read, is listed with what is known and never deleted by time; `restore` brings the folder back with default properties, `purge-deleted` removes it.
 
 - **Limits** (`keep-for`, `at-most`) are looked at after each deletion and by one task for the next end, not regularly.
 - **`last` only grows,** also when `deleted/` is empty, so an old click in the chat can never mean another world.
@@ -329,7 +329,7 @@ Target: **at most 5 ms at a stretch on the server's thread,** SoulWorlds and Sou
 | Clone, delete, restore | 0.1 ms each for the tables, 0.15 ms for a rename **[M3]** | their unloading and loading | as these |
 | Regenerate | 0.3 ms | unload and create, in different ticks | yes, as these |
 | Purge kept ones, sizes, counting | none | none | nothing |
-| Change of inventories | below 0.1 ms per player (T7) | reading and writing 41 slots in one call each | for ordinary items (7.6) |
+| Change of inventories | below 0.1 ms per player (T7) | reading and writing 41 slots in one call each | yes, one after the other; a single one with cold caches takes more (16.9) |
 | Arrival | 0.02 ms per player | the server's own step from world to world | |
 | Beings, `purge-*` | at most 2 ms per tick, the rest in the next | removing | |
 
@@ -355,9 +355,11 @@ version 1, then fields of [number, length, bytes]:
   2 bed      identity and name of the world the respawn point is in, and the point itself
   3 beds     the same, once for each respawn point set aside
   4 places   identity and name of a world, last place there; once for each world
-later, each with a number of its own (SW13, SW14):
-  wears      whose set the player carries: group or world, and the game mode if modes are separate
-  sets       owner → shares, each packed
+  5 wears    whose sets the player carries, each with its shares: group or world, and the game mode if
+             modes are separate
+  6 set      owner and game mode, then shares by number, each packed; once for each set
+  7 last     where the player was last in a world or group that remembers it; once for each
+later, each with a number of its own (SW14):
   done       number of the last change for everybody that was applied (7.5)
   before     what such a change replaced, for 24 hours
 ```
@@ -366,7 +368,8 @@ later, each with a number of its own (SW13, SW14):
 - **At most 64** beds and 64 places; the oldest goes first.
 - **`at` and `bed` are always kept,** sets only while the part `inventories` is on. Both together take about 120 bytes.
 - **Owner** is the number of a group, never its name, or the identity of a world without a group. So a new world with an old name has no set, and a restored one finds its own.
-- **In memory** the record is one piece of bytes with a table of where each set begins. A set is unpacked only when the player puts it on.
+- **In a set** items that found no room, or that the server does not know, have a number of their own beside the shares (127), and a share that cannot be read has its number plus 128.
+- **Read when it is needed:** the record is bytes in the player's data. A change reads it, takes the sets apart once and writes it once.
 - **An item is stored in the game's own format** with the data version of the server; the SDK reads items of older versions **[R]**.
 - **A record that cannot be read** is copied under a second key (`record-damaged-1`, never over an earlier one) before anything is written, and named on the console. The player keeps what they carry.
 - **A share that cannot be read** stays as it is; the player gets an empty one and playing on does not replace it.
@@ -375,12 +378,14 @@ later, each with a number of its own (SW13, SW14):
 
 In `PLAYER_CHANGE_WORLD`, on the thread of the world the player arrives in, before anybody else sees them there:
 
-1. `carried::change(record, from, to)` in the core compares the sets of both worlds, share by share. Nothing differs: only `at` is written. This is the case within a group.
-2. An open menu, the pointer and the crafting grid go back into the inventory; what does not fit is kept with the set that is put away and comes back with it as soon as there is room. Nothing is dropped.
-3. What differs is read in one call, packed and put into the record; the other set is unpacked and written in one call; health, hunger, experience, effects follow.
-4. `wears` and `at` are written with it. Then game mode and flight.
+1. `carried::dress` in the core compares what `wears` says with what this world wants, share by share. Nothing differs: only `at` is written. This is the case within a group.
+2. **Pointer and crafting grid are taken off first, then an open menu is closed.** The other way round the server would drop what has no room. What the menu gives back is in the inventory then; the rest is put beside it, and what does not fit is kept with the set that is put away.
+3. What differs is read, packed and put into a new record; the other set is unpacked.
+4. **The record is noted, then the player is written:** `wears`, `at` and the sets in one value, then slots, effects, numbers, the respawn point. If the server refuses something, both are put back as they were and the console is told. Then game mode and flight.
 
-No other plugin, tick or save can come between 1 and 4: all of it is one callback on the world's thread. The same function runs for a change of game mode, on respawning in another world, and on joining.
+No other plugin, tick or save can come between 1 and 4: all of it is one callback on the world's thread. The same function runs for a change of game mode, on respawning in another world, and on joining. Whoever is dead is left alone until they are back.
+
+**The core knows no server:** `carried::dress` works on a `Body`, which `plugin/players/outfit` is on a server and a list is in the tests.
 
 ### 7.3 On joining
 
@@ -417,7 +422,10 @@ The server keeps one respawn point per player: world by name, place. We keep who
 
 - Things put into a chest before the change and the chest itself are saved together by the server; that is the reason for 7.1.
 - **Size [M3]:** a set of 41 ordinary stacks has 1.8 KB, 41 items with name, lore and enchantments 13.5 KB; empty sets take nothing. The server compresses the player's file: with 20 sets it grew from 1.7 to 3.0 KB, or from 2.1 to 8.5 KB with decorated items. The sets of the trial were alike, real ones compress less.
-- **Time [M3]:** a change takes 0.04 ms for ordinary items, whatever the number of sets, and 0.27 to 0.3 ms for 41 decorated ones, most of it for reading them from their stored form. That is above T7; SW13 begins with it. 20 sets make a save 0.1 ms longer at most. `save_live` waits for the disk, up to 390 ms, so nothing in a tick calls it.
+- **Time:** a change takes 0.02 to 0.03 ms for ordinary items and 0.07 to 0.08 ms for 41 decorated ones both ways (16.9), whatever the number of sets. Reading decorated items from their stored form alone takes 0.17 ms and writing them down 0.07 ms **[SW13]**; so `plugin/players/closet` keeps both, the server's handle and the stored form, for as long as somebody is in the game. What is put away is found by the server's stamp of it and compared once more, what is put on by its stored form. Nothing depends on it: what is not there is read or written once more.
+- **Beside the tick:** the sets of somebody who logs in are unpacked on the login's thread, and what they join with is written down on another one, so that the first change is as fast as the others.
+- **In memory [counted]:** at most 640 entries for a player, and 30,000 for all together, of about a million handles the server gives a plugin. Plain items need none.
+- 20 sets make a save 0.1 ms longer at most **[M3]**. `save_live` waits for the disk, up to 390 ms, so nothing in a tick calls it.
 
 ---
 
@@ -732,7 +740,7 @@ Each package is finished by one developer, with its tests, texts, suggestions, r
 
 | Package | Goal | Files | Needs |
 |---|---|---|---|
-| **SW13** Inventories: the change | groups, shares, sets, the change of 7.2, game modes, last location, damaged data, crash loop | `core/{group,carried}`, `plugin/players` | SW10 |
+| **SW13** Inventories: the change | groups, shares, sets, the change of 7.2, game modes, last location, damaged data, crash loop. **Done on 2026-12-25**, section 16.9 | `core/{group,carried}`, `plugin/players` | SW10 |
 | **SW14** Inventories: commands | groups, toggle, conflicts, `view`, `modify`, `give`, `bulkedit` with undo, changes for everybody | `commands/inventory`, `core/carried/changes` | types of SW13 |
 | **SW15** Worlds that come and go | `unload-empty-after`, `load-on-visit`, `most-loaded`, waiting while joining, `usage` | `plugin/rest`, `commands/admin` | SW7, SW10 |
 | **SW16** Moving over 1 | worlds, anchors, settings, portals, links, groups, report, `--dry-run` | `core/import` | SW4, SW11, SW12; types of SW13 |
@@ -860,7 +868,7 @@ On 2026-12-25 with Soulshale `dev` at `55dbc7e9d`, small worlds, a throwaway plu
 - **Unloading:** certain for a slow disk. With fast syncs a good part of the wait is the loaded machine, where the writing thread gets its turn late; on a quiet one it will be less. What is computed on the server's thread after a visit, 10 to 19 ms, is above the target by itself.
 - **"Busy" doubles the syncs,** not because of the ticks but because the data of 20 more players are saved.
 
-If other than ordinary items are to be exchanged within T7, SW13 has to keep the set of the present world unpacked or spread the change.
+Other than ordinary items are exchanged within T7 because SW13 keeps them unpacked while their player is in the game (7.6).
 
 ### 16.2 Creating, loading and unloading, tried again
 
@@ -1033,13 +1041,43 @@ The two longest ticks are not alike: removing takes 2.5 s, the look before it ha
 - **A world somebody has left stays held** by the server while they are in the game, if they were put into another one while joining: until then it can be neither unloaded nor deleted nor exchanged. Reported to Soulshale as well.
 - Not tried: respawn anchors, many players joining at once.
 
-### 16.9 Still open
+### 16.9 SW13: inventories
+
+On `e7ca334e7`, with players of our own who move, die and click (`scripts/trial_works.py groups-sets groups-hands groups-death groups-modes groups-join groups-last groups-beds groups-crash groups-rules`). All items somebody has, worn or put away, are counted before and after.
+
+| Trial | Seen |
+|---|---|
+| Two groups and a world without one, 41 slots and the ender chest full, effects, health, experience; twenty times there and back at once; a restart | everything is there once and as it was |
+| Pointer and crafting grid full with a full inventory; an open workbench; a chest filled in the moment before | nothing is dropped; what had no room comes back once there is some |
+| Dying in a world of one set and coming back in one of another, items kept and scattered | what death leaves stays there, the other set is untouched |
+| Game modes with sets of their own, switched on and off again | nothing is lost by switching |
+| Joining somewhere else than one left; groups changed meanwhile; the world deleted meanwhile | one carries what belongs where one is, the other set is kept |
+| A mistake in `groups.toml`, at a reload and at the start | nobody's inventory changes |
+| Last location with each of its settings; beds of groups | as the specification says |
+| Killing the server at eight moments around changes with a chest in between | everything is there once |
+| Shares a group leaves alone, the permission, the part off and on again, a world deleted and restored | as the specification says |
+
+**Time,** on a machine with 16 threads under a load of 17 to 30, in ms:
+
+| 41 slots both ways | 200 changes one after the other: middle (least) | a single one every 20 ms: middle (least) | the first after joining |
+|---|---|---|---|
+| ordinary items | 0.023 (0.022) | 0.16 (0.13) | 0.16 |
+| decorated items | 0.069 (0.066) | 0.27 (0.21) | 0.27; 0.8 to 1.3 before the work moved beside the tick |
+| decorated, and 27 more in the ender chest | 0.144 (0.134) | 0.39 (0.32) | 0.61 |
+
+- **The computing is within T7; a single change among other work is not.** The same calls take three to five times as long then, evenly over all of them, because the processor has to fetch code and data again. With 20 players in one tick each took 0.2 to 0.3 ms, beside 6 to 11 ms of the server's own for each arrival.
+- **The ender chest** can only be read and written slot by slot. Empty slots cost nothing, full ones 2 to 3 µs each. Reported to Soulshale.
+- **Tried and left:** the format of the network for items, because it changes with the version; trusting the server's stamp without comparing, because it is a plain hash that a player could aim at.
+- **Size (T11):** 0.7 KB for a record with a set of ordinary items, 12.4 KB with decorated ones, 21 KB with 27 more in the ender chest.
+- Not tried: a hundred players in one tick, the WASM build on a server, sets of real players.
+
+### 16.10 Still open
 
 | Assumption | Matters for | Confirmed by |
 |---|---|---|
 | A moved folder is still true after a loss of power, with both folders above flushed | 4.4 | T12 |
-| Real players' sets, less alike than those of the trial, do not slow down saving | 7.6 | SW13 |
-| Safe places of kinds other than `e:`, overlapping groups, vehicles in portals of the original | as marked in the specification | SW7, SW12, SW13, each with the original beside it |
+| Real players' sets, less alike than those of the trial, do not slow down saving | 7.6 | the first server to try it |
+| Safe places of kinds other than `e:`, vehicles in portals of the original | as marked in the specification | SW7, SW12, each with the original beside it |
 
 ---
 
@@ -1050,7 +1088,7 @@ The two longest ticks are not alike: removing takes 2.5 s, the look before it ha
 | A folder is moved or deleted that should not be | a world is lost | only folders named in an intent or below `deleted/` and `work/` are touched; identity is compared before; deleting for good begins with a rename inside our own folders; links to other places are never followed |
 | Items doubled or lost by separate inventories | damaged economy | one save (7.1), one step (7.2), counting tests with cuts, SW13 is not split |
 | Another plugin moves or deletes worlds at the same time | wrong tables | we compare what we find, never what we remember; unknown finds stop the operation |
-| Another plugin separates inventories as well | items lost | the import and the first start look for known ones by their id and name them; the part can be switched off |
+| Another plugin separates inventories as well | items lost | each start looks for known ones by their id and names them (`plugin/players/notice`), the import as well; the part can be switched off |
 | Creating, loading and unloading hold up the tick: **has happened** (16.1), and is gone (16.2, 16.3) | the promise is not kept | each package measures again |
 | The player's file grows with many sets | slower saves | empty sets take nothing, measured, a way out in 7.6 |
 | Deleted worlds fill the disk | the server stops writing | `at-most`, the size in each answer, a check of free space before copying |

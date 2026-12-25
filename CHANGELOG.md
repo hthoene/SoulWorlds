@@ -58,3 +58,14 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - `spawn.first-spawn-override` and `spawn.enable-join-destination` name where players begin. Those who
   have died come back at their bed, in the `respawn-world` of the world, the overworld of a Nether or
   End, or the same world, scattered around its spawn.
+- Groups of worlds in `groups.toml` say which worlds share inventory, health, hunger, experience,
+  effects and respawn point; every other world has them for itself. The group `default` has the three
+  dimensions of the main world. **From now on a world that is in no group begins with an empty
+  inventory;** `parts.inventories` switches it all off. What a player does not carry is kept with them
+  in the server's own player data, so that a crash neither loses nor doubles an item.
+- `inventories.share-handling` gives each game mode a set of its own, puts worlds without a group into
+  `default`, and lets `soulworlds.inventories.bypass.world.<world>` and `.group.<group>` keep everything.
+  With the share `last_location` worlds and groups lead back to where a player was last; `ll:<world>`
+  does so by itself.
+- The console names groups that share the same in the same world, and other plugins that exchange
+  inventories as well.
