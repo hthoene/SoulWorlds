@@ -8,6 +8,7 @@ use super::{
     cannot_open,
 };
 use crate::name::Key;
+use crate::outside::{Deed, What, World};
 use crate::view::{Status, View};
 
 pub(super) const KIND: Kind = Kind {
@@ -49,6 +50,10 @@ impl Operation for Load {
 
     fn key(&self) -> &Key {
         &self.key
+    }
+
+    fn deed(&self, view: &View) -> Deed {
+        Deed::new(What::Load, World::of(view, self.key()))
     }
 
     fn weight(&self) -> Weight {

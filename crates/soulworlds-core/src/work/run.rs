@@ -18,6 +18,7 @@ use super::{
     next,
 };
 use crate::name::Key;
+use crate::outside::Deed;
 use crate::view::{Status, View, Why, WorldNumber};
 
 /// How long players have to leave a world that is to go: loading screens end sooner.
@@ -132,6 +133,8 @@ pub struct Run {
     unloaded: Vec<Key>,
     /// Whether a folder waits to be deleted.
     has_going: bool,
+    /// What it has done, once the tables say so.
+    deed: Option<Deed>,
 }
 
 /// A copy on its way.
@@ -192,6 +195,8 @@ pub enum Turn {
     },
     /// [`Run::shift`] on the server's thread, then the next one.
     OnTick,
+    /// Other plugins are told of this, then the next one.
+    Tell(Box<Deed>),
     /// Nothing. This is the answer, and how it has ended.
     Over(Ending, Message),
 }
@@ -236,6 +241,7 @@ impl Run {
             shift: None,
             unloaded: Vec::new(),
             has_going: false,
+            deed: None,
         }
     }
 
@@ -293,6 +299,11 @@ impl Run {
                 self.again(1, why)
             }
             Step::End(ending) => self.over(ending, around),
+            Step::Tell => {
+                self.past.add(Did::Tell);
+                let deed = self.deed.take();
+                deed.map_or(Turn::Again, |deed| Turn::Tell(Box::new(deed)))
+            }
             step => self.do_step(&step, around, &found, now),
         }
     }
@@ -656,10 +667,13 @@ impl Run {
     }
 
     /// The tables come before the intent goes, so that a crash between them loses nothing.
-    fn finish(&self, step: &Step, around: &Around<'_>) -> io::Result<()> {
+    fn finish(&mut self, step: &Step, around: &Around<'_>) -> io::Result<()> {
         if let Step::Settle(ending) = step {
             if !matches!(ending, Ending::Failed(_)) {
                 self.operation.files(around, &around.server.view())?;
+            }
+            if self.deed.is_none() {
+                self.deed = Some(self.operation.deed(&around.server.view()));
             }
             let end = &mut |view: &mut View| self.operation.end(ending, view);
             around.server.change(end);

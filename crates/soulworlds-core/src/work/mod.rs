@@ -59,6 +59,7 @@ pub use unload::{People, Unload};
 use crate::fields::{Fields, NotRead};
 use crate::kept::Kept;
 use crate::name::Key;
+use crate::outside::Deed;
 use crate::view::{Status, View, Why};
 use crate::world::{Entry, Environment, Identity};
 
@@ -113,6 +114,10 @@ pub trait Operation: Debug + Send {
     fn spots(&self) -> Vec<Spot> {
         Vec::new()
     }
+
+    /// What it does, for other plugins that are asked and told. `view` are the worlds before
+    /// [`end`](Self::end).
+    fn deed(&self, view: &View) -> Deed;
 
     /// What [`Step::Keep`] writes.
     fn keeps(&self) -> Option<&Kept> {
@@ -267,6 +272,8 @@ pub enum Step {
     Wait(Until),
     /// The tables are changed and written.
     Settle(Ending),
+    /// Other plugins are told, and have heard it when the next step comes.
+    Tell,
     /// The intent goes.
     Strike,
     /// Nothing is left to do.
@@ -394,6 +401,8 @@ pub enum Did {
     Shift,
     /// [`Step::Equip`].
     Equip,
+    /// [`Step::Tell`].
+    Tell,
 }
 
 /// The steps that are done.
@@ -425,6 +434,7 @@ impl Step {
             Self::Delete => Did::Delete,
             Self::Settle(_) => Did::Settle,
             Self::Strike => Did::Strike,
+            Self::Tell => Did::Tell,
             Self::Keep => Did::Keep,
             Self::Forget(_) => Did::Forget,
             Self::Copy { .. } => Did::Copy,
@@ -469,6 +479,9 @@ pub fn next(operation: &dyn Operation, found: &Found) -> Step {
                 } else {
                     Step::Settle(ending.clone())
                 }
+            } else if !past.has(Did::Tell) && !matches!(ending, Ending::Failed(_)) {
+                // As long as there is an intent, they are told again after a crash.
+                Step::Tell
             } else if past.has(Did::Note) && !past.has(Did::Strike) {
                 Step::Strike
             } else {
@@ -486,6 +499,15 @@ pub fn next(operation: &dyn Operation, found: &Found) -> Step {
 pub fn check(operation: &dyn Operation, view: &View) -> Result<(), Message> {
     if view.is_closed {
         return Err(Message::new("work.closed"));
+    }
+    for key in operation.keys() {
+        let name = view
+            .get(&key)
+            .map_or(key.short(), |world| &world.entry.name);
+        if let Some(claim) = view.claims.of(name, &key) {
+            let refused = Message::new("work.claimed").arg(Message::text(name));
+            return Err(refused.arg(Message::text(&*claim.plugin)));
+        }
     }
     operation.check(view)
 }

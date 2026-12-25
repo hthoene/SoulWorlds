@@ -5,6 +5,7 @@ use soulkit::message::Message;
 use super::load::unknown;
 use super::{Did, Ending, Found, Kind, Loaded, Operation, Step, Until, Weight};
 use crate::name::Key;
+use crate::outside::{Deed, What, World};
 use crate::view::{Status, View, Why};
 
 pub(super) const KIND: Kind = Kind {
@@ -71,6 +72,10 @@ impl Operation for Unload {
 
     fn key(&self) -> &Key {
         &self.key
+    }
+
+    fn deed(&self, view: &View) -> Deed {
+        Deed::new(What::Unload, World::of(view, self.key()))
     }
 
     fn weight(&self) -> Weight {

@@ -10,6 +10,7 @@ use crate::belongings::Belongings;
 use crate::fields::{Fields, NotRead};
 use crate::kept::{Kept, Reason};
 use crate::name::Key;
+use crate::outside::{Deed, What, World};
 use crate::view::View;
 
 pub(super) const KIND: Kind = Kind {
@@ -109,6 +110,19 @@ impl Operation for Delete {
         match &self.how {
             How::Kept(displace) => Some(&displace.kept),
             How::Keep | How::ForGood => None,
+        }
+    }
+
+    fn deed(&self, view: &View) -> Deed {
+        let kept = self.keeps();
+        // After a crash the tables may have lost it already.
+        let world = kept.map(|kept| World::from(&kept.entry));
+        Deed {
+            kept: kept.map(|kept| kept.number),
+            ..Deed::new(
+                What::Delete,
+                world.unwrap_or_else(|| World::of(view, self.key())),
+            )
         }
     }
 
