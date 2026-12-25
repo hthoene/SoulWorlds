@@ -3,7 +3,7 @@
 //! | Module | For |
 //! |---|---|
 //! | `worlds` | `worlds.toml` as text: reading it, and bringing changes into it |
-//! | `anchors`, `links`, `portals` | `anchors.toml`, `links.toml`, `portals.toml` |
+//! | `anchors`, `links`, `portals`, `groups` | `anchors.toml`, `links.toml`, `portals.toml`, `groups.toml` |
 //! | `names` | what these have in common |
 //! | `versions` | the last versions of a file |
 //! | `known` | [`Known`]: the state in force and the files behind it |
@@ -12,6 +12,7 @@
 //! written, so comments, order and whatever somebody has edited meanwhile stay as well.
 
 mod anchors;
+mod groups;
 mod known;
 mod links;
 mod names;

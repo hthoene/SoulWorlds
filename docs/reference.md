@@ -742,6 +742,7 @@ Whole parts of SoulWorlds. One that is off has no commands and costs nothing. Ta
 |---|---|---|
 | `netherportals` | `true` | Links between worlds for Nether and End portals. |
 | `portals` | `true` | Boxes in worlds that do something with whoever enters them. |
+| `inventories` | `true` | Inventories, health, experience and more of their own for groups of worlds. |
 
 ### `[commands]`
 
@@ -879,6 +880,27 @@ What happens in portals.
 | `nether-animation` | `true` | Whether the picture of a player sways while a journey through a portal takes its time. |
 | `teleport-vehicles` | `false` | Whether vehicles go through portals, with everybody in them. Without players only if the portal has teleport-non-players. Without this setting nothing happens to who rides. |
 | `teleport-entities` | `false` | Whether living beings go through portals that have teleport-non-players. |
+
+### `[inventories.share-handling]`
+
+Which of it belongs to whom.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `enable-bypass-permissions` | `false` | Whether players with soulworlds.inventories.bypass.world.\<world> or soulworlds.inventories.bypass.group.\<group> keep what they carry there. Operators have all permissions. |
+| `enable-gamemode-share-handling` | `false` | Whether each game mode has inventories of its own, in every group and world. |
+| `default-ungrouped-worlds` | `false` | Whether worlds without a group count to the group default. |
+| `use-optionals-for-ungrouped-worlds` | `true` | Whether what stands in active-optional-shares also counts for worlds without a group that shares it. |
+| `active-optional-shares` | `[]` | What does nothing until it stands here: "last_location" leads players to where they were last in a world or group. |
+
+### `[inventories.sharables]`
+
+Single shares.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `reset-last-location-on-death` | `false` | Whether whoever dies in a world has no last location there any more. |
+| `apply-last-location-for-all-teleports` | `true` | Whether every journey into a world leads to the last location there. Without it only the destination ll:\<world> does. |
 
 ### `[deleted-worlds]`
 

@@ -7,7 +7,7 @@
 mod rules;
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use soulkit::message::Message;
 
@@ -17,12 +17,13 @@ pub const SEPARATE: &str = "separate-values = true";
 pub use rules::{Need, Needs, Rule, Rules};
 
 use crate::anchor::Anchors;
+use crate::group::{self, Groups, Wants};
 use crate::kept::AllKept;
 use crate::link::{self, Links};
 use crate::name::{Key, without_colors};
 use crate::portal::{Filling, Portal, Portals, Table};
 use crate::settings::Settings;
-use crate::world::Entry;
+use crate::world::{Entry, Identity};
 
 /// The server's number for a loaded world. The index of an unloaded world is used again, with
 /// another generation.
@@ -57,6 +58,10 @@ pub struct View {
     portals: Portals,
     /// Whether the part of the plugin that looks after them runs.
     has_portals: bool,
+    /// Which worlds share what a player carries.
+    groups: Groups,
+    /// Whether the part of the plugin that changes it runs.
+    pub has_inventories: bool,
     /// The settings of the whole server.
     pub settings: Arc<Settings>,
     /// Whether `worlds.toml` cannot be read. As long as it is so, no world is loaded, unloaded,
@@ -111,6 +116,8 @@ struct Slot {
     rules: Rules,
     /// Its portals, if it has any.
     portals: Option<Arc<Table>>,
+    /// Whose sets belong here, once somebody has asked.
+    wants: OnceLock<Wants>,
 }
 
 /// The place of a world that is not there.
@@ -121,6 +128,7 @@ static FREE: Slot = Slot {
     world: NOBODY,
     rules: Rules::NONE,
     portals: None,
+    wants: OnceLock::new(),
 };
 
 impl Status {
@@ -201,6 +209,45 @@ impl View {
     /// Says whether the part of the plugin that looks after portals runs.
     pub fn run_portals(&mut self, are_on: bool) {
         self.has_portals = are_on;
+        self.renew();
+    }
+
+    /// All groups.
+    pub const fn groups(&self) -> &Groups {
+        &self.groups
+    }
+
+    /// Changes the groups.
+    pub fn change_groups<R>(&mut self, edit: impl FnOnce(&mut Groups) -> R) -> R {
+        let result = edit(&mut self.groups);
+        self.renew();
+        result
+    }
+
+    /// Whose sets belong into a loaded world; `None` for one SoulWorlds does not know.
+    pub fn wants(&self, world: WorldNumber) -> Option<&Wants> {
+        let entry = &self.at(world)?.entry;
+        let find = || self.wants_of(&entry.name, &entry.key, entry.identity);
+        Some(self.slot(world).wants.get_or_init(find))
+    }
+
+    /// The same for any world.
+    pub fn wants_of(&self, name: &str, key: &Key, identity: Option<Identity>) -> Wants {
+        if !self.has_inventories {
+            return Wants::default();
+        }
+        group::wants(
+            &self.groups,
+            &self.settings.inventories,
+            name,
+            key,
+            identity,
+        )
+    }
+
+    /// Puts other settings in force.
+    pub fn set(&mut self, settings: Arc<Settings>) {
+        self.settings = settings;
         self.renew();
     }
 
@@ -384,6 +431,7 @@ impl View {
                 world: u32::try_from(at).unwrap_or(NOBODY),
                 rules: Rules::of(&world.entry),
                 portals: self.table(number, own),
+                wants: OnceLock::new(),
             };
         }
         self.loaded = slots.into();

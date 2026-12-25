@@ -6,6 +6,7 @@ use soulkit::files::Problem;
 use soulkit::message::Message;
 use soulkit::{message_settings, settings};
 
+use crate::group::{Share, Shares};
 use crate::name::Key;
 
 /// The name of the file.
@@ -29,6 +30,7 @@ settings! {
         teleport: Teleport,
         netherportals: NetherPortals,
         portals: Portals,
+        inventories: Inventories,
         deleted_worlds: DeletedWorlds,
         files: FileWork,
         limits: Limits,
@@ -46,6 +48,8 @@ settings! {
         netherportals: bool = true => Switch,
         /// Boxes in worlds that do something with whoever enters them.
         portals: bool = true => Switch,
+        /// Inventories, health, experience and more of their own for groups of worlds.
+        inventories: bool = true => Switch,
     }
 }
 
@@ -328,6 +332,53 @@ const CONFIRM_MODES: Choice<ConfirmMode> = Choice(&[
 ]);
 
 settings! {
+    /// What players have for themselves in each world or group of worlds. The groups stand in
+    /// groups.toml.
+    pub struct Inventories {
+        share_handling: ShareHandling,
+        sharables: Sharables,
+    }
+}
+
+settings! {
+    /// Which of it belongs to whom.
+    pub struct ShareHandling {
+        /// Whether players with soulworlds.inventories.bypass.world.<world> or
+        /// soulworlds.inventories.bypass.group.<group> keep what they carry there. Operators have all
+        /// permissions.
+        enable_bypass_permissions: bool = false => Switch,
+        /// Whether each game mode has inventories of its own, in every group and world.
+        enable_gamemode_share_handling: bool = false => Switch,
+        /// Whether worlds without a group count to the group default.
+        default_ungrouped_worlds: bool = false => Switch,
+        /// Whether what stands in active-optional-shares also counts for worlds without a group that
+        /// shares it.
+        use_optionals_for_ungrouped_worlds: bool = true => Switch,
+        /// What does nothing until it stands here: "last_location" leads players to where they were last
+        /// in a world or group.
+        active_optional_shares: Vec<Share> = Vec::new() => List(OptionalShare, 8),
+    }
+}
+
+impl ShareHandling {
+    /// The optional ones that are switched on.
+    pub fn active(&self) -> Shares {
+        self.active_optional_shares.iter().copied().collect()
+    }
+}
+
+settings! {
+    /// Single shares.
+    pub struct Sharables {
+        /// Whether whoever dies in a world has no last location there any more.
+        reset_last_location_on_death: bool = false => Switch,
+        /// Whether every journey into a world leads to the last location there. Without it only the
+        /// destination ll:<world> does.
+        apply_last_location_for_all_teleports: bool = true => Switch,
+    }
+}
+
+settings! {
     /// What fits nowhere else.
     pub struct Misc {
         /// What the console is told, to look for a mistake. 0: nothing. 1: which worlds change.
@@ -424,6 +475,24 @@ impl Rule for CommandName {
 
     fn write(&self, value: &String) -> String {
         format!("\"{value}\"")
+    }
+}
+
+/// The name of a share that has to be switched on.
+#[derive(Clone, Copy, Debug)]
+struct OptionalShare;
+
+impl Rule for OptionalShare {
+    type Value = Share;
+
+    fn read(&self, value: &Value<'_>) -> Result<Share, Message> {
+        let name = value.as_str().unwrap_or_default();
+        let share = Share::named(name).filter(|share| share.is_optional());
+        share.ok_or_else(|| Message::new("settings.not-optional").arg(name))
+    }
+
+    fn write(&self, value: &Share) -> String {
+        format!("\"{}\"", value.name())
     }
 }
 

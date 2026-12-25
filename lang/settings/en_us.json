@@ -1,4 +1,5 @@
 {
   "soulworlds.settings.not-a-command": "Must be the first word of a command without the slash: small letters, digits, _ and -, 32 at most.",
-  "soulworlds.settings.not-an-id": "Must be the id of an item or block, such as \"minecraft:stone\"."
+  "soulworlds.settings.not-an-id": "Must be the id of an item or block, such as \"minecraft:stone\".",
+  "soulworlds.settings.not-optional": "`%s` cannot be switched on. There is \"last_location\"."
 }

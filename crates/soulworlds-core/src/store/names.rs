@@ -27,12 +27,24 @@ pub(crate) trait Kept: Named + PartialEq + Sized {
     const HEAD: &'static str;
     /// The key of the text that says what a file that cannot be read means.
     const CLOSED: &'static str;
+    /// Whether one mistake closes the file, because the rest alone would do harm.
+    const IS_WHOLE: bool = false;
 
     /// Fills its own table, which is empty.
     fn write(&self, set: &mut dyn FnMut(&str, Item));
 
     /// Reads its own table, or says what is wrong with it.
     fn read(name: &str, item: &Item) -> Result<Self, Message>;
+
+    /// Those that are there as long as there is no file.
+    fn first() -> Vec<Self> {
+        Vec::new()
+    }
+
+    /// Whether they can be in one file. Otherwise says which one is wrong and why.
+    fn check(_all: &[Self]) -> Result<(), (&str, Message)> {
+        Ok(())
+    }
 }
 
 /// The file and what is known to stand in it.
@@ -51,23 +63,26 @@ impl<T: Kept> NamesFile<T> {
     /// Reads the file. If it cannot be read, those that are known stay, closed.
     pub fn read(&mut self) -> (All<T>, Vec<Problem>) {
         let found = match text(&self.folder.join(T::FILE)) {
-            Ok(text) => read(&text.unwrap_or_default()),
+            Ok(Some(text)) => read(&text),
+            Ok(None) => {
+                // The next time it is written.
+                self.saved = All::default();
+                return (All::new(T::first()), Vec::new());
+            }
             Err(error) => Err(Problem::failed(T::FILE, &error).into()),
         };
-        match found {
-            Ok((all, problems)) => {
+        let mut problems = match found {
+            Ok((all, problems)) if problems.is_empty() || !T::IS_WHOLE => {
                 self.saved = all.clone();
-                (all, problems)
+                return (all, problems);
             }
-            Err(problem) => {
-                self.saved.is_closed = true;
-                let closed = Message::new(T::CLOSED).arg(versions::FOLDER);
-                (
-                    self.saved.clone(),
-                    vec![*problem, Problem::of(T::FILE, closed)],
-                )
-            }
-        }
+            Ok((_, problems)) => problems,
+            Err(problem) => vec![*problem],
+        };
+        self.saved.is_closed = true;
+        let closed = Message::new(T::CLOSED).arg(versions::FOLDER);
+        problems.push(Problem::of(T::FILE, closed));
+        (self.saved.clone(), problems)
     }
 
     /// Writes what has changed, and nothing if nothing has.
@@ -177,6 +192,10 @@ fn read<T: Kept>(text: &str) -> Result<(All<T>, Vec<Problem>), Box<Problem>> {
             Ok(one) => found.push(one),
             Err(what) => problems.push(problem(Some(item), &format!("{}.{name}", T::TABLE), what)),
         }
+    }
+    if let Err((name, what)) = T::check(&found) {
+        let item = table.and_then(|table| table.get(name));
+        problems.push(problem(item, &format!("{}.{name}", T::TABLE), what));
     }
     Ok((All::new(found), problems))
 }

@@ -1,17 +1,24 @@
 //! What a player's own record says: which world they are in and which one their respawn point is in,
-//! and what they have left in worlds that are not there now.
+//! what they have left in worlds that are not there now, and the inventories they do not carry.
 //!
 //! The server keeps a world by its name, which another world can have by the time somebody comes
 //! back. The record has its identity as well, and only where both fit is the server's place meant.
 //! It is saved with the player, in one go with everything else they have.
 
 mod bed;
+mod dress;
 mod join;
+mod set;
+mod value;
 
 use std::fmt;
+use std::sync::Arc;
 
 pub use bed::{Bed, Change, Point, settle};
+pub use dress::{Body, Going, Outfit, Unread, Worn, dress};
 pub use join::{Destination, Stand, first_place, stand};
+pub use set::Set;
+pub use value::{Effect, Form, Item, Stacks, Value, default, slots};
 
 use crate::name::Key;
 use crate::view::View;
@@ -38,12 +45,21 @@ impl Field {
     const KEPT_BED: Self = Self(3);
     /// Where the player was last in a world they are not in, once for each.
     const PLACE: Self = Self(4);
+    /// Whose sets the player carries.
+    const WEARS: Self = Self(5);
+    /// A set the player does not carry, once for each.
+    const SET: Self = Self(6);
+    /// Where the player was last in a world or group that remembers it, once for each.
+    const LAST: Self = Self(7);
 }
+
+/// A field with its bytes.
+type Entry = (Field, Arc<[u8]>);
 
 /// The record. It is kept as the bytes it is saved as, so what this version does not know survives.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Record {
-    fields: Vec<(Field, Box<[u8]>)>,
+    fields: Vec<Entry>,
 }
 
 /// It is damaged, or of a version that does not exist yet.
@@ -133,7 +149,7 @@ impl Record {
         self.retain(Field::KEPT_BED, Bed::read, |other| {
             !other.world.is_same(&world)
         });
-        self.add(Field::KEPT_BED, bed.to_bytes());
+        self.add(Field::KEPT_BED, AT_MOST, bed.to_bytes());
     }
 
     /// Lets go of those respawn points that do not fit.
@@ -151,7 +167,7 @@ impl Record {
         self.retain(Field::PLACE, LastPlace::read, |other| {
             !other.world.is_same(&place.world)
         });
-        self.add(Field::PLACE, place.to_bytes());
+        self.add(Field::PLACE, AT_MOST, place.to_bytes());
     }
 
     fn first<T>(&self, field: Field, read: fn(&mut Bytes<'_>) -> Result<T, NotRead>) -> Option<T> {
@@ -178,9 +194,9 @@ impl Record {
     }
 
     /// Adds one of several. The oldest goes if there are too many.
-    fn add(&mut self, field: Field, bytes: Vec<u8>) {
+    fn add(&mut self, field: Field, most: usize, bytes: Vec<u8>) {
         let is_it = |(own, _): &(Field, _)| *own == field;
-        if self.fields.iter().filter(|one| is_it(one)).count() >= AT_MOST
+        if self.fields.iter().filter(|one| is_it(one)).count() >= most
             && let Some(oldest) = self.fields.iter().position(is_it)
         {
             self.fields.remove(oldest);

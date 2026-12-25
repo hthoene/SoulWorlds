@@ -5,7 +5,7 @@ use soulkit::message::Message;
 
 use super::import::Check;
 use super::{Load, cannot_open};
-use crate::name::Key;
+use crate::name::{Key, fits};
 use crate::settings::Settings;
 use crate::view::{Status, View, Why, WorldNumber};
 use crate::world::{Entry, Environment, Identity};
@@ -72,30 +72,6 @@ fn newcomer(settings: &Settings, world: &Arrival) -> Option<Entry> {
     entry.identity = world.identity;
     entry.seed = Some(world.seed);
     Some(entry)
-}
-
-/// Whether a text fits a pattern in which `*` stands for anything, in any case.
-fn fits(pattern: &str, text: &str) -> bool {
-    let (pattern, text) = (pattern.as_bytes(), text.as_bytes());
-    // Where to go on if what the last star stands for was too short.
-    let (mut at, mut star) = ((0, 0), None);
-    while at.1 < text.len() {
-        match pattern.get(at.0) {
-            Some(b'*') => {
-                star = Some(at);
-                at.0 += 1;
-            }
-            Some(sign) if sign.eq_ignore_ascii_case(&text[at.1]) => at = (at.0 + 1, at.1 + 1),
-            _ => {
-                let Some(last) = &mut star else {
-                    return false;
-                };
-                last.1 += 1;
-                at = (last.0 + 1, last.1);
-            }
-        }
-    }
-    pattern[at.0..].iter().all(|&sign| sign == b'*')
 }
 
 /// The worlds the start has to load.

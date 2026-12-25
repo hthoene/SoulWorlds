@@ -57,7 +57,7 @@ impl Bed {
     }
 
     /// As the server has it, in the world with this name.
-    fn point(&self, world: Key) -> Point {
+    pub(super) fn point(&self, world: Key) -> Point {
         Point {
             world,
             at: self.at,

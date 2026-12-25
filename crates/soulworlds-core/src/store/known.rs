@@ -17,6 +17,7 @@ use super::names::{Kept, NamesFile};
 use super::worlds::{Change, FILE, Found, differences, read, told};
 use super::{versions, worlds};
 use crate::anchor::Anchor;
+use crate::group::Group;
 use crate::link::Link;
 use crate::named::All;
 use crate::portal::Portal;
@@ -52,6 +53,7 @@ pub struct Known<F> {
     anchors: Mutex<NamesFile<Anchor>>,
     links: Mutex<NamesFile<Link>>,
     portals: Mutex<NamesFile<Portal>>,
+    groups: Mutex<NamesFile<Group>>,
 }
 
 /// What commands do with the files. All of it touches files, so it belongs into the background.
@@ -69,7 +71,7 @@ pub trait Files: Send + Sync {
 pub struct Renewed {
     /// What is wrong with the settings.
     pub settings: Vec<Problem>,
-    /// What is wrong with the worlds, the anchors, the links and the portals.
+    /// What is wrong with the worlds, the anchors, the links, the portals and the groups.
     pub worlds: Vec<Problem>,
     /// What is different about worlds.
     pub changes: Vec<Change>,
@@ -103,6 +105,7 @@ impl<F: Follow<View>> Known<F> {
         let mut anchors = NamesFile::new(folder.clone());
         let mut links = NamesFile::new(folder.clone());
         let mut portals = NamesFile::new(folder.clone());
+        let mut groups = NamesFile::new(folder.clone());
         let mut file = WorldsFile {
             folder,
             saved: Vec::new(),
@@ -131,6 +134,10 @@ impl<F: Follow<View>> Known<F> {
         view.change_portals(|all| *all = found);
         view.run_portals(view.settings.parts.portals);
         problems.extend(wrong);
+        let (found, wrong) = groups.read();
+        view.change_groups(|all| *all = found);
+        view.has_inventories = view.settings.parts.inventories;
+        problems.extend(wrong);
         let known = Self {
             state: State::new(view),
             follow,
@@ -140,6 +147,7 @@ impl<F: Follow<View>> Known<F> {
             anchors: Mutex::new(anchors),
             links: Mutex::new(links),
             portals: Mutex::new(portals),
+            groups: Mutex::new(groups),
         };
         (known, problems)
     }
@@ -188,8 +196,9 @@ impl<F: Follow<View>> Known<F> {
         let view = self.view();
         let anchors = lock(&self.anchors).save(&view.anchors);
         let links = lock(&self.links).save(&view.links);
-        lock(&self.portals).save(view.portals())?;
-        links.and(anchors)
+        let portals = lock(&self.portals).save(view.portals());
+        lock(&self.groups).save(view.groups())?;
+        links.and(anchors).and(portals)
     }
 
     /// Reads one of the files with names again.
@@ -258,7 +267,7 @@ impl<F: Follow<View> + Send + Sync> Files for Known<F> {
         };
         let settings = self.settings.get();
         renewed.at_start = settings::waiting(&self.at_start, &settings);
-        self.change(|view| view.settings = settings);
+        self.change(|view| view.set(settings));
         self.renew_worlds(&mut renewed);
         let put = |view: &mut View, all| view.anchors = all;
         self.renew(&self.anchors, |view| &view.anchors, put, &mut renewed);
@@ -266,6 +275,8 @@ impl<F: Follow<View> + Send + Sync> Files for Known<F> {
         self.renew(&self.links, |view| &view.links, put, &mut renewed);
         let put = |view: &mut View, all| view.change_portals(|portals| *portals = all);
         self.renew(&self.portals, View::portals, put, &mut renewed);
+        let put = |view: &mut View, all| view.change_groups(|groups| *groups = all);
+        self.renew(&self.groups, View::groups, put, &mut renewed);
         renewed
     }
 
@@ -288,7 +299,7 @@ impl<F: Follow<View> + Send + Sync> Files for Known<F> {
         let is_at_start = settings::waiting(&self.at_start, &settings)
             .iter()
             .any(|own| own == key);
-        self.change(|view| view.settings = settings);
+        self.change(|view| view.set(settings));
         Ok(Configured {
             value: value.map(|setting| setting.value).unwrap_or_default(),
             is_at_start,

@@ -8,6 +8,7 @@ pub mod belongings;
 pub mod carried;
 pub mod destination;
 mod fields;
+pub mod group;
 pub mod kept;
 pub mod link;
 pub mod name;
