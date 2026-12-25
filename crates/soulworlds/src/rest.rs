@@ -139,6 +139,8 @@ impl Rests {
     #[cfg(feature = "trial")]
     pub fn skip(&self, seconds: u64) {
         self.0.skipped.fetch_add(seconds, Ordering::Relaxed);
+        // It would go off too late.
+        self.lock().alarm = None;
         self.look_soon();
     }
 
@@ -316,7 +318,8 @@ impl Rests {
             return self.look_soon();
         }
         if works.is_backing_up() {
-            return self.stays(&key);
+            self.stays(&key);
+            return;
         }
         let (me, world, name) = (self.clone(), handle(number), access::name(view, &key));
         let gone = key.clone();
@@ -333,9 +336,11 @@ impl Rests {
                     }
                     return;
                 }
-                let line = Message::new("work.rest.held").arg(name).arg(held);
-                me.tell_once(&mut me.lock(), &key, line);
-                me.stays(&key);
+                // The first time they may only be on their way out.
+                if me.stays(&key) > 0 {
+                    let line = Message::new("work.rest.held").arg(name).arg(held);
+                    me.tell_once(&mut me.lock(), &key, line);
+                }
             })?;
             Ok(())
         });
@@ -345,12 +350,12 @@ impl Rests {
         }
     }
 
-    fn stays(&self, key: &Key) {
-        let mut state = self.lock();
-        state.rest.stays(key, self.now());
-        drop(state);
+    /// Has a world tried again later; answers how often it has been already.
+    fn stays(&self, key: &Key) -> u32 {
+        let tried = self.lock().rest.stays(key, self.now());
         // Another one may go instead.
         self.look_soon();
+        tried
     }
 
     /// Tells the console why a world stays, once until it goes.

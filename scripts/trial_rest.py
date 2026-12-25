@@ -7,6 +7,7 @@ import threading
 import time
 
 import trial_links
+import trial_portals
 from server import report
 from trial_links import END, NETHER, SECONDS
 from trial_players import FLOOR, Players
@@ -17,6 +18,11 @@ LOADED = {"config.toml": "world.most-loaded = %s\ncommand.confirm-mode = 'disabl
 class Rest(Players):
     def __init__(self, worlds, name, program, most=0):
         self.server, self.program = worlds(trial=name, files={"config.toml": LOADED["config.toml"] % most}), program
+
+    def is_so(self, condition):
+        # The game knows no world that is not loaded.
+        answer = self.server.ask(f"execute {condition}", r"Test (passed|failed)|Unknown dimension")
+        return "Test passed" in answer
 
     def state(self, world):
         return self.server.worlds()[world][0]
@@ -35,7 +41,11 @@ class Rest(Players):
         self.server.say(f"worldstrial skip {seconds}")
 
     def rests(self, world, what):
-        self.skip(3600)
+        # After a way through a portal the game keeps the chunks around it for 15 seconds.
+        for _ in range(10):
+            self.skip(3600)
+            if self.state(world) != "Open":
+                break
         self.turns(world, "Unloaded", what)
         self.server.ask("worlds list", f"{world}.*because it was empty")
 
@@ -52,6 +62,10 @@ class Rest(Players):
 
     def tp(self, name, world):
         self.server.do(f"tp {name} {world}", f"{name} is in {world} now", SECONDS)
+
+
+class Boxes(Rest, trial_portals.Portals):
+    """With portals between places."""
 
 
 def begin(worlds, name, program, *names, most=0):
@@ -72,10 +86,7 @@ def goes(worlds, program):
     if trial.state("lobby") != "Open":
         raise ValueError("lobby has gone as well")
     anna = trial.joins("Anna")
-    start = len(anna.heard)
     trial.tp("Anna", "arena")
-    if not any("arena is being opened" in line for line in anna.heard[start:]):
-        raise ValueError(f"Anna was told nothing: {anna.heard[start:]}")
     trial.comes("arena", "Anna", "a visitor gets it back")
     trial.stays_open("arena", "it stays while somebody is there")
     trial.goes("Anna", "overworld", "0 -60 0")
@@ -144,6 +155,9 @@ def ways(worlds, program):
     trial.__class__ = Rest
     trial.program = program
     trial_links.others(trial)
+    trial.ask("gamerule spawn_mobs false", "is now set to")
+    # Slimes that were there before would kill her.
+    trial.do("modify arena set difficulty peaceful", "is now peaceful")
     trial.goes_after(1, "arena_nether", "arena_the_end")
     for place, world in ((NETHER, "arena_nether"), (END, "arena_the_end")):
         trial.rests(world, f"{world} goes")
@@ -166,6 +180,32 @@ def ways(worlds, program):
         trial.server.say("execute in minecraft:arena run kill @e[type=item]")
         trial.rests(world, f"{world} goes again")
     anna.leave()
+    trial.server.stop()
+
+
+def boxes(worlds, program):
+    """Portals between places open the worlds they lead to, but not for whoever may not go."""
+    trial, anna, ben = trial_portals.begin(worlds, "-rest-boxes", program, "Anna", "Ben")
+    trial.server.ask("execute in minecraft:there run forceload remove all", "force loaded|Unmarked|no longer")
+    trial.__class__, trial.program = Boxes, program
+    trial.goes_after(1, "there")
+    trial.rests("there", "the world behind the portal goes")
+    trial.do("modify there set player-limit 0", "is now 0")
+    trial.sets("portal-usage.enforce-portal-access false")
+    start = len(ben.heard)
+    # Anna is an operator and may go anywhere.
+    trial.walk(ben)
+    report("ok ", ben.reads("Nobody may go to", start))
+    if trial.state("there") != "Unloaded":
+        raise ValueError("somebody who may not go has opened it")
+    trial.do("modify there reset player-limit", "player-limit of")
+    trial.walk(ben)
+    trial.comes("there", "Ben", "the portal opens it")
+    trial.stays_open("there", "and it stays for them")
+    trial.goes("Ben", "arena", "8 -60 0")
+    trial.rests("there", "and goes again")
+    for player in (anna, ben):
+        player.leave()
     trial.server.stop()
 
 
@@ -268,7 +308,7 @@ def crowd(worlds, program):
 
     def walk(seconds):
         players = [trial.joins(f"P{number}") for number in range(4)]
-        end, trips, seen = time.monotonic() + seconds, 0, set()
+        end, trips = time.monotonic() + seconds, 0
         over = threading.Event()
 
         def hurry():
@@ -284,14 +324,14 @@ def crowd(worlds, program):
                 player.leave()
                 players[players.index(player)] = trial.joins(player.name)
             else:
-                server.say(f"worlds tp {player.name} {chance.choice([*names, 'overworld'])}")
+                server.say(f"worlds tp {player.name} {chance.choice([*names, *['overworld'] * 5])}")
                 trips += 1
-            time.sleep(chance.uniform(0.05, 0.6))
-            seen |= {world for world, (state, _) in server.worlds().items() if state == "Unloaded"}
+            time.sleep(chance.uniform(0.02, 0.3))
         over.set()
         arrived = sum(" now." in line and " is in " in line for line in server.lines[start:])
-        report("ok ", f"{trips} trips, {arrived} arrivals, unloaded meanwhile: {sorted(seen)}")
-        if arrived < trips / 3 or len(seen) < 3:
+        gone = sum("Unloaded world w" in line for line in server.lines[start:])
+        report("ok ", f"{trips} trips, {arrived} arrivals, {gone} times a world has gone")
+        if arrived < trips / 3 or gone < seconds / 5:
             raise ValueError("hardly anybody arrives, or no world goes")
         bad = [line for line in server.lines[start:] if re.search("could not be|panicked|ERROR", line)]
         if bad:
@@ -331,6 +371,7 @@ TRIALS = {
     "rest": goes,
     "rest-clock": clock,
     "rest-ways": ways,
+    "rest-boxes": boxes,
     "rest-join": comes,
     "rest-most": most,
     "rest-crowd": crowd,

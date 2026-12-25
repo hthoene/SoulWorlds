@@ -58,3 +58,9 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - `spawn.first-spawn-override` and `spawn.enable-join-destination` name where players begin. Those who
   have died come back at their bed, in the `respawn-world` of the world, the overworld of a Nether or
   End, or the same world, scattered around its spawn.
+- Worlds come and go by themselves: `unload-empty-after` unloads one after so many minutes without
+  players, and `load-on-visit` opens it again for whoever teleports there, takes a portal, joins or comes
+  back after a death. `world.most-loaded` limits how many are loaded at once; the one empty the longest
+  makes room. Nothing goes while somebody is on the way or a plugin holds chunks in it.
+- `/worlds usage` shows players, chunks, beings and size of each loaded world, and the longest time
+  SoulWorlds has held up a tick.

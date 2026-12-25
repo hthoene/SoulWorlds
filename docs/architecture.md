@@ -140,7 +140,7 @@ The shared protection (`soulkit-protect`) and SoulEdit's engine are **not** need
 
 `View` is one unchangeable value behind a pointer that is swapped. It holds:
 
-- all worlds sorted by key, each an `Entry` (what `worlds.toml` keeps) and a `Status`: unloaded and why, opening, open, closing. Key and name are found by searching in halves, since nearly every world is called like its key; the rest and aliases are looked through, which only commands and destinations do. A table for them would cost memory and be built again with every change;
+- all worlds sorted by key, each an `Entry` (what `worlds.toml` keeps) and a `Status`: unloaded and why, opening, open, closing, leaving (closing only because it is empty, so that a visitor gets it back). Key and name are found by searching in halves, since nearly every world is called like its key; the rest and aliases are looked through, which only commands and destinations do. A table for them would cost memory and be built again with every change;
 - a table from the server's world number to the entry and its `Rules`: what handlers ask, one bit for each thing a world does not do as the game does. Whoever needs a number or a list as well asks the entry;
 - portals by chunk for each loaded world that has any, links, groups worked out to "world → set of each share";
 - `Needs`, the topics of handlers the loaded worlds take together (10).
@@ -265,9 +265,21 @@ A player who cannot leave (loading screen, dead) stops an unload after 10 second
 
 `rest` keeps an entry for each loaded world with `unload-empty-after`: since when it is empty. It is told by players who come and go, not by a timer over all worlds; one task waits for the earliest end, and without such a world there is none.
 
-- Not empty: players inside or on their way, chunks held by plugins or forced, a backup or pregeneration, an operation, an open question about the world.
-- A visit asks `rest` for the world and gets it when it is loaded. All who wait share one loading; two worlds are opened at a time **[A]**.
-- `most-loaded` is a bound for this queue as well.
+```mermaid
+flowchart LR
+  L["somebody leaves"] --> A["one alarm, for the first end"] --> D["core/rest: what is to be done"]
+  V["visit"] --> D
+  D --> O["load"] --> G["they may go"]
+  D --> C["loaded chunks?"] --> U["unload"]
+```
+
+- **`core/rest` decides, `plugin/rest` has the clock.** The core gets the time and who is where, and says what to load, what to close and whom to answer; so it is tested without a server.
+- **Not empty:** players inside, chunks still loaded, a backup, other work on the world, and a **hold**. Whoever is on the way, joining or lying dead has one; it lets go of the world when it is dropped, so that no way out can forget it. Joining holds a world for 5 minutes at most, because no event tells of a login that breaks off.
+- **Loaded chunks are counted, not tickets:** the server lets go of a chunk nobody needs within seconds, so what is left is needed by somebody.
+- **A visit** asks `rest` for the world and gets it when it is loaded. All who wait share one loading.
+- **Somebody comes while a world goes:** before the unload touches the world it asks once more whether anybody needs it, and stops. After that the world goes, saved, and is opened again.
+- **One world goes at a time;** one that had to stay is tried again after 1 minute, doubled up to 16.
+- **`most-loaded`** counts loaded worlds and those being loaded. A visitor above it waits until the world empty the longest has gone.
 
 ---
 
@@ -494,7 +506,7 @@ The spawns of all loaded worlds are kept in one table (`spawns`), because only t
 
 - **May they:** access, limit and what they have are looked at before the way out is looked for, so nobody who may not go gets a portal built. Through a Nether portal the fee is taken as with every teleport of others: `PLAYER_TELEPORT` comes once the way out is known, and the rest is a journey.
 - **Through an End portal** the server sends no `PLAYER_TELEPORT` and builds no platform in other worlds. Whoever pays nothing goes with the server at once, or they would fall through the portal while the End is loaded, and the platform is built in the event of their arrival, before they fall. Whoever pays, and whoever arrives at a spawn or a bed, goes as a journey.
-- **Target opening:** the event is refused, and as soon as the world is open the portal cooldown of those inside is taken away, so that the server tries again. **Not loaded:** refused, until `rest` loads worlds (SW15).
+- **Target opening:** the event is refused, and as soon as the world is open the portal cooldown of those inside is taken away, so that the server tries again. **Not loaded:** the same, after `rest` was asked for the world, if the player may go there.
 - **Not taken at once** by an End portal, whether waiting or refused: `travel/beside` puts them on the nearest safe ground beside the portal, still in its event and only on loaded blocks. The journey goes on from there. Nothing has to be undone, so it also holds when it fails, the target closes, or the player leaves the server. The portal's cooldown ends with it, or whoever walks in again at once would fall. Without safe ground within 16 blocks they stay where they are.
 - **Beings and things** cannot wait for a world to name its spawn. So it is asked for when the world opens, and again after each of them.
 - **Leaving the End** without a link is a respawn and goes through 8.4.
@@ -1033,7 +1045,36 @@ The two longest ticks are not alike: removing takes 2.5 s, the look before it ha
 - **A world somebody has left stays held** by the server while they are in the game, if they were put into another one while joining: until then it can be neither unloaded nor deleted nor exchanged. Reported to Soulshale as well.
 - Not tried: respawn anchors, many players joining at once.
 
-### 16.9 Still open
+### 16.9 SW15: worlds that come and go
+
+`scripts/trial_works.py rest rest-clock rest-ways rest-boxes rest-join rest-most rest-crowd` tries, on 2026-12-25 with Soulshale `dev` at `e7ca334e7`:
+
+| Tried | Result |
+|---|---|
+| Empty for its time, with the clock of the server and with time that is skipped | goes, saved; stays while somebody is there |
+| A forced chunk | stays, and the console hears of it once |
+| `/worlds tp`, alone and two at once; a Nether portal, an End portal, a portal between places | the world opens and they arrive |
+| Somebody who may not go, and a thing | open nothing |
+| Joining where one was; dying with `respawn-world`, and with a respawn point, in a world that rests | it opens, and one appears there |
+| `most-loaded` with players in all worlds, with one just left, with one empty; at the start | refused with the reason, refused, makes room; no more are loaded than allowed |
+| Four players who come, go and leave the game all the time, five worlds, three at once, and killing the server in the middle | nobody is sent out, no error, and each world has what was built in it |
+
+`scripts/measure_rest.py`, on a busy machine (load 14 to 23 with 32 threads):
+
+| Measured | Result |
+|---|---|
+| Processor time per tick, 20 loaded worlds, 23 known | 2.18 ms |
+| The same with 1,003 known | 2.14 ms, and 15 MB more memory |
+| Longest whole tick when nothing happens | median 3 to 5 ms |
+| while a world is unloaded | median 4 to 5 ms, once 28 ms |
+| while one is opened for a visitor and they arrive | median 9 to 11 ms |
+| Longest SoulWorlds itself has held up a tick | 0.4 to 2.3 ms |
+
+- **Changing worlds costs the server a tick of 10 to 55 ms** now and then, once 123 ms for the first one after the start, also into a world that is loaded already. It is the server's own step, not work of ours.
+- **After a way through a portal the server holds the chunks there for 15 seconds.** A world can go only after that.
+- Not tried: worlds of SoulPlots beside it, a chunk held by a plugin instead of an operator, a rider on a vehicle on the way to a resting world, a backup that begins during an unload.
+
+### 16.10 Still open
 
 | Assumption | Matters for | Confirmed by |
 |---|---|---|

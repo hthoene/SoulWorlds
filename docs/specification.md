@@ -198,10 +198,15 @@ An idle world costs a little of every tick and some megabytes (18.3). Servers wi
 | Property | Default | Effect |
 |---|---|---|
 | `unload-empty-after` | 0 (never, as in the original) | minutes without players, chunks held by plugins or force-loaded chunks after which the world is unloaded, saved |
-| `load-on-visit` | `auto` | whether a teleport, a portal or a joining player loads the world. `auto`: yes for a world that was unloaded because it was empty, no for one an operator has unloaded; `true` or `false` settle it |
+| `load-on-visit` | `auto` | whether a teleport, a portal, a joining player or one who has died loads the world. `auto`: yes for a world that was unloaded because it was empty, no for one an operator has unloaded; `true` or `false` settle it |
 
 - In the original a teleport into an unloaded world fails **[O4]**; that stays for worlds unloaded by hand.
-- `world.most-loaded` (0, no limit) limits how many extra worlds are loaded at once. If the limit is reached, the world empty the longest goes first; if none is empty, the visit is refused with a reason.
+- **What keeps a world:** players in it or on the way there; somebody who is joining or lies dead and will come back there; a bed or anchor that is asked for; chunks held by plugins or forced; any other work on worlds, and a backup. If chunks keep it, or something refuses the unload, it is tried again after 1 minute, then 2, up to 16, and the console is told once.
+- **Never go by themselves:** the main world with its Nether and End, the world the server lets players respawn in, and worlds another plugin has opened: only that plugin can open them again, such as the plot worlds of SoulPlots.
+- Whoever visits a world that is just being unloaded because it was empty waits a moment and gets it back. A visitor is told that the world is being opened and waits no longer than `teleport.wait-at-most`. Rights, player limit and price are looked at first: nobody opens a world they may not enter.
+- `world.most-loaded` (0, no limit) limits how many worlds are loaded at once besides the main world, its Nether and its End. If the limit is reached, the world empty the longest goes first, whatever its `unload-empty-after`; if none can go, the visit is refused with the reason. A world that was opened or left less than 30 seconds ago stays, so that two visitors do not close each other's world in turn. One with `load-on-visit = false` never makes room, since no visitor would bring it back.
+- What an operator loads or creates is loaded above the limit as well; the world empty the longest then goes after those 30 seconds. At the start only as many worlds are loaded as the limit allows, and the console is told how many rest.
+- Beings and things never load a world, neither through links nor through portals.
 - Clocks of an unloaded world stand still, crops do not grow. The help text of the property says so.
 
 ### 4.5 At the start
@@ -478,7 +483,7 @@ Which place, in this order [RS] **[O9]**:
 
 - A respawn point set by a command or another plugin counts like a bed.
 - A place is looked for when they die, not when they ask to come back: nothing waits then. If none is safe, it is the spawn itself.
-- `respawn-world` takes a name or a key, no alias [P]. A world that is not loaded: loaded if it may (4.4, *later*); else a warning on the console and the server decides [RS].
+- `respawn-world` takes a name or a key, no alias [P]. A world that is not loaded: loaded if it may (4.4) while the player lies dead; if it does not come in time, or may not, a warning on the console and the server decides [RS].
 - **Leaving the End through its portal counts as respawning** and follows the same rules, unless links of 12.4 say otherwise. Only "the same world" does not count: nobody would get out.
 
 ## 9. Who may go where
@@ -555,7 +560,7 @@ Which place, in this order [RS] **[O9]**:
 
 - `list` shows aliases, `--raw` names; unloaded worlds are marked. Players who are vanished for the sender are left out of `who`.
 - `debug` alone shows version, worlds and which handlers are awake. With a number it sets `misc.global-debug`: 1 names changed worlds on the console, 2 also the handlers awake, 3 also each writing of `worlds.toml`.
-- `/worlds usage` **[ours]**, `soulworlds.core.info`: for each loaded world players, loaded chunks, beings, its share of the tick and its size on the disk. The size is counted beside the tick. It answers "which world makes the server slow", for which people take other tools today. *Later* for the share of the tick, if Soulshale does not give it.
+- `/worlds usage` **[ours]**, `soulworlds.core.info`: for each loaded world players, loaded chunks, beings, its share of the tick and its size on the disk. The world with the most chunks and beings comes first. The size is counted beside the tick, for at most 2 seconds; then it says "at least". It answers "which world makes the server slow", for which people take other tools today. The share of the tick comes *later*: Soulshale does not tell it.
 - **`dumps`** uploads settings and logs to services on the internet in the original. Ours writes a file into the plugin's folder and leaves out secrets and addresses; what is done with it is up to the operator. *Later.*
 
 ## 12. Nether and End links
@@ -582,7 +587,7 @@ Part `netherportals`. Vanilla's portals in extra worlds lead to the main world's
 ### 12.3 Travelling
 
 - Coordinates are multiplied by scale of the source over scale of the target [NB]; an existing portal nearby is used, otherwise one is built, as Vanilla does. `portal.use-custom-portal-search` with `custom-portal-search-radius` (128) changes how far it is looked for. Without it the game's own numbers hold: 16 blocks in a Nether, 128 elsewhere.
-- **Unloaded target:** loaded if it may (4.4). While that lasts, the player stands in the portal as during Vanilla's delay. Until `load-on-visit` is there, one that nobody is loading refuses them.
+- **Unloaded target:** loaded if it may (4.4). While that lasts, the player stands in the portal as during Vanilla's delay. If it may not be loaded, they are refused.
 - No target or no right: nothing happens, the player is pushed out of a Nether portal (`bounceback`), and told so once per visit (`send-no-destination-message`, `send-disabled-portal-message`).
 - **Whoever an End portal does not take at once is put on safe ground beside it**, at most 16 blocks away: while they wait for the journey or the world, and when they are refused. Below the portals of strongholds there is lava. The same for vehicles with their riders, beings and items, which go back in once the world is open; with `teleport-entities` off only for those with a player on them. **[ours]**
 - `teleport-entities` (on): mobs, boats, minecarts and items travel, too. They never load a world. A vehicle with a player on it stays where it is, and the player is told why, if they may not go there or would have to pay: nobody pays for being taken along. **[ours]**
@@ -899,9 +904,9 @@ After the rules all our plugins share: list and data of worlds, properties, crea
 
 ### 18.3 Idle worlds and many worlds
 
-- Measured on beta.38: a world in which nothing happens costs 16 to 26 µs of every tick and 2 MB; 300 of them 7.9 ms. From beta.40 on, one without players, loaded chunks and waiting work does a whole tick only every 20 ticks; not measured yet.
+- Measured on beta.38: a world in which nothing happens costs 16 to 26 µs of every tick and 2 MB; 300 of them 7.9 ms. From beta.40 on, one without players, loaded chunks and waiting work does a whole tick only every 20 ticks.
 - What SoulWorlds adds to an idle world: **nothing per tick,** and less than 1 KB.
-- **1,000 known worlds of which 20 are loaded cost as much as 20,** with `unload-empty-after`. The timer looks at a world when its last player leaves, not regularly.
+- **1,000 known worlds of which 20 are loaded cost as much as 20,** with `unload-empty-after`. The timer looks at a world when its last player leaves, not regularly. Measured in 16.9 of the architecture.
 - Soulshale can hold at most 1,024 worlds loaded at the same time, the main world's dimensions included. One more is refused with the reason.
 
 ### 18.4 What rests while nobody needs it

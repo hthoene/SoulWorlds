@@ -212,7 +212,7 @@ mod tests {
             view.put(Entry::new(name, key(name), Environment::Normal));
         }
         view.edit(&key("c"), |entry| {
-            entry.properties.loading.load_on_visit = Visit::No
+            entry.properties.loading.load_on_visit = Visit::No;
         });
         assert_eq!(let_rest(&mut view), 1);
         let due: Vec<_> = loads(&view)

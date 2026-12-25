@@ -270,10 +270,15 @@ impl Journeys {
         let from = here(&view, player).ok_or_else(not_loaded)?.world;
         let terms = access::terms(&view, &from, to, &|node| may(player, node));
         let terms = terms.map_err(|why| why.message())?;
-        if let (Some(limit), Door::Open(world)) = (terms.limit, door) {
+        if let Some(limit) = terms.limit {
+            // In one that is not open yet there is nobody.
+            let there = match door {
+                Door::Open(world) => inside(world),
+                Door::Opening | Door::Shut => Vec::new(),
+            };
             let name = access::name(&view, to);
             let room = self.underway();
-            let room = room.has_room(player, (to, &name), limit, inside(world), self.now());
+            let room = room.has_room(player, (to, &name), limit, there, self.now());
             room.map_err(|why| why.message())?;
         }
         Ok(terms.fee)

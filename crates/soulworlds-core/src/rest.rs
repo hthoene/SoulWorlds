@@ -203,13 +203,15 @@ impl<T> Rest<T> {
         }
     }
 
-    /// A world that was to go has to stay for now.
-    pub fn stays(&mut self, key: &Key, now: Duration) {
+    /// A world that was to go has to stay for now; answers how often that was so since somebody left
+    /// it.
+    pub fn stays(&mut self, key: &Key, now: Duration) -> u32 {
         self.closing.take_if(|closing| closing == key);
-        if let Some(stay) = self.stays.get_mut(key) {
+        self.stays.get_mut(key).map_or(0, |stay| {
             stay.not_before = now + AGAIN * 2_u32.pow(stay.tries.min(DOUBLINGS));
             stay.tries += 1;
-        }
+            stay.tries - 1
+        })
     }
 
     /// Work on a world has ended, whoever has asked for it. Answers whether that was [`Todo::Load`]
