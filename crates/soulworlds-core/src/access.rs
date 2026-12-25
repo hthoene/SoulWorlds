@@ -216,6 +216,12 @@ impl Underway {
         }
     }
 
+    /// Who is on the way, and to which world, but for those who are as good as there.
+    pub fn all(&self) -> impl Iterator<Item = (u128, &Key)> {
+        let ways = self.ways.iter().filter(|(_, way)| way.until.is_none());
+        ways.map(|(player, way)| (*player, &way.to))
+    }
+
     /// Whether a player is on the way to this world.
     pub fn is_coming(&self, player: u128, to: &Key) -> bool {
         self.ways.get(&player).is_some_and(|way| way.to == *to)

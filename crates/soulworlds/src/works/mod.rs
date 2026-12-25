@@ -14,14 +14,16 @@ use soulkit::command::Sender;
 use soulkit::files::Problem;
 use soulkit::folders::RealDisk;
 use soulkit::message::Message;
-use soulkit_server::sdk::{Ctx, Owner, Player, Result, Uuid, World, error, scheduler};
+use soulkit_server::sdk::{
+    Ctx, Location, Owner, Player, Result, Uuid, Vec3, World, error, scheduler,
+};
 use soulkit_server::trouble;
 use soulworlds_core::name::Key;
 use soulworlds_core::store::{Configured, Files, Renewed};
 use soulworlds_core::view::{Status, Why, WorldNumber};
 use soulworlds_core::work::start::{arrive, cannot_load, loads};
 use soulworlds_core::work::{
-    Around, Busy, Ending, Operation, Places, Queue, Run, Turn, Turns, check, intent,
+    Around, Busy, Ending, Operation, Places, Queue, Run, Spawn, Turn, Turns, check, intent,
 };
 
 use crate::folders;
@@ -39,6 +41,9 @@ struct Shared {
     queue: Mutex<Queue<Waiting>>,
     /// Why the server could not do what an operation has asked for, until its next turn.
     refused: Mutex<HashMap<Key, Message>>,
+    /// The spawns of worlds that are being made, which get their pitch as soon as the world is open:
+    /// the server takes none with a new one.
+    spawns: Mutex<HashMap<Key, Spawn>>,
     /// The worlds the server's own settings name.
     configured: Mutex<Vec<Key>>,
     is_backing_up: AtomicBool,
@@ -93,6 +98,7 @@ impl Works {
             places: OnceLock::new(),
             queue: Mutex::default(),
             refused: Mutex::default(),
+            spawns: Mutex::default(),
             configured: Mutex::default(),
             is_backing_up: AtomicBool::new(false),
             next: AtomicU64::new(1),
@@ -311,6 +317,26 @@ impl Works {
         self.0.worlds.tell(to, what);
     }
 
+    /// The server has just opened a world, whoever has asked for it.
+    pub fn loaded(&self, ctx: &Ctx<'_>, world: World) {
+        let key = world.dimension().ok().and_then(|id| Key::parse(&id));
+        let spawn = key.and_then(|key| lock(&self.0.spawns).remove(&key));
+        if let Some(spawn) = spawn {
+            let [x, y, z] = spawn.at;
+            let to = Location {
+                world: world.0,
+                pos: Vec3 { x, y, z },
+                yaw: spawn.yaw,
+                pitch: spawn.pitch,
+            };
+            if let Err(why) = ctx.world(world.0).set_spawn_point(&to) {
+                trouble::note("the pitch of a spawn", &why);
+                error!("the spawn of a new world has no pitch: {why}");
+            }
+        }
+        self.opened(world);
+    }
+
     /// A world is open. Also for one that has been for a while.
     pub fn opened(&self, world: World) {
         let (Ok(about), Ok(dimension)) = (About::of(world), world.dimension()) else {
@@ -377,6 +403,7 @@ impl Works {
 
     /// A world has not come, for this reason.
     pub fn stays_away(&self, key: &Key, why: Message) {
+        lock(&self.0.spawns).remove(key);
         // Under the lock, so that an operation cannot end between the two.
         if lock(&self.0.queue).has(key) {
             lock(&self.0.refused).insert(key.clone(), why);

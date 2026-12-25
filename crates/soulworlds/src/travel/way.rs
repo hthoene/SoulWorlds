@@ -326,8 +326,10 @@ impl Journeys {
                 }
                 return self.arrived(way, target, name, has_paid);
             }
-            End::Stopped => why,
-            End::NoWorld => Some(Message::new("travel.not-loaded").arg(name)),
+            End::Stopped if why.is_some() => why,
+            // Turned back, because the world is about to go.
+            End::Stopped if !matches!(Self::door(&self.view(), &target.world), Door::Shut) => None,
+            End::Stopped | End::NoWorld => Some(Message::new("travel.not-loaded").arg(name)),
             End::NoPlace => Some(Message::new("travel.no-place")),
             End::TooLong => Some(Message::new("travel.too-long").arg(name)),
             End::Refused => Some(Message::new("travel.refused")),

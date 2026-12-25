@@ -21,8 +21,8 @@ use crate::plugin::SoulWorlds;
 pub fn register(load: &mut Load<SoulWorlds, Concurrent>) -> Result<()> {
     load.on::<WorldLoad>()
         .priority(Priority::MONITOR)
-        .handle(|plugin, _, event| {
-            plugin.works.opened(World(event.world()));
+        .handle(|plugin, ctx, event| {
+            plugin.works.loaded(ctx, World(event.world()));
             Ok(())
         })?;
     load.on::<WorldUnload>()

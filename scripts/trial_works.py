@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Work on worlds on real servers: each operation, and each cut off by killing the server.
 
-usage: trial_works.py [<trial>...]       build | start | people | cut-<operation>; all without
+usage: trial_works.py [<trial>...]       build | start | people | travel | cut-<operation>; all without
 
 Servers run side by side. Builds the package with `/worldstrial` first, which tells what no
 command does; SKIP_BUILD=1 takes the one in dist/, and SERVER names the program of the server.
@@ -21,6 +21,7 @@ import tester
 from project import ID, ROOT, TARGET
 from server import CACHE, Server, report, server_program
 from side_by_side import share_out
+from trial_travel import Player
 
 ROUNDS = int(os.environ.get("ROUNDS", 8))
 DIMENSIONS = "world/dimensions/minecraft"
@@ -164,6 +165,100 @@ def trial_people():
     server.stop()
 
 
+def trial_travel():
+    """Players on their way to worlds that come, fail and go meanwhile."""
+    # So the console tells when the state of a world changes.
+    server = Worlds(trial="-travel", files={"config.toml": "misc.global-debug = 1\n"})
+    anna, ben = Player(PLAYER, server, "Anna"), Player(PLAYER, server, "Ben")
+
+    def meanwhile(first, state, *lines, says):
+        """Types lines as soon as a world is in this state, and waits for all answers."""
+        start = len(server.lines)
+        server.say(f"worlds {first}")
+        if state:
+            server.wait_for(f"minecraft:.* has changed, {state}", 8, start)
+        server.say("\n".join(f"worlds {line}" for line in lines))
+        for pattern in says:
+            report("ok ", server.wait_for(f"(?i){pattern}", 8, start))
+
+    def goes(world, journey, line, done, name):
+        """Takes a world away from somebody who is on the way. The server does not let go of one as
+        long as a chunk is made that somebody has asked for, so it may take several times."""
+        start = len(server.lines)
+        server.say(f"worlds {journey}\nworlds {line}")
+        report("ok ", server.wait_for(f"{name}: {world} is not loaded", 8, start))
+        while "waits for its chunks" in server.wait_for(f"{done}|waits for its chunks", 8, start):
+            time.sleep(0.2)
+            start = len(server.lines)
+            server.say(f"worlds {line}")
+        report("ok ", server.wait_for(done, 8, start))
+
+    def inside(world, names, wanted=True):
+        for name in names:
+            result = "passed" if wanted else "failed"
+            server.ask(f"execute in minecraft:{world} if entity @a[name={name},distance=0..]", f"Test {result}")
+
+    def looks(name, yaw, pitch):
+        # The scripted player looks where it likes, so this is what the server has told it.
+        sent = [line for line in server.lines if f"{name} is sent to look at" in line][-1]
+        server.expect(sent.endswith(f"at {yaw} {pitch}"), f"another direction: {sent}")
+
+    # They wait for a world that is being made, and look as its spawn says.
+    begin = "--generator flat -f 8,-60,8:30:90"
+    meanwhile(f"create arena normal {begin}", "Opening", "tp Anna,Ben arena", says=["arena is ready", "2 of 2 players"])
+    inside("arena", ["Anna", "Ben"])
+    looks("Anna", 90, 30)
+    meanwhile("tp Anna,Ben overworld", None, "list", says=["2 of 2 players"])
+    server.do("unload arena", "arena is unloaded")
+    server.do("tp Anna arena", "arena is not loaded")
+    meanwhile("load arena", "Opening", "tp Anna arena", says=["arena is loaded", "Anna is in arena"])
+    looks("Anna", 90, 30)
+
+    # It goes with somebody in it and somebody on the way to a place that takes a while.
+    far = "e:arena:90000,300,90000 --unsafe"
+    goes("arena", f"tp Ben {far}", "unload arena --remove-players", "arena is unloaded", "Ben")
+    inside("overworld", ["Anna", "Ben"])
+    server.do("load arena", "arena is loaded")
+    goes("arena", f"tp Ben {far}", "unload arena", "arena is unloaded", "Ben")
+    meanwhile("load arena", "Opening", "tp Ben arena", "unload arena", says=["done with arena already", "Ben is in arena"])
+    server.do("tp Ben overworld", "Ben is in world")
+
+    # The rules of a world hold from its opening until it goes.
+    server.do("modify arena set player-limit 0", "player-limit of arena is now 0")
+    server.do("debug", "awake: .*Teleports")
+    start = len(ben.heard)
+    server.say("deop Ben")
+    server.say("execute in minecraft:arena run tp Ben 8 -60 8")
+    report("ok ", ben.reads("Nobody may go to arena", start))
+    server.do("unload arena", "arena is unloaded")
+    server.do("modify arena reset player-limit", "player-limit of arena is")
+
+    # One that does not open. That shows within a tick or two, so not each of them is waited for.
+    for _ in range(20):
+        start = len(server.lines)
+        meanwhile("create bad normal --generator nobody:nothing", "Opening", "tp Anna bad", says=["bad could not be made"])
+        if "is not loaded" in server.wait_for("Anna: bad is not loaded|no world bad", 8, start):
+            break
+    else:
+        raise ValueError("nobody has waited for the world that does not open")
+    server.do("load arena", "arena is loaded")
+
+    # Removed for good, and there after a restart.
+    server.do("create other normal", "other is ready")
+    goes("other", "tp Anna e:other:90000,300,90000 --unsafe", "remove other", "other is not known any more", "Anna")
+    anna.leave()
+    ben.leave()
+    before = server.settled()
+    server.stop()
+    server.start()
+    server.expect(server.settled() == before, f"not as before the restart: {before}")
+    anna = Player(PLAYER, server, "Anna")
+    server.do("tp Anna arena", "Anna is in arena")
+    looks("Anna", 90, 30)
+    anna.leave()
+    server.stop()
+
+
 def cut(operation):
     """Kills the server a moment after an operation has begun, a little later each time, and looks
     whether the next start leaves everything whole."""
@@ -223,7 +318,7 @@ def cut(operation):
 
 
 def main():
-    trials = {"build": trial_build, "start": trial_start, "people": trial_people}
+    trials = {"build": trial_build, "start": trial_start, "people": trial_people, "travel": trial_travel}
     for operation in ("create", "import", "load", "unload", "remove"):
         trials[f"cut-{operation}"] = lambda operation=operation: cut(operation)
     wanted = sys.argv[1:] or list(trials)

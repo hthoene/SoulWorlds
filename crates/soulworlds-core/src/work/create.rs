@@ -114,10 +114,7 @@ impl Operation for Create {
             };
         }
         match found.loaded {
-            Loaded::Open(_) => match self.spawn {
-                Some(spawn) if spawn.pitch != 0.0 && !found.past.has(Did::Aim) => Step::Aim(spawn),
-                _ => Step::End(Ending::Done),
-            },
+            Loaded::Open(_) => Step::End(Ending::Done),
             Loaded::Gone if !has_tried => Step::Open(Opening {
                 seed: Some(self.seed),
                 is_old: false,

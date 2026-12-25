@@ -152,8 +152,6 @@ pub enum Step {
     Renumber,
     /// The server is asked to open the world.
     Open(Opening),
-    /// The spawn of the open world gets its direction, which the server takes only then.
-    Aim(Spawn),
     /// The server is asked to close it.
     Unload {
         /// Whether what has changed since the last save is kept.
@@ -250,8 +248,6 @@ pub enum Did {
     Renumber,
     /// [`Step::Open`].
     Open,
-    /// [`Step::Aim`].
-    Aim,
     /// [`Step::Unload`].
     Unload,
     /// [`Step::Delete`].
@@ -287,7 +283,6 @@ impl Step {
             Self::SendAway => Did::SendAway,
             Self::Renumber => Did::Renumber,
             Self::Open(_) => Did::Open,
-            Self::Aim(_) => Did::Aim,
             Self::Unload { .. } => Did::Unload,
             Self::Delete => Did::Delete,
             Self::Settle(_) => Did::Settle,

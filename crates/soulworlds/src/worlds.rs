@@ -34,6 +34,16 @@ pub struct Worlds {
     /// the worlds themselves.
     texts: Arc<OnceLock<Arc<Texts>>>,
     waiting: Arc<Waiting>,
+    follower: Arc<OnceLock<Follower>>,
+}
+
+/// Looks at the worlds after each change, on the thread that has made it.
+struct Follower(Box<dyn Fn(&View) + Send + Sync>);
+
+impl fmt::Debug for Follower {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Follower").finish_non_exhaustive()
+    }
 }
 
 /// Who waits until it is decided whether a world opens.
@@ -72,6 +82,7 @@ impl Worlds {
             saving,
             texts: Arc::default(),
             waiting: Arc::default(),
+            follower: Arc::default(),
         };
         (worlds, problems)
     }
@@ -111,7 +122,16 @@ impl Worlds {
         self.settle();
     }
 
+    /// Lets this look at the worlds after each change. It holds nothing that holds the worlds.
+    pub fn follow(&self, look: impl Fn(&View) + Send + Sync + 'static) {
+        self.follower.get_or_init(|| Follower(Box::new(look)));
+    }
+
+    /// Tells everybody who follows what becomes of worlds.
     fn settle(&self) {
+        if let Some(Follower(look)) = self.follower.get() {
+            look(&self.view());
+        }
         let status = |view: &View, key: &Key| view.get(key).map(|world| world.status.clone());
         let mut waiting = self
             .waiting

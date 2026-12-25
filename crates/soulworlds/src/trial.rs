@@ -1,6 +1,7 @@
 //! `/worldstrial`, which tells `scripts/trial_works.py` and `scripts/measure_works.py` what no
-//! command does: `list`, the state and the identity of each world, and `ticks`, the longest one since
-//! the last time this was asked.
+//! command does: `list`, the state and the identity of each world, `ticks`, the longest one since the
+//! last time this was asked, and `now`, the number of this tick. Whoever is sent
+//! somewhere is written down with where they shall look, and whoever changes the world with the tick.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -17,6 +18,9 @@ static BEGAN: Mutex<Option<Instant>> = Mutex::new(None);
 /// The longest one, in µs.
 static LONGEST: AtomicU64 = AtomicU64::new(0);
 
+/// How many have begun.
+static TICKS: AtomicU64 = AtomicU64::new(0);
+
 fn lock() -> MutexGuard<'static, Option<Instant>> {
     BEGAN.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -31,6 +35,7 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>) -> Result<()> {
                 let longest = LONGEST.swap(0, Ordering::Relaxed);
                 info!("longest tick {}.{:03} ms", longest / 1000, longest % 1000);
             }
+            "now" => info!("this is tick {}", TICKS.load(Ordering::Relaxed)),
             "list" => list(plugin),
             _ => return Ok(0),
         }
@@ -40,9 +45,25 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>) -> Result<()> {
     load.command(words)?;
     // What the server does with worlds between the ticks of the worlds lies between these two.
     load.on::<event::TickStart>().handle(|_, _, _| {
+        TICKS.fetch_add(1, Ordering::Relaxed);
         *lock() = Some(Instant::now());
         Ok(())
     })?;
+    load.on::<event::PlayerTeleport>()
+        .priority(Priority::MONITOR)
+        .ignore_cancelled()
+        .handle(|_, _, event| {
+            let (name, to) = (Player::new(event.player()).name()?, event.to());
+            info!("{name} is sent to look at {} {}", to.yaw, to.pitch);
+            Ok(())
+        })?;
+    load.on::<event::PlayerChangeWorld>()
+        .handle(|_, _, event| {
+            let name = Player::new(event.player()).name()?;
+            let tick = TICKS.load(Ordering::Relaxed);
+            info!("{name} changes the world in tick {tick}");
+            Ok(())
+        })?;
     load.on::<event::TickEnd>().handle(|_, _, _| {
         if let Some(began) = lock().take() {
             let took = u64::try_from(began.elapsed().as_micros()).unwrap_or(u64::MAX);

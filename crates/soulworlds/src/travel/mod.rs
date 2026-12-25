@@ -39,6 +39,7 @@ use soulworlds_core::view::{Status, View, WorldNumber};
 
 use self::around::{Around, Point};
 use self::way::{Tally, Way};
+use crate::opened::find;
 use crate::plugin::SoulWorlds;
 use crate::server::{key_of, place_of};
 use crate::worlds::Worlds;
@@ -94,6 +95,12 @@ impl Journeys {
 
     /// Follows who comes and goes, and opens the payments. Touches files.
     pub fn load(&self, load: &mut Load<SoulWorlds, Concurrent>) -> Result<()> {
+        let me = Arc::downgrade(&self.0);
+        self.0.worlds.follow(move |view| {
+            if let Some(me) = me.upgrade() {
+                Self(me).turn_back(view);
+            }
+        });
         self.0.ways.load(load)?;
         if let Some(texts) = self.0.worlds.texts() {
             let till = Till::open("soulworlds", texts, &data_dir()?);
@@ -133,6 +140,23 @@ impl Journeys {
         texts.log(&problems.collect::<Vec<_>>());
     }
 
+    /// Ends the journeys to worlds that are about to go: the server unloads none that somebody waits
+    /// for.
+    fn turn_back(&self, view: &View) {
+        let is_going = |to: &Key| {
+            let status = view.get(to).map(|world| &world.status);
+            matches!(status, Some(Status::Closing(_)))
+        };
+        let underway = self.underway();
+        let back = underway.all().filter(|(_, to)| is_going(to));
+        let back: Vec<_> = back.map(|(player, _)| player).collect();
+        // Whoever is stopped is taken out there.
+        drop(underway);
+        for player in back {
+            self.0.ways.stop(player);
+        }
+    }
+
     fn view(&self) -> Arc<View> {
         self.0.worlds.view()
     }
@@ -153,20 +177,13 @@ impl Journeys {
         }
     }
 
-    /// Whether one can go to a world. One that the server has loaded without SoulWorlds is open.
+    /// Whether one can go to a world. One that SoulWorlds does not know is asked for.
     fn door(view: &View, key: &Key) -> Door {
         match view.get(key).map(|world| &world.status) {
             Some(Status::Open(number)) => Door::Open(World(handle(*number))),
             Some(Status::Opening) => Door::Opening,
-            Some(Status::Closing(_)) => Door::Shut,
-            Some(Status::Unloaded(_)) | None => {
-                let mut all = World::all().unwrap_or_default().into_iter();
-                let is_it = |world: &World| {
-                    let id = world.dimension().ok();
-                    id.and_then(|id| Key::parse(&id)).as_ref() == Some(key)
-                };
-                all.find(is_it).map_or(Door::Shut, Door::Open)
-            }
+            Some(Status::Closing(_) | Status::Unloaded(_)) => Door::Shut,
+            None => find(key).ok().flatten().map_or(Door::Shut, Door::Open),
         }
     }
 

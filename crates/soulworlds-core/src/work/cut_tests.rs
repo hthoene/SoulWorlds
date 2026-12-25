@@ -346,14 +346,6 @@ impl Server for Fake {
         Ok(())
     }
 
-    /// It stands in the folder, so that a crash before it shows.
-    fn aim(&self, key: &Key, spawn: Spawn) {
-        let file = Path::new(DIMENSIONS).join(key.path()).join("spawn");
-        let write = || folders::write(&self.tree, &file, format!("{spawn:?}").as_bytes());
-        // One failure does not keep the server from it.
-        let _ = write().or_else(|_| write());
-    }
-
     fn unload(&self, key: &Key, _is_saved: bool) -> Result<(), String> {
         if self.refusal == Refusal::UnloadAtOnce {
             return Err("refused".into());
