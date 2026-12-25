@@ -12,7 +12,14 @@ SECONDS = 15
 NETHER, END = "22 -59 8.5", "40.5 -60 8.5"
 
 
+# What these trials are about does not change with what players carry.
+ONE_GROUP = {"groups.toml": '[groups.default]\nworlds = ["*"]\nshares = ["all"]\n'}
+
+
 class Links(Trial):
+    def __init__(self, worlds, name, files=None):
+        super().__init__(worlds, name, files or ONE_GROUP)
+
     def at(self, world, name, place="0 0 0", within="", kind="player"):
         """Whether somebody is in a world, perhaps near a place."""
         return f"in minecraft:{world} positioned {place} if entity @e[type={kind},name={name},distance={within or '0..'}]"

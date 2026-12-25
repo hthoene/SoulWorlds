@@ -514,6 +514,81 @@ def crash(worlds, program):
     server.stop()
 
 
+def rules(worlds, program):
+    """Shares a group leaves alone, the permission to keep everything, and what the console is told."""
+    named = GROUPS.replace('"arena*"', '"arena"')
+    trial = begin(worlds, "-groups-rules", program, named + 'disabled-shares = ["ender_chest"]\n')
+    server = trial.server
+    path = server.folder / "plugins/soulworlds/groups.toml"
+    anna = trial.joins("Anna")
+    fill(trial, "Anna")
+    all = trial.count("Anna")
+    before = trial.carries("Anna")
+    trial.goes("Anna", "arena", "4 -60 4")
+    if trial.items("Anna", "EnderItems") != before["EnderItems"] or "id: " in trial.items("Anna", "Inventory"):
+        raise ValueError("the ender chest has to come along, and nothing else")
+    trial.counts(all, "Anna", "a disabled share comes along")
+    trial.goes("Anna", "overworld", "0 -60 0")
+    trial.is_same(before, "Anna", "and back")
+
+    server.ask("op Anna", "Made Anna")
+    trial.goes("Anna", "arena", "4 -60 4")
+    if "id: " in trial.items("Anna", "Inventory"):
+        raise ValueError("operators keep everything without being asked for")
+    trial.goes("Anna", "overworld", "0 -60 0")
+    trial.share("share-handling.enable-bypass-permissions", "true")
+    trial.goes("Anna", "arena", "4 -60 4")
+    trial.is_same(before, "Anna", "whoever may keeps everything")
+    server.ask("deop Anna", "Made Anna")
+    trial.goes("Anna", "overworld", "0 -60 0")
+    trial.is_same(before, "Anna", "and is as before afterwards")
+
+    start = len(server.lines)
+    path.write_text(named + '\n[groups.more]\nworlds = ["arena"]\nshares = ["inventory", "health"]\n')
+    server.say("worlds reload")
+    report("ok ", server.wait_for("In arena the groups arenas and more share the same: inventory", 8, start))
+    path.write_text(named)
+    server.say("worlds reload")
+    # Its place in the group goes with a world and comes back with it.
+    trial.do("config command.confirm-mode disable", "is now")
+    for order, answer, is_in in (("delete arena", "arena is deleted", False), ("restore #1", "arena is back", True)):
+        trial.do(order, answer)
+        time.sleep(1.5)
+        if ('"arena"' in path.read_text()) != is_in:
+            raise ValueError(f"after {order}: {path.read_text()}")
+        report("ok ", f"the group after: {order}")
+    trial.goes("Anna", "arena", "4 -60 4")
+    trial.is_empty("Anna", "and it counts again")
+    trial.goes("Anna", "overworld", "0 -60 0")
+
+    trial.do("config parts.inventories false", "is now")
+    anna.leave()
+    server.stop()
+    server.start()
+    anna = trial.joins("Anna")
+    trial.goes("Anna", "arena", "4 -60 4")
+    trial.is_same(before, "Anna", "without the part nothing changes")
+    trial.do("config parts.inventories true", "is now")
+    anna.leave()
+    server.stop()
+    server.start()
+    anna = trial.joins("Anna")
+    trial.is_empty("Anna", "with it again everybody has what belongs where they are")
+    trial.goes("Anna", "overworld", "0 -60 0")
+    trial.is_same(before, "Anna", "and at home what was there")
+    anna.leave()
+    server.stop()
+    path.unlink()
+    for is_first in (True, False):
+        server.start()
+        time.sleep(1.5)
+        if any("has its own inventory" in line for line in server.lines) != is_first:
+            raise ValueError("the first start says so, and no other")
+        report("ok ", "told at the first start" if is_first else "and only then")
+        server.stop()
+    trial.quiet()
+
+
 TRIALS = {
     "groups-sets": sets,
     "groups-hands": hands,
@@ -523,4 +598,5 @@ TRIALS = {
     "groups-last": last,
     "groups-beds": beds,
     "groups-crash": crash,
+    "groups-rules": rules,
 }
