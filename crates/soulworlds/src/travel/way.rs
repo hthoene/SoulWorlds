@@ -181,7 +181,11 @@ impl Journeys {
     }
 
     /// Looks at whether somebody may go and can pay, and sends them on their way. Never waits.
-    pub(super) fn set_out(&self, way: Way, target: Target, is_unsafe: bool) {
+    pub(super) fn set_out(&self, mut way: Way, mut target: Target, is_unsafe: bool) {
+        if let Some(last) = self.last_place(way.player.id, &target.world) {
+            way.platform = None;
+            target = Target::at(last);
+        }
         let to = &target.world;
         if !way.is_own()
             && let Sender::Player(asker) = way.asker

@@ -1,9 +1,11 @@
 {
+  "soulworlds.group.conflict": "In %s the groups %s and %s share the same: %s. What both share counts for the first one. Take it out of one of them.",
   "soulworlds.group.file.closed": "As long as this is so, the groups from before stay in force, and at the start nobody's inventory is changed. Earlier versions of the file are in the folder `%s`.",
   "soulworlds.group.file.id": "An `id` has 16 digits or letters from a to f. SoulWorlds writes it; without one the group is a new one by its name.",
   "soulworlds.group.file.not-a-group": "A group needs lists of texts such as worlds = [\"arena\"] and shares = [\"all\"].",
   "soulworlds.group.file.same": "This is the same group as %s: both have the same name or `id`.",
   "soulworlds.group.file.unknown": "A group has no `%s`, only `worlds`, `shares`, `disabled-shares` and `id`.",
+  "soulworlds.group.more-conflicts": "There are %s more of these.",
   "soulworlds.group.share.later": "SoulWorlds cannot keep `%s` apart yet.",
   "soulworlds.group.share.unknown": "There is no share `%s`.",
   "soulworlds.group.worlds": "`%s` names no worlds. Type a name, a pattern such as `arena_*`, or `r=` and a regular expression."

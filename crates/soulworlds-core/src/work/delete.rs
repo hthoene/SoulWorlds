@@ -167,7 +167,7 @@ impl Operation for Delete {
             displace.end(view);
         } else if let Some(world) = view.get(self.key()) {
             let entry = world.entry.clone();
-            Belongings::of(view, &entry).leave(view);
+            Belongings::of(view, &entry).leave(view, &entry);
         }
         view.take(self.key());
     }

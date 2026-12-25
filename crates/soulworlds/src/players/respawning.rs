@@ -19,6 +19,9 @@ use crate::works::Works;
 impl Players {
     /// Somebody has died: a place in the world they come back in is looked for.
     pub fn died(&self, ctx: &Ctx<'_>, player: Uuid) {
+        if let Err(why) = self.note_death(ctx, player) {
+            trouble::note("where a player has died", &why);
+        }
         if let Err(why) = self.make_ready(ctx, player) {
             trouble::note("looking for a place to come back", &why);
         }

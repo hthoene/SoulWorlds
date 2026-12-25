@@ -6,6 +6,7 @@
 mod anchor;
 mod cannon;
 mod exact;
+mod last;
 mod place;
 mod player;
 mod portal;
@@ -53,6 +54,9 @@ pub trait Around {
     /// The respawn point of a player by name, who need not be in the game, or of the one who goes.
     /// `None` if they have none. May wait, so it is asked for beside the tick only.
     fn respawn(&self, name: Option<&str>) -> Option<Place>;
+
+    /// Where the one who goes was last in a world or its group, if it remembers that.
+    fn last(&self, world: &Key) -> Option<Place>;
 }
 
 /// What reading a destination takes to know.
@@ -132,6 +136,7 @@ pub const KINDS: &[Kind] = &[
     portal::KIND,
     cannon::KIND,
     respawn::KIND,
+    last::KIND,
 ];
 
 impl fmt::Debug for Kind {

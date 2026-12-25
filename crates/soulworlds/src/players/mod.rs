@@ -1,5 +1,6 @@
 //! What is kept with each player: which world they are in and which one their respawn point is in,
-//! told apart by identity. Where they appear who join, and come back who have died, follows from it.
+//! told apart by identity, and what they do not carry at the moment. Where they appear who join, and come
+//! back who have died, follows from it.
 //!
 //! ```mermaid
 //! flowchart LR
@@ -10,14 +11,19 @@
 //!
 //! Everything is part of the player's own data, so a crash gives back a state that fits.
 
+mod closet;
 mod data;
+mod dressing;
 mod joining;
+mod lasts;
+pub mod notice;
+mod outfit;
 mod respawning;
 mod seek;
 
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use soulkit::command::Sender;
@@ -25,13 +31,18 @@ use soulkit::message::Message;
 use soulkit_server::sdk::nbt::Compound;
 use soulkit_server::sdk::{Ctx, Location, Owner, Player, Result, Uuid, World, scheduler};
 use soulkit_server::trouble;
-use soulworlds_core::carried::{Change, Now, Record, settle};
+use soulworlds_core::carried::{Change, LastPlace, Now, Record, settle};
 use soulworlds_core::destination::Place;
+use soulworlds_core::group::{Share, Wants};
 use soulworlds_core::name::Key;
 use soulworlds_core::view::View;
 use soulworlds_core::world::Identity;
 
+use self::closet::Closet;
+use self::dressing::{Came, home};
 use self::joining::Plan;
+pub use self::lasts::Lasts;
+use self::outfit::Goods;
 use crate::opened::{About, find};
 use crate::server::key_of;
 use crate::spawns::Spawns;
@@ -53,6 +64,12 @@ struct Shared {
     ready: Mutex<HashMap<u128, Location>>,
     /// What the console was told last about each setting and world.
     told: Mutex<HashMap<Box<str>, (Message, Instant)>>,
+    /// The last locations of those in the game.
+    lasts: Lasts,
+    /// Items of those in the game that are ready to be put on.
+    closets: Mutex<HashMap<u128, Closet>>,
+    /// The items of the server, once somebody has needed them.
+    goods: OnceLock<Goods>,
 }
 
 impl fmt::Debug for Players {
@@ -99,13 +116,16 @@ pub fn saved_point(view: &View, saved: &Compound) -> Option<Place> {
 
 impl Players {
     /// Nobody is there yet.
-    pub fn new(worlds: Worlds, spawns: Spawns) -> Self {
+    pub fn new(worlds: Worlds, spawns: Spawns, lasts: Lasts) -> Self {
         Self(Arc::new(Shared {
             worlds,
             spawns,
             plans: Mutex::default(),
             ready: Mutex::default(),
             told: Mutex::default(),
+            lasts,
+            closets: Mutex::default(),
+            goods: OnceLock::new(),
         }))
     }
 
@@ -116,8 +136,9 @@ impl Players {
     /// Somebody is in the game now. On their owner.
     pub fn joined(&self, ctx: &Ctx<'_>, player: Uuid) {
         let plan = lock(&self.0.plans).remove(&player.to_u128());
-        let kept = plan.and_then(|plan| plan.kept);
+        let (kept, was) = plan.map_or((None, None), |plan| (plan.kept, plan.was));
         self.change(ctx, player, |record, view| {
+            let before = home(record, view);
             let here = ctx.entity(player).location()?.world;
             if let Some(key) = key_of(view, here) {
                 let here = now(view).then(key);
@@ -125,28 +146,48 @@ impl Players {
                 if let Some(kept) = kept.filter(|kept| !kept.world.is_same(&here)) {
                     record.keep_place(&kept);
                 }
+                if let Some(was) = was.filter(|was| !was.world.is_same(&here)) {
+                    note_last(record, view, &here.key, &was);
+                }
                 record.set_at(&here);
             }
-            settle_point(ctx, player, record, view)
+            settle_point(ctx, player, record, view)?;
+            let came = Came {
+                to: record.at().map(|at| at.key),
+                home: &before,
+                modes: None,
+            };
+            self.dress(ctx, player, record, view, came)
         });
+        self.write_down(ctx, player);
     }
 
-    /// Somebody has come to another world. On their owner.
+    /// Somebody has come to another world, or back into the game. On their owner.
     pub fn came(&self, ctx: &Ctx<'_>, player: Uuid, to: World) {
         self.change(ctx, player, |record, view| {
-            if let Some(key) = key_of(view, to.0) {
-                record.set_at(&now(view).then(key));
+            let before = home(record, view);
+            let to = key_of(view, to.0);
+            if let Some(key) = &to {
+                record.set_at(&now(view).then(key.clone()));
             }
-            Ok(())
+            let came = Came {
+                to,
+                home: &before,
+                modes: None,
+            };
+            self.dress(ctx, player, record, view, came)
         });
     }
 
     /// Somebody leaves the game. A plugin may have given them another respawn point without a word.
     pub fn leaves(&self, ctx: &Ctx<'_>, player: Uuid) {
         lock(&self.0.ready).remove(&player.to_u128());
+        lock(&self.0.closets).remove(&player.to_u128());
         self.change(ctx, player, |record, view| {
-            settle_point(ctx, player, record, view)
+            settle_point(ctx, player, record, view)?;
+            Ok(None)
         });
+        self.0.lasts.forget(player.to_u128());
     }
 
     /// Somebody gets another respawn point, or loses it. It is there once the event is over.
@@ -154,7 +195,8 @@ impl Players {
         let me = self.clone();
         me.soon(player, move |me, ctx| {
             me.change(ctx, player, |record, view| {
-                settle_point(ctx, player, record, view)
+                settle_point(ctx, player, record, view)?;
+                Ok(None)
             });
         });
     }
@@ -178,7 +220,7 @@ impl Players {
                     if is_meant {
                         settle_point(ctx, player.uuid(), record, view)?;
                     }
-                    Ok(())
+                    Ok(None)
                 });
             });
         }
@@ -195,12 +237,13 @@ impl Players {
         }
     }
 
-    /// Changes the record of a player in the game. On their owner.
+    /// Changes the record of a player in the game. On their owner. `edit` answers the record as it has
+    /// noted it itself, if it has.
     fn change(
         &self,
         ctx: &Ctx<'_>,
         player: Uuid,
-        edit: impl FnOnce(&mut Record, &View) -> Result<()>,
+        edit: impl FnOnce(&mut Record, &View) -> Result<Option<Record>>,
     ) {
         let changed = data::record(ctx, player).and_then(|(before, damaged)| {
             if let Some(aside) = &damaged {
@@ -210,10 +253,13 @@ impl Players {
                 self.0.worlds.tell(Sender::Console, line);
             }
             let mut record = before.clone();
-            edit(&mut record, &self.view())?;
-            if record != before || damaged.is_some() {
+            let view = self.view();
+            let noted = edit(&mut record, &view)?;
+            let is_noted = noted.is_some();
+            if record != noted.unwrap_or(before) || damaged.is_some() && !is_noted {
                 data::put_record(ctx, player, &record)?;
             }
+            self.0.lasts.follow(&view, player.to_u128(), &record);
             Ok(())
         });
         if let Err(why) = changed {
@@ -235,6 +281,9 @@ impl Players {
     /// What the record of a player in the game says, for a trial.
     #[cfg(feature = "trial")]
     pub fn describe(ctx: &Ctx<'_>, player: Uuid) -> Result<String> {
+        use soulworlds_core::carried::Form;
+        use soulworlds_core::group::{Owner, Whose};
+
         let (record, _) = data::record(ctx, player)?;
         let world = |world: soulworlds_core::carried::Then| {
             let identity = world.identity.map_or(0, |identity| identity.0);
@@ -246,13 +295,55 @@ impl Players {
             format!("{}@{x:.1},{y:.1},{z:.1}", world(place.world))
         });
         let places: Vec<_> = places.collect();
+        let whose = |whose: &Whose| {
+            let owner = match whose.owner {
+                Owner::World(identity) => format!("{:032x}", identity.0),
+                Owner::Group(number) => format!("group-{number:016x}"),
+            };
+            whose
+                .mode
+                .map_or(owner.clone(), |mode| format!("{owner}/{}", mode.0))
+        };
+        let wears = record.wears();
+        let wears = wears
+            .iter()
+            .map(|(own, shares)| format!("{}:{}", whose(own), shares.names().join("+")));
+        let wears: Vec<_> = wears.collect();
+        let sets = record
+            .sets()
+            .map(|set| format!("{}:{}", whose(&set.whose), set.shares().names().join("+")));
+        let sets: Vec<_> = sets.collect();
+        let mut stored = std::collections::BTreeMap::new();
+        for item in record.stored_items() {
+            let name = match &item.form {
+                Form::Plain(name) => name.to_string(),
+                Form::Whole(form) => {
+                    let form = Compound::from_bytes(form)?;
+                    let id = form.get("id").and_then(|id| id.as_str());
+                    id.unwrap_or_default().to_owned()
+                }
+            };
+            *stored.entry(name).or_insert(0) += item.count;
+        }
         Ok(format!(
-            "at {} bed {} beds {beds:?} places {places:?}",
+            "at {} bed {} beds {beds:?} places {places:?} wears {wears:?} sets {sets:?} stored {stored:?} \
+             bytes {}",
             record.at().map_or_else(|| "none".into(), world),
             record
                 .bed()
                 .map_or_else(|| "none".into(), |bed| world(bed.world)),
+            record.to_bytes().len(),
         ))
+    }
+}
+
+/// Notes where somebody was who left the game in one world and appears in another one.
+fn note_last(record: &mut Record, view: &View, here: &Key, was: &LastPlace) {
+    let now = now(view);
+    let owner = |wants: &Wants| wants.owner(Share::LastLocation);
+    let own = owner(&now.wants_then(&was.world));
+    if let Some(own) = own.filter(|own| owner(&now.wants(here)) != Some(*own)) {
+        record.set_last_location(own, Some(was));
     }
 }
 

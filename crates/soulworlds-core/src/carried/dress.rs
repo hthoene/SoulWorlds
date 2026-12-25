@@ -10,16 +10,16 @@
 //!
 //! Until the record is noted nothing has changed. What the server refuses afterwards is taken back.
 
+use super::set::Sets;
 use super::value::{self, Item, Stacks, Value, fit, is_default, pack, unpack, unpack_items};
 use super::{Bed, Bytes, Change, Entry, Field, NotRead, Now, Point, Record, settle};
 use crate::group::{Mode, Share, Shares, Wants, Whose};
 
 /// A player in the game.
 pub trait Body: Stacks {
-    /// Closes an open menu; what lies in it goes back to where the game puts it.
-    fn close(&mut self) -> Result<(), Self::Error>;
-    /// What lies on the pointer (0) and in the own crafting grid (1 to 4).
-    fn hands(&mut self) -> Result<Vec<Item<Self::Stack>>, Self::Error>;
+    /// Closes an open menu; what lies in it goes back to where the game puts it. Takes off and answers
+    /// what lies on the pointer (0) and in the own crafting grid (1 to 4), or nothing if it fails.
+    fn close(&mut self) -> Result<Vec<Item<Self::Stack>>, Self::Error>;
     /// Reads shares.
     fn read(&mut self, shares: Shares) -> Result<Worn<Self::Stack>, Self::Error>;
     /// Writes them, and what else has changed.
@@ -89,28 +89,53 @@ pub fn dress<B: Body>(
         }
         return Ok(Unread::default());
     }
-    let shares: Shares = swaps.iter().map(|swap| swap.share).collect();
-    let bed = Shares::of(&[Share::BedSpawn]);
-    if swaps.iter().any(|swap| value::slots(swap.share).is_some()) {
-        body.close()?;
+    let has_items = swaps.iter().any(|swap| value::slots(swap.share).is_some());
+    let hands = has_items.then(|| body.close()).transpose()?;
+    let result = change(record, going, (&wears, &swaps), hands.as_ref(), body);
+    if result.is_err() && hands.is_some() {
+        let back = Outfit {
+            worn: Vec::new(),
+            hands,
+            point: None,
+        };
+        // If that is refused as well, nobody can do more.
+        let _ = body.write(&back);
     }
-    let old = body.read(shares - bed)?;
+    result
+}
+
+/// The change itself. If something is refused, all but the hands is as before.
+fn change<B: Body>(
+    record: &mut Record,
+    going: &Going<'_>,
+    (wears, swaps): (&[(Whose, Shares)], &[Swap]),
+    hands: Option<&Vec<Item<B::Stack>>>,
+    body: &mut B,
+) -> Result<Unread, B::Error> {
+    let shares: Shares = swaps.iter().map(|swap| swap.share).collect();
+    let old = body.read(shares - Shares::of(&[Share::BedSpawn]))?;
     let takes_hands = shares.has(Share::InventoryContents);
-    let hands = takes_hands.then(|| body.hands()).transpose()?;
 
     let mut next = record.clone();
-    next.set_wears(&wears);
+    next.set_wears(wears);
+    let mut sets = next.open_sets();
     let to_whom = |share| swaps.iter().find(|swap| swap.share == share);
     for (share, value) in &old {
         if let Some(swap) = to_whom(*share) {
-            let lying = hands.clone().filter(|_| *share == Share::InventoryContents);
-            put_away(&mut next, swap, value, lying.unwrap_or_default(), body)?;
+            let lying = hands.filter(|_| *share == Share::InventoryContents);
+            put_away(
+                &mut sets,
+                swap,
+                value,
+                lying.cloned().unwrap_or_default(),
+                body,
+            )?;
         }
     }
     let beds = to_whom(Share::BedSpawn);
     let old_point = beds.map(|swap| {
         let point = next.bed().map(|bed| bed.point(bed.world.key.clone()));
-        next.put_beds_away(swap.from);
+        next.put_beds_away(swap.from, &mut sets);
         point
     });
 
@@ -118,28 +143,30 @@ pub fn dress<B: Body>(
     let mut worn = Vec::with_capacity(old.len());
     // In the order of the numbers, not in that in which the body has told them.
     for swap in swaps.iter().filter(|swap| swap.share != Share::BedSpawn) {
-        worn.push((swap.share, put_on(&mut next, swap, body, &mut unread)));
+        worn.push((swap.share, put_on(&mut sets, swap, body, &mut unread)));
     }
-    for swap in &swaps {
-        put_back_left(&mut next, swap, &mut worn, body, &mut unread)?;
+    for swap in swaps {
+        put_back_left(&mut sets, swap, &mut worn, body, &mut unread)?;
     }
     let point = beds.zip(old_point.as_ref()).and_then(|(swap, old)| {
-        let new = next.put_beds_on(swap.to, going.now, &mut unread);
+        let new = next.put_beds_on((swap.to, &mut sets), going.now, &mut unread);
         (new != *old).then_some(new)
     });
-    next.forget_gone(going.now);
+    sets.tidy(going.now);
+    next.close_sets(sets);
 
     body.note(&next)?;
     let new = Outfit {
         worn,
-        hands: takes_hands.then(Vec::new),
+        // Those that belong to nobody's set stay.
+        hands: hands.filter(|_| !takes_hands).cloned(),
         point: point.clone(),
     };
     if let Err(why) = body.write(&new) {
         // Whatever of it has worked already is overwritten.
         let back = Outfit {
             worn: old,
-            hands,
+            hands: None,
             point: point.and(old_point),
         };
         // If that is refused as well, nobody can do more; the record of before still fits best.
@@ -191,7 +218,7 @@ fn compare(before: &[(Whose, Shares)], going: &Going<'_>) -> (Vec<(Whose, Shares
 
 /// Puts a share into the set it belongs to.
 fn put_away<B: Body>(
-    record: &mut Record,
+    sets: &mut Sets,
     swap: &Swap,
     value: &Value<B::Stack>,
     lying: Vec<Item<B::Stack>>,
@@ -202,40 +229,40 @@ fn put_away<B: Body>(
         let left = fit(items, slots, lying, body);
         if !left.is_empty() {
             let bytes = pack(&Value::Items(left), body)?;
-            record.put_left(swap.from, bytes);
+            sets.put_left(swap.from, bytes);
         }
     }
-    if !is_default(swap.share, &value) || record.has_other(swap.from.owner, swap.share) {
-        record.put_share(swap.from, swap.share, pack(&value, body)?);
+    if !is_default(swap.share, &value) || sets.has_other(swap.from.owner, swap.share) {
+        sets.put_share(swap.from, swap.share, pack(&value, body)?);
     }
     Ok(())
 }
 
 /// Takes a share out of its set. One that cannot be read stays there, marked.
 fn put_on<B: Body>(
-    record: &mut Record,
+    sets: &mut Sets,
     swap: &Swap,
     body: &mut B,
     unread: &mut Unread,
 ) -> Value<B::Stack> {
-    let Some(bytes) = record.take_share(swap.to, swap.share) else {
+    let Some(bytes) = sets.take_share(swap.to, swap.share) else {
         return value::default(swap.share);
     };
     let Ok((value, rest)) = unpack(swap.share, &bytes, body) else {
         unread.shares = unread.shares | Shares::of(&[swap.share]);
-        record.put_damaged(swap.to, swap.share as u8, bytes);
+        sets.put_damaged(swap.to, swap.share as u8, bytes);
         return value::default(swap.share);
     };
     if let Some(rest) = rest {
-        unread.items += value::forms(&rest).len();
-        record.put_left(swap.to, rest);
+        unread.items += value::stored(&rest).len();
+        sets.put_left(swap.to, rest);
     }
     value
 }
 
 /// Items of the set that had no place before get one, if there is room now.
 fn put_back_left<B: Body>(
-    record: &mut Record,
+    sets: &mut Sets,
     swap: &Swap,
     worn: &mut Worn<B::Stack>,
     body: &mut B,
@@ -257,19 +284,19 @@ fn put_back_left<B: Body>(
     let Some((_, Value::Items(there))) = there else {
         return Ok(());
     };
-    for bytes in record.take_left(swap.to) {
+    for bytes in sets.take_left(swap.to) {
         let Ok((items, rest)) = unpack_items(&bytes, u8::MAX, body) else {
             unread.items += 1;
-            record.put_damaged(swap.to, 0x7f, bytes);
+            sets.put_damaged(swap.to, 0x7f, bytes);
             continue;
         };
         if let Some(rest) = rest {
-            record.put_left(swap.to, rest);
+            sets.put_left(swap.to, rest);
         }
         let left = fit(there, slots, items, body);
         if !left.is_empty() {
             let bytes = pack(&Value::Items(left), body)?;
-            record.put_left(swap.to, bytes);
+            sets.put_left(swap.to, bytes);
         }
     }
     Ok(())
@@ -277,7 +304,7 @@ fn put_back_left<B: Body>(
 
 impl Record {
     /// Moves the respawn points into a set: that of now and those set aside.
-    fn put_beds_away(&mut self, whose: Whose) {
+    fn put_beds_away(&mut self, whose: Whose, sets: &mut Sets) {
         let mut out = Vec::new();
         self.fields.retain(|(field, bytes)| {
             let is_bed = [Field::BED, Field::KEPT_BED].contains(field);
@@ -288,19 +315,24 @@ impl Record {
             }
             !is_bed
         });
-        if !out.is_empty() || self.has_other(whose.owner, Share::BedSpawn) {
-            self.put_share(whose, Share::BedSpawn, out);
+        if !out.is_empty() || sets.has_other(whose.owner, Share::BedSpawn) {
+            sets.put_share(whose, Share::BedSpawn, out);
         }
     }
 
     /// The way back. Answers the respawn point there is then.
-    fn put_beds_on(&mut self, whose: Whose, now: &Now<'_>, unread: &mut Unread) -> Option<Point> {
-        let bytes = self.take_share(whose, Share::BedSpawn).unwrap_or_default();
+    fn put_beds_on(
+        &mut self,
+        (whose, sets): (Whose, &mut Sets),
+        now: &Now<'_>,
+        unread: &mut Unread,
+    ) -> Option<Point> {
+        let bytes = sets.take_share(whose, Share::BedSpawn).unwrap_or_default();
         if let Ok(beds) = read_beds(&bytes) {
             self.fields.extend(beds);
         } else {
             unread.shares = unread.shares | Shares::of(&[Share::BedSpawn]);
-            self.put_damaged(whose, Share::BedSpawn as u8, bytes);
+            sets.put_damaged(whose, Share::BedSpawn as u8, bytes);
         }
         let point = self.bed().map(|bed| bed.point(bed.world.key.clone()));
         match settle(self, point.as_ref(), now) {

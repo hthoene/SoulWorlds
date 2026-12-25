@@ -15,6 +15,8 @@ use soulkit::message::Message;
 use crate::name::{Key, fits};
 use crate::named::{All, Named};
 
+/// The file with all of them.
+pub const FILE: &str = "groups.toml";
 /// The group that is there from the start, with the main world, its Nether and its End.
 pub const DEFAULT: &str = "default";
 /// The longest text for worlds, in characters, and the bytes its regular expression may take.
@@ -89,6 +91,44 @@ impl Group {
     }
 }
 
+impl Groups {
+    /// The numbers of those that name this world, not those with a pattern it fits.
+    pub(crate) fn naming(&self, name: &str, key: &Key) -> impl Iterator<Item = u64> {
+        let all = self.all().iter();
+        let own = all.filter(|group| group.worlds.iter().any(|one| one.names(name, key)));
+        own.map(|group| group.number)
+    }
+
+    /// Takes a world out of those that name it.
+    pub(crate) fn leave(&mut self, name: &str, key: &Key) {
+        let numbers: Vec<_> = self.naming(name, key).collect();
+        self.each(&numbers, |group| {
+            group.worlds.retain(|worlds| !worlds.names(name, key));
+        });
+    }
+
+    /// Puts a world into those with these numbers that do not have it.
+    pub(crate) fn join(&mut self, numbers: &[u64], name: &str, key: &Key) {
+        let Ok(worlds) = Worlds::read(name) else {
+            return;
+        };
+        self.each(numbers, |group| {
+            if !group.has(name, key) {
+                group.worlds.push(worlds.clone());
+            }
+        });
+    }
+
+    fn each(&mut self, numbers: &[u64], edit: impl Fn(&mut Group)) {
+        let own = self.all().iter();
+        let own = own.filter(|group| numbers.contains(&group.number));
+        for mut group in own.map(|group| Group::clone(group)).collect::<Vec<_>>() {
+            edit(&mut group);
+            self.set(group);
+        }
+    }
+}
+
 /// The number of a group with this name, in any case (FNV-1a).
 fn number_of(name: &str) -> u64 {
     let name = name.to_lowercase();
@@ -124,6 +164,11 @@ impl Worlds {
     /// Whether they name one world and no other.
     pub fn is_one(&self) -> bool {
         self.regex.is_none() && !self.text.contains('*')
+    }
+
+    /// Whether this world is meant, and no other.
+    fn names(&self, name: &str, key: &Key) -> bool {
+        self.is_one() && self.has(name, key)
     }
 
     /// Whether this world is meant.

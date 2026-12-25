@@ -51,7 +51,7 @@
   "soulworlds.work.remove.done": "%s is not known any more. Its folder is still there; `/worlds import` brings the world back.",
   "soulworlds.work.remove.failed": "%s could not be removed: %s",
   "soulworlds.work.remove.main": "The main world, its Nether and its End cannot be removed.",
-  "soulworlds.work.restore.closed": "Its links or portals have to be written, but that file cannot be read. Repair it, then type `/worlds reload`.",
+  "soulworlds.work.restore.closed": "Its links, portals or groups have to be written, but that file cannot be read. Repair it, then type `/worlds reload`.",
   "soulworlds.work.restore.done": "%s is back.",
   "soulworlds.work.restore.exchanged": "%s is back. %s brings back the one that was there.",
   "soulworlds.work.restore.failed": "%s could not be brought back: %s",

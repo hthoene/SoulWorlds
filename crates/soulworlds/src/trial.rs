@@ -1,8 +1,10 @@
 //! `/worldstrial`, which tells `scripts/trial_works.py` and `scripts/measure_works.py` what no
 //! command does: `list`, the state and the identity of each world, `ticks`, the longest one since the
-//! last time this was asked, `now`, the number of this tick, `rules`, what the server has for each
-//! loaded world, `fly <player>`, which has somebody fly, and `record <player>`, what is kept with them. Whoever is sent
-//! somewhere is written down with where they shall look, and whoever changes the world with the tick.
+//! last time this was asked, `took`, how long changes of inventories have taken, `now`, the number of
+//! this tick, `rules`, what the server has for each loaded world, `fly <player>`, which has somebody
+//! fly, `change <player>`, a hundred changes in one go, and `record <player>`, what is kept with them.
+//! Whoever is sent somewhere is written down with where they shall look, and whoever changes the world
+//! with the tick.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -23,6 +25,44 @@ static LONGEST: AtomicU64 = AtomicU64::new(0);
 /// How many have begun.
 static TICKS: AtomicU64 = AtomicU64::new(0);
 
+/// How long each change of world has taken players, in ns, since the last time this was asked.
+static TOOK: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+
+/// Notes how long something has taken once it is let go.
+#[derive(Debug)]
+pub struct Timed(Instant);
+
+impl Timed {
+    /// It begins.
+    pub fn new() -> Self {
+        Self(Instant::now())
+    }
+}
+
+impl Drop for Timed {
+    fn drop(&mut self) {
+        let took = u64::try_from(self.0.elapsed().as_nanos()).unwrap_or(u64::MAX);
+        let mut all = TOOK.lock().unwrap_or_else(PoisonError::into_inner);
+        all.push(took);
+    }
+}
+
+/// How long the changes took: the first ones, and the least, middle and longest of all.
+fn took() -> String {
+    let mut all = std::mem::take(&mut *TOOK.lock().unwrap_or_else(PoisonError::into_inner));
+    let first: Vec<_> = all.iter().take(4).map(|took| took / 1000).collect();
+    all.sort_unstable();
+    let at = |share: usize| all.get(all.len() * share / 100).copied().unwrap_or(0) / 1000;
+    let most = all.last().copied().unwrap_or(0) / 1000;
+    let count = all.len();
+    format!(
+        "{count} changes took {} least, {} middle, {} of 95 %, {most} most; first {first:?} us",
+        at(0),
+        at(50),
+        at(95)
+    )
+}
+
 fn lock() -> MutexGuard<'static, Option<Instant>> {
     BEGAN.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -37,6 +77,7 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>) -> Result<()> {
                 let longest = LONGEST.swap(0, Ordering::Relaxed);
                 info!("longest tick {}.{:03} ms", longest / 1000, longest % 1000);
             }
+            "took" => info!("{}", took()),
             "now" => info!("this is tick {}", TICKS.load(Ordering::Relaxed)),
             "list" => list(plugin),
             "rules" => rules()?,
@@ -50,6 +91,7 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>) -> Result<()> {
                     }
                 }
             }
+            _ if line.starts_with("change ") => change(plugin, line)?,
             _ if line.starts_with("record ") => {
                 for player in Player::online()? {
                     let name = player.name()?;
@@ -98,6 +140,28 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>) -> Result<()> {
         }
         Ok(())
     })?;
+    Ok(())
+}
+
+/// Has somebody change between their world and the arena a hundred times and back, without going there.
+fn change(plugin: &SoulWorlds, line: &str) -> Result<()> {
+    for player in Player::online()? {
+        if !line.ends_with(&player.name()?) {
+            continue;
+        }
+        let players = plugin.players.clone();
+        scheduler::run_on(Owner::of_entity(player.uuid()), 0, move |ctx| {
+            let own = World(ctx.entity(player.uuid()).location()?.world);
+            let arena = World::find("minecraft:arena")?;
+            for _ in 0..100 {
+                for world in [arena, own] {
+                    let _timed = Timed::new();
+                    players.came(ctx, player.uuid(), world);
+                }
+            }
+            Ok(())
+        })?;
+    }
     Ok(())
 }
 

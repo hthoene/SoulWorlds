@@ -50,6 +50,14 @@ impl Journeys {
         if cause == teleport_cause::END_PORTAL && view.get(&from).is_some_and(is_end) {
             return;
         }
+        let is_portal = matches!(
+            cause,
+            teleport_cause::NETHER_PORTAL | teleport_cause::END_PORTAL
+        );
+        if let Some(last) = self.last_place(player, &key) {
+            event.set_cancelled(true);
+            return self.go_and_pay(player, last, is_portal);
+        }
         let is_linked = cause == teleport_cause::NETHER_PORTAL
             && view.has_links
             && view.get(&from).is_some_and(|from| {
@@ -59,10 +67,6 @@ impl Journeys {
         if !is_linked && !view.settings.teleport.teleport_intercept {
             return;
         }
-        let is_portal = matches!(
-            cause,
-            teleport_cause::NETHER_PORTAL | teleport_cause::END_PORTAL
-        );
         let why = match access::terms(&view, &from, &key, &|node| may(player, node)) {
             Ok(terms) if terms.fee.is_some() => {
                 event.set_cancelled(true);

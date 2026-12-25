@@ -17,7 +17,7 @@ pub const SEPARATE: &str = "separate-values = true";
 pub use rules::{Need, Needs, Rule, Rules};
 
 use crate::anchor::Anchors;
-use crate::group::{self, Groups, Wants};
+use crate::group::{self, Groups, Share, Wants};
 use crate::kept::AllKept;
 use crate::link::{self, Links};
 use crate::name::{Key, without_colors};
@@ -245,6 +245,18 @@ impl View {
         )
     }
 
+    /// Whether worlds and groups remember where players were last.
+    pub fn remembers_places(&self) -> bool {
+        let active = self.settings.inventories.share_handling.active();
+        self.has_inventories && active.has(Share::LastLocation)
+    }
+
+    /// Whether every journey leads there.
+    pub fn leads_to_last(&self) -> bool {
+        let set = &self.settings.inventories.sharables;
+        self.remembers_places() && set.apply_last_location_for_all_teleports
+    }
+
     /// Puts other settings in force.
     pub fn set(&mut self, settings: Arc<Settings>) {
         self.settings = settings;
@@ -324,8 +336,18 @@ impl View {
             needs = needs.and(Need::Links);
         }
         needs = self.with_portal_needs(needs);
+        let set = &self.settings.inventories.share_handling;
+        if self.has_inventories && set.enable_gamemode_share_handling {
+            needs = needs.and(Need::GameModes);
+        }
+        if self.remembers_places() {
+            needs = needs.and(Need::LastPlaces);
+        }
         // The way through a linked portal is always looked at.
         let has_teleports = self.settings.teleport.teleport_intercept || needs.has(Need::Links);
+        if self.leads_to_last() {
+            return needs.and(Need::Teleports);
+        }
         match (has_teleports, self.settings.world.enforce_access) {
             (false, _) => needs.without(Need::Teleports),
             (true, true) => needs.and(Need::Teleports),

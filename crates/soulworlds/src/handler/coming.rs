@@ -1,17 +1,18 @@
 //! Where players appear, and what is noted with them about the worlds they are in. Nobody joins, dies
-//! or changes the world often, so all of these are always awake.
+//! or changes the world often, so all but the last ones are always awake.
 
 use soulkit_server::Wake;
 use soulkit_server::sdk::event::{
-    PlayerChangeWorld, PlayerDeath, PlayerJoin, PlayerLeave, PlayerPreLogin, PlayerRespawn,
-    PlayerRespawnLocation, PlayerSpawnChange, PlayerSpawnLocation, SpawnChange,
+    PlayerChangeWorld, PlayerDeath, PlayerGameModeChange, PlayerJoin, PlayerLeave, PlayerPreLogin,
+    PlayerRespawn, PlayerRespawnLocation, PlayerSpawnChange, PlayerSpawnLocation, PlayerTeleport,
+    SpawnChange,
 };
 use soulkit_server::sdk::{Concurrent, Load, Priority, Result, World};
 use soulworlds_core::view::Need;
 
 use crate::plugin::SoulWorlds;
 
-pub fn register(load: &mut Load<SoulWorlds, Concurrent>, _: &mut Wake<Need>) -> Result<()> {
+pub fn register(load: &mut Load<SoulWorlds, Concurrent>, wake: &mut Wake<Need>) -> Result<()> {
     // Last, for nobody who is refused.
     load.on::<PlayerPreLogin>()
         .priority(Priority::MONITOR)
@@ -37,6 +38,8 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>, _: &mut Wake<Need>) -> 
         .priority(Priority::LOWEST)
         .nested()
         .handle(|plugin, ctx, event| {
+            #[cfg(feature = "trial")]
+            let _timed = crate::trial::Timed::new();
             let to = ctx.entity(event.player()).location()?.world;
             plugin.players.came(ctx, event.player(), World(to));
             Ok(())
@@ -66,12 +69,34 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>, _: &mut Wake<Need>) -> 
     load.on::<PlayerRespawn>()
         .priority(Priority::LOWEST)
         .handle(|plugin, ctx, event| {
-            let to = event.to().world;
-            if event.from() != to {
-                plugin.players.came(ctx, event.player(), World(to));
-            }
+            // Also into the same world: what had to change while they were dead changes now.
+            plugin
+                .players
+                .came(ctx, event.player(), World(event.to().world));
             Ok(())
         })?;
+    let modes = load
+        .on::<PlayerGameModeChange>()
+        .priority(Priority::MONITOR)
+        .ignore_cancelled()
+        .nested()
+        .handle(|plugin, ctx, event| {
+            let modes = (event.from(), event.to());
+            plugin.players.changes_mode(ctx, event.player(), modes);
+            Ok(())
+        })?;
+    wake.add(Need::GameModes, modes);
+    let places = load
+        .on::<PlayerTeleport>()
+        .priority(Priority::MONITOR)
+        .ignore_cancelled()
+        .nested()
+        .handle(|plugin, ctx, event| {
+            let (from, to) = (event.from(), event.to());
+            plugin.players.leaves_place(ctx, event.player(), &from, &to);
+            Ok(())
+        })?;
+    wake.add(Need::LastPlaces, places);
     load.on::<SpawnChange>()
         .nested()
         .handle(|plugin, _, event| {
