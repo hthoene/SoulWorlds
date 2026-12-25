@@ -10,7 +10,7 @@ use soulworlds_core::world::{Entry, Environment};
 
 use super::generator::{Generator, WORLD_TYPE};
 use super::new::{Begin, ENVIRONMENT, NewName, Seed, Values};
-use crate::{Command, SoulWorlds, WORLDS};
+use crate::{Command, SoulWorlds, WORLDS, look};
 
 arguments! {
     struct Input for SoulWorlds {
@@ -36,6 +36,7 @@ pub const COMMAND: Command = Command::new(&["create"], "soulworlds.core.create",
     if given.world_type.is_some() && given.environment != Environment::Normal {
         return Err(Message::new("world.create.only-normal").into());
     }
+    let naming = look::naming(&call.own().view, &key);
     let mut entry = Entry::new(&*name, key, given.environment);
     entry.seed = given.seed;
     let terrain = given.generator.or_else(|| given.world_type.map(Into::into));
@@ -48,7 +49,9 @@ pub const COMMAND: Command = Command::new(&["create"], "soulworlds.core.create",
         entry.properties.respawn.adjust_spawn = false;
     }
     let create = Create::new(entry, call.own().server.draw_seed()).spawn(given.spawn);
-    super::begin(call, create, "world.create.begun", &name)
+    call.own().server.work(Box::new(create), call.sender())?;
+    let begun = Message::new("world.create.begun").arg(&*name);
+    Ok(std::iter::once(begun).chain(naming).collect::<Vec<_>>().into())
 })
 .within(&WORLDS)
 .text("world.create")

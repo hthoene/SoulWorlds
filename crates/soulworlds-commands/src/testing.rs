@@ -8,7 +8,9 @@ use soulkit::command::Sender;
 use soulkit::message::Message;
 use soulkit::pos::BlockBox;
 use soulkit::testing::{English, folder};
+use soulworlds_core::belongings::Belongings;
 use soulworlds_core::destination::{Place, Read};
+use soulworlds_core::kept::{AllKept, Kept, Reason};
 use soulworlds_core::name::{Key, new_world};
 use soulworlds_core::portal::{Portal, Selected};
 use soulworlds_core::rule::Purge;
@@ -19,10 +21,13 @@ use soulworlds_core::view::{Status, View, WorldNumber};
 use soulworlds_core::work::{Operation, check};
 use soulworlds_core::world::{Entry, Environment};
 
-use crate::{AtBorder, Person, Portals, Seen, Server, Travel, Trip};
+use crate::{AtBorder, Counted, Person, Portals, Seen, Server, Travel, Trip, Weighed};
 
 /// The seed that is drawn.
 pub const SEED: i64 = 7;
+
+/// What time it is.
+pub const NOW: u64 = 1_000_000;
 
 /// Worlds and who is in them.
 #[derive(Clone, Debug)]
@@ -121,6 +126,27 @@ impl Town {
         self.known.change(|view| view.is_closed = true);
     }
 
+    /// Keeps a world with this number and name, deleted so many hours ago.
+    pub fn keep(&self, number: u64, name: &str, hours: u64) {
+        let (name, key) = new_world(name).unwrap();
+        let entry = Entry::new(name, key, Environment::Normal);
+        let kept = Kept {
+            number,
+            reason: Reason::Deleted,
+            entry,
+            belongings: Belongings::default(),
+            since: NOW - hours * 3600,
+            bytes: 1_500_000,
+            was_loaded: true,
+            has_own_folder: false,
+            is_damaged: false,
+        };
+        self.known.change(|view| {
+            let all = view.kept.all().iter().map(|kept| Kept::clone(kept));
+            view.kept = AllKept::new(all.chain([kept]));
+        });
+    }
+
     /// The operations and journeys that were asked for since this was asked last. None of them is done.
     pub fn asked(&self) -> Vec<String> {
         std::mem::take(&mut self.asked.lock().unwrap())
@@ -213,6 +239,23 @@ impl Server for Town {
         check(&*operation, &self.known.view())?;
         self.asked.lock().unwrap().push(format!("{operation:?}"));
         Ok(())
+    }
+
+    fn weigh(&self, _: &Key) -> Weighed {
+        Weighed {
+            bytes: Counted {
+                number: 12_000_000,
+                is_all: true,
+            },
+            players: Counted {
+                number: 3,
+                is_all: false,
+            },
+        }
+    }
+
+    fn now(&self) -> u64 {
+        NOW
     }
 
     fn draw_seed(&self) -> i64 {

@@ -9,12 +9,12 @@ use soulworlds_core::work::{Operation, People};
 use crate::{Command, SoulWorlds};
 
 mod generator;
-mod new;
+pub(crate) mod new;
 
 soulkit::area! { Command: create, import, load, remove, unload }
 
 /// Hands an operation over and answers that it has begun. Its end is told by whoever does it.
-fn begin(
+pub(crate) fn begin(
     call: &Call<'_, SoulWorlds>,
     operation: impl Operation + 'static,
     begun: &'static str,
@@ -26,7 +26,7 @@ fn begin(
 }
 
 /// What `--remove-players` says.
-const fn people(leave: bool) -> People {
+pub(crate) const fn people(leave: bool) -> People {
     if leave { People::Leave } else { People::Stay }
 }
 

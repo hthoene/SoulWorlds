@@ -65,6 +65,71 @@ Unloads a world. It stays known.
 - `--no-save` – What has changed since the last save is lost.
 - Permission: `soulworlds.core.unload`
 
+## Copying, making anew, deleting
+
+A deleted world, and the old state of one that was made anew, is kept for a while and has a number
+such as `#3`. Its name is free at once. `delete`, `regen`, `purge-deleted` and an exchange ask first.
+
+`/worlds` can also be typed as `/soulworlds`, `/wo`.
+
+### `/worlds clone <world> <name> [--reset-world-config] [--reset-gamerules] [--reset-world-border] [--remove-players]`
+
+Copies a world, with its properties, game rules and border.
+
+- `world` – the name, key or alias of a world
+- `name` – a name of letters, digits, _, - and .
+- `--reset-world-config` – The properties begin with the defaults.
+- `--reset-gamerules` – The game rules begin with the defaults.
+- `--reset-world-border` – The border begins with the default.
+- `--remove-players`, `-r` – Players in it go to the spawn of the main world and come back afterwards.
+- Permission: `soulworlds.core.clone`
+
+### `/worlds regen <world> [--seed [seed]] [--reset-world-config] [--reset-gamerules] [--reset-world-border] [--remove-players]`
+
+Makes a world anew. Its old state is kept for a while.
+
+- `world` – the name, key or alias of a world
+- `--seed`, `-s` – Another terrain: from this seed, or from a random one. (a number or a text)
+- `--reset-world-config` – The properties begin with the defaults.
+- `--reset-gamerules` – The game rules begin with the defaults.
+- `--reset-world-border` – The border begins with the default.
+- `--remove-players`, `-r` – Players in it go to the spawn of the main world and come back afterwards.
+- Permission: `soulworlds.core.regen`
+
+### `/worlds delete <world> [--remove-players] [--now]`
+
+Deletes a world. It is kept for a while, and its name is free at once.
+
+- `world` – the name, key or alias of a world
+- `--remove-players`, `-r` – Players in it go to the spawn of the main world first.
+- `--now` – It is not kept.
+- Permission: `soulworlds.core.delete`
+
+### `/worlds deleted [--page <page>] [--filter <filter>]`
+
+Lists deleted worlds and old states that can still be brought back.
+
+- `--page`, `-p` – Another page of the list. (a whole number from 1 to 100000)
+- `--filter` – Only lines with this in them. (a part of the text, or a regular expression)
+- Permission: `soulworlds.core.restore`
+
+### `/worlds restore <world> [how] [name] [--remove-players]`
+
+Brings a kept world back, under its name or another one, or in exchange for the present one.
+
+- `world` – a kept world, by its number such as #3 or the name it had
+- `how` – one of: as, exchange
+- `name` – a name of letters, digits, _, - and .
+- `--remove-players`, `-r` – Players in the present world go to the spawn of the main world and come back afterwards.
+- Permission: `soulworlds.core.restore`
+
+### `/worlds purge-deleted <world>`
+
+Deletes kept worlds for good.
+
+- `world` – a kept world, by its number such as #3 or the name it had, or \* for all
+- Permission: `soulworlds.core.purgedeleted`
+
 ## Travel
 
 A destination is one of these:
@@ -597,10 +662,12 @@ Operators have all of them, nobody else has any.
 | `soulworlds.core.anchor.delete` | operators | `/worlds anchor delete` |
 | `soulworlds.core.anchor.list` | operators | `/worlds anchor list` |
 | `soulworlds.core.check` | operators | `/worlds check` |
+| `soulworlds.core.clone` | operators | `/worlds clone` |
 | `soulworlds.core.config` | operators | `/worlds config` |
 | `soulworlds.core.confirm` | operators | `/worlds confirm` |
 | `soulworlds.core.create` | operators | `/worlds create` |
 | `soulworlds.core.debug` | operators | `/worlds debug` |
+| `soulworlds.core.delete` | operators | `/worlds delete` |
 | `soulworlds.core.entityspawnconfig.info` | operators | `/worlds entity-spawn-config info` |
 | `soulworlds.core.entityspawnconfig.modify` | operators | `/worlds entity-spawn-config modify` |
 | `soulworlds.core.gamerule.list` | operators | `/worlds gamerule list` |
@@ -616,8 +683,11 @@ Operators have all of them, nobody else has any.
 | `soulworlds.core.modify` | operators | `/worlds modify` |
 | `soulworlds.core.purge` | operators | `/worlds purge-entities` |
 | `soulworlds.core.purgeall` | operators | `/worlds purge-all-entities` |
+| `soulworlds.core.purgedeleted` | operators | `/worlds purge-deleted` |
+| `soulworlds.core.regen` | operators | `/worlds regen` |
 | `soulworlds.core.reload` | operators | `/worlds reload` |
 | `soulworlds.core.remove` | operators | `/worlds remove` |
+| `soulworlds.core.restore` | operators | `/worlds deleted`, `/worlds restore` |
 | `soulworlds.core.spawn.other` | operators | The same for others |
 | `soulworlds.core.spawn.self` | operators | `/worlds spawn`, `/worlds spawn`, with finer permissions also `.<world>` |
 | `soulworlds.core.spawn.set` | operators | `/worlds setspawn` |
@@ -792,6 +862,23 @@ What happens in portals.
 | `nether-animation` | `true` | Whether the picture of a player sways while a journey through a portal takes its time. |
 | `teleport-vehicles` | `false` | Whether vehicles go through portals, with everybody in them. Without players only if the portal has teleport-non-players. Without this setting nothing happens to who rides. |
 | `teleport-entities` | `false` | Whether living beings go through portals that have teleport-non-players. |
+
+### `[deleted-worlds]`
+
+Worlds that are deleted or made anew are kept for a while, so that /worlds restore can bring them back.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `keep-for` | `24` | How many hours they are kept. 0: a deleted world is gone at once, and the old state of one that is made anew goes as soon as the new one is there. |
+| `at-most` | `20` | How many gigabytes they take together at most. The oldest go first, but the newest never within its first hour. 0: no limit. |
+
+### `[files]`
+
+Work on the folders of worlds.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `copy-speed` | `200` | How many megabytes a second are copied at most, so that saving the other worlds is not held up. 0: no limit. |
 
 ### `[limits]`
 

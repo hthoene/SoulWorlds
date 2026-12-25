@@ -55,6 +55,12 @@ pub trait Server: Send + Sync {
     /// Removes beings of a loaded world, a few in each tick. The asker is told how many it were.
     fn purge(&self, world: &Key, purge: Purge, asker: Sender) -> Result<(), Message>;
 
+    /// What there is to lose with a world. Reads files for up to two seconds, so only beside the tick.
+    fn weigh(&self, world: &Key) -> Weighed;
+
+    /// The seconds since 1970.
+    fn now(&self) -> u64;
+
     /// A seed for a new world, for one nobody has chosen.
     fn draw_seed(&self) -> i64;
 
@@ -63,6 +69,24 @@ pub trait Server: Send + Sync {
 
     /// The topics of the handlers that are awake.
     fn awake(&self) -> Vec<String>;
+}
+
+/// What there is to lose with a world.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Weighed {
+    /// The bytes of its files.
+    pub bytes: Counted,
+    /// Those who have their last position or their bed there.
+    pub players: Counted,
+}
+
+/// A number that was counted as long as there was time.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Counted {
+    /// How many there are, or at least.
+    pub number: u64,
+    /// Whether these are all.
+    pub is_all: bool,
 }
 
 /// Gets a border as it is and says how it shall be, or `None` to leave it, and what the asker is

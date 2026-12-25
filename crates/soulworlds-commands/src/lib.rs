@@ -8,6 +8,7 @@
 
 mod admin;
 mod being;
+mod kept;
 mod kind;
 mod link;
 mod list;
@@ -31,7 +32,7 @@ use soulworlds_core::settings::Parts;
 
 pub use admin::question;
 pub use portal::does as portal_does;
-pub use seen::{AtBorder, Person, Portals, Seen, Server, Travel, Trip};
+pub use seen::{AtBorder, Counted, Person, Portals, Seen, Server, Travel, Trip, Weighed};
 pub use travel::{NODES, coordinates};
 
 /// The plugin, as its commands and their argument types see it.
@@ -61,6 +62,7 @@ const WORLDS: Group = Group::new(&["worlds", "soulworlds"])
 /// The commands of each area, which has a folder here and in `lang/`.
 pub const COMMANDS: command::Commands<SoulWorlds> = &[
     world::COMMANDS,
+    kept::COMMANDS,
     travel::COMMANDS,
     list::COMMANDS,
     modify::COMMANDS,
@@ -209,6 +211,16 @@ mod tests {
             "unlink",
             "nether",
             "-b",
+            "clone",
+            "regen",
+            "deleted",
+            "restore",
+            "purge-deleted",
+            "#3",
+            "*",
+            "as",
+            "exchange",
+            "--now",
             "p",
             "exit",
             "p:exit",
@@ -218,6 +230,7 @@ mod tests {
             "portal-usage.portal-cooldown",
         ];
         let town = Town::new("random", &["arena", "overworld"]);
+        town.keep(3, "arena", 1);
         check_random_lines(COMMANDS, &Somebody::player(town.seen()), &words);
     }
 }

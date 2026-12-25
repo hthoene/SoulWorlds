@@ -8,11 +8,14 @@ use soulworlds_core::settings::Settings;
 use soulworlds_core::world::property::{self, Property, Spawn};
 
 use crate::testing::english;
-use crate::{COMMANDS, Command, admin, being, link, list, modify, portal, rule, travel, world};
+use crate::{
+    COMMANDS, Command, admin, being, kept, link, list, modify, portal, rule, travel, world,
+};
 
 /// The areas of [`COMMANDS`] in the order of the page.
-const AREAS: [(&str, &str, &[&Command]); 9] = [
+const AREAS: [(&str, &str, &[&Command]); 10] = [
     ("Worlds", "", world::COMMANDS),
+    ("Copying, making anew, deleting", KEPT, kept::COMMANDS),
     ("Travel", TRAVEL, travel::COMMANDS),
     ("Lists", "", list::COMMANDS),
     ("Properties", PROPERTIES, modify::COMMANDS),
@@ -22,6 +25,10 @@ const AREAS: [(&str, &str, &[&Command]); 9] = [
     ("Rules of the game and border", RULES, rule::COMMANDS),
     ("Administration", "", admin::COMMANDS),
 ];
+
+const KEPT: &str = "\
+A deleted world, and the old state of one that was made anew, is kept for a while and has a number
+such as `#3`. Its name is free at once. `delete`, `regen`, `purge-deleted` and an exchange ask first.";
 
 const PROPERTIES: &str = "Each world has its own. [Below](#properties-of-worlds) is what there is.";
 

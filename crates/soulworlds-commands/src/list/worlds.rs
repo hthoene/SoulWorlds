@@ -30,7 +30,7 @@ pub const COMMAND: Command = Command::new(&["list"], "soulworlds.core.list.world
             let info = format!("/worlds info {}", look::typed_name(view, world));
             shown = shown.tone(Tone::Accent).click(Click::Run(info));
         }
-        let mut parts = vec![shown, Message::new(kind(world))];
+        let mut parts = vec![shown, Message::new(look::kind(entry.environment))];
         if !world.is_open() {
             parts.push(look::status(&world.status));
         }
@@ -56,17 +56,6 @@ pub const COMMAND: Command = Command::new(&["list"], "soulworlds.core.list.world
 .within(&WORLDS)
 .text("list.worlds")
 .takes(Input::PARAMS);
-
-/// What kind of world it is.
-fn kind(world: &World) -> &'static str {
-    use soulworlds_core::world::Environment;
-
-    match world.entry.environment {
-        Environment::Normal => "list.environment.normal",
-        Environment::Nether => "list.environment.nether",
-        Environment::End => "list.environment.end",
-    }
-}
 
 #[cfg(test)]
 mod tests {
