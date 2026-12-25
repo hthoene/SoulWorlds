@@ -251,19 +251,20 @@ def test_worlds():
     server = Server(trial="-worlds", files={"worlds.toml": arena, "config.toml": "misc.global-debug = 3\n"})
     file = server.folder / "plugins" / ID / "worlds.toml"
     for command, answer in {
-        "worlds": "/worlds modify",
+        "worlds": "/worlds create",
+        "worlds help --page 2": "/worlds modify",
         "worlds help modify": "Permission: soulworlds.core.modify",
-        "worlds list": "Arena · normal · not loaded",
+        "worlds list": "Arena · normal · cannot be loaded: There is no world",
         "worlds list --filter ^x": "Nothing fits",
         "worlds generators": "void · ",
-        "worlds who world": "Nobody is in overworld",
+        "worlds who world": "Nobody is in world",
         "worlds whoall": "Nobody is in the game",
         "worlds modify arena set pvp maybe": "arena set pvp maybe ← here",
         "worlds modify arena set alias &aThe Hall": "alias of Arena is now &aThe Hall",
         "worlds modify arena set pvp no": "pvp of Arena is now false",
         "worlds info the\\ hall --filter pvp": "pvp: false",
         "worlds confirm": "There is nothing to confirm",
-        "worlds debug": "Worlds: 1 known, 0 of them loaded",
+        "worlds debug": "Worlds: 4 known, 3 of them loaded",
     }.items():
         report("ok ", server.ask(command, re.escape(answer)))
     start = len(server.lines)
