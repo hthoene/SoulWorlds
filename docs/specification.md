@@ -306,7 +306,7 @@ A name can mean several worlds one after another. Everything that belongs to a *
 - **`regen` changes nothing of this:** the world keeps its identity (5.3).
 - **`remove` and `import`** of the same folder keep it as well.
 - **`restore … as <new name>`** takes along what belongs to the world; texts that name the old name stay as they are. If another world has its identity now, which is so after `regen`, the one brought back gets an identity of its own and with it nothing that belongs to players.
-- What belongs to a world that has been deleted for good is dropped from a player's data at their next visit.
+- What a player has in worlds that are not there is kept for the last 64 of them, beds and places each. Nobody can say of a world that it never comes back: its folder may lie in a backup.
 - Plugins that know nothing of this and store something by the name of the world alone will find it again in the new one. We cannot change that.
 
 ### 5.6 After a crash
@@ -454,7 +454,10 @@ Named places with direction; `set` on an existing name moves it [AN]. An anchor 
 
 - `spawn.first-spawn-override` with `first-spawn-location`: new players begin at this destination.
 - `spawn.enable-join-destination` with `join-destination`: everybody begins there at every login. `soulworlds.bypass.joinlocation` comes back where they were [PL].
+- With both on, new players begin at the first spawn. Who has the permission still goes to the join destination if their world cannot be entered.
+- A destination that leads nowhere, or where there is no safe place, is named on the console, and the next rule counts: join destination, then where they were or the main spawn.
 - Both off by default. The place is found while the login still runs, so nobody appears somewhere else first.
+- Player limit, entry fee and blacklist do not count for joining: nobody has gone anywhere.
 
 ### 8.3 Joining into a world that is not loaded **[ours]**
 
@@ -462,7 +465,8 @@ The server puts somebody whose world is missing at the main world's spawn. SoulW
 
 - loads the world while the login waits, if it may load by a visit (4.4) or is about to be loaded at the start; at most `spawn.wait-on-join` (5 seconds);
 - otherwise sends the player to the join destination or the main world's spawn, with the inventory that belongs there (14.4). The place in the missing world is kept as last position.
-- does the same if the world they left has been deleted and another one has its name now (5.5).
+- does the same if the world they left has been deleted and another one has its name now (5.5), or if they lack the right to be there (9.1). The main world lets everybody in, because there is nowhere else to go;
+- lets them appear where they were if their world has only got another name.
 
 ### 8.4 Respawning
 
@@ -472,8 +476,10 @@ Which place, in this order [RS] **[O9]**:
 2. **World:** `respawn-world` of the world where the player died; else for a Nether or End world its overworld by name (`spawn.default-respawn-in-overworld`); else the same world (`spawn.default-respawn-within-same-world`); else the server decides.
 3. **Place:** the spawn of that world (`spawn.enforce-respawn-at-world-spawn`, on), or with the setting off a respawn point of the player if it lies there. Around the spawn players are spread as far as the game rule `respawn_radius` says (`spawn.apply-respawn-radius`), not in adventure mode or without a sky.
 
-- `respawn-world` takes a name or a key, no alias [P]. A world that is not loaded: loaded if it may (4.4); else a warning on the console and the server decides [RS].
-- **Leaving the End through its portal counts as respawning** and follows the same rules, unless links of 12.4 say otherwise.
+- A respawn point set by a command or another plugin counts like a bed.
+- A place is looked for when they die, not when they ask to come back: nothing waits then. If none is safe, it is the spawn itself.
+- `respawn-world` takes a name or a key, no alias [P]. A world that is not loaded: loaded if it may (4.4, *later*); else a warning on the console and the server decides [RS].
+- **Leaving the End through its portal counts as respawning** and follows the same rules, unless links of 12.4 say otherwise. Only "the same world" does not count: nobody would get out.
 
 ## 9. Who may go where
 
@@ -982,6 +988,8 @@ Whether the goals can be met depends partly on Soulshale (18.1). They count for 
 | Another `action-type` empties an action that does not fit | a place is no command; it would only fail when somebody enters |
 | `purge` spares beings with a name, tamed ones, and those that carry something of a player | loss of data; a switch includes them |
 | Joining into a world that is not loaded | loss of items: the server would put players at the same place of another world, perhaps into rock |
+| Joining without the right to be in the world one left leads to the main spawn, also after a world was made anew | otherwise the right would only hold for those who come from elsewhere |
+| Whoever leaves an End that belongs to no world is not put back into it | otherwise nobody would get out |
 | `unload-empty-after`, `load-on-visit`, `view-distance`, `simulation-distance`, `usage` | additions, off or without effect by default |
 | One setting for the names of Nether and End | two that must agree would be a trap |
 | A changed language file counts after `reload` | nothing speaks for a restart |

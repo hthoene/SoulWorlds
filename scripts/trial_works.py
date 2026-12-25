@@ -6,8 +6,10 @@ usage: trial_works.py [<trial>...]       build | start | people | travel | rules
                                          links-lava | links-lava-waiting |
                                          links-lava-things | portals | portals-worlds |
                                          portals-things | portals-fill | kept | kept-people |
-                                         kept-refused | beside | editor | cut-<operation>;
-                                         all but beside and editor without
+                                         kept-refused | players-join |
+                                         players-gone | players-beds | players-crash |
+                                         players-respawn | beside | editor |
+                                         cut-<operation>; all but beside and editor without
 
 Servers run side by side. Builds the package with `/worldstrial` first, which tells what no
 command does; SKIP_BUILD=1 takes the one in dist/, and SERVER names the program of the server.
@@ -28,6 +30,7 @@ import time
 import tester
 import trial_kept
 import trial_links
+import trial_players
 import trial_portals
 import trial_rules
 from project import ID, ROOT, TARGET
@@ -332,7 +335,7 @@ def cut(operation):
 def main():
     trials = {"build": trial_build, "start": trial_start, "people": trial_people, "travel": trial_travel}
     trials["rules"] = lambda: trial_rules.rules(Worlds, PLAYER)
-    others = trial_links.TRIALS | trial_portals.TRIALS | trial_kept.TRIALS
+    others = trial_links.TRIALS | trial_portals.TRIALS | trial_kept.TRIALS | trial_players.TRIALS
     for name, trial in others.items():
         trials[name] = lambda trial=trial: trial(Worlds, PLAYER)
     trials["beside"] = lambda: trial_rules.beside(Worlds, PLAYER, os.environ["SOULGUARD"])

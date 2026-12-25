@@ -52,3 +52,9 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
   says, and their name is free at once. `/worlds deleted` lists them, `restore` brings one back, also
   under another name or in exchange for the present world, and `purge-deleted` lets it go.
 - Whoever comes to a world on a vehicle gets its game mode as everybody else.
+- Each player's record says which world they are in and which one their bed is in, by identity: nobody
+  appears in a new world because it has the name of the old one, and a bed is set aside until its world
+  is back. Whoever cannot be where they left the game appears at the main spawn.
+- `spawn.first-spawn-override` and `spawn.enable-join-destination` name where players begin. Those who
+  have died come back at their bed, in the `respawn-world` of the world, the overworld of a Nether or
+  End, or the same world, scattered around its spawn.

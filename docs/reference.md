@@ -657,6 +657,7 @@ Operators have all of them, nobody else has any.
 |---|---|---|
 | `soulworlds.access` | operators | With `.<world>` behind: going to this world, if `world.enforce-access` is on |
 | `soulworlds.bypass.gamemode` | operators | With `.<world>` behind: keeping the own game mode there |
+| `soulworlds.bypass.joinlocation` | operators | Appearing where one has left the game although there is a `spawn.join-destination` |
 | `soulworlds.bypass.playerlimit` | operators | With `.<world>` behind: coming in although the world is full |
 | `soulworlds.core.anchor.create` | operators | `/worlds anchor set` |
 | `soulworlds.core.anchor.delete` | operators | `/worlds anchor delete` |
@@ -762,6 +763,22 @@ How commands understand what is typed.
 | `confirm-mode` | `"enable"` | Who is asked before something that cannot be taken back: "enable" for everybody, "player_only", "disable_command_blocks" and "disable_console" for all but those, or "disable" for nobody. |
 | `use-confirm-otp` | `true` | Whether the answer needs the number of three digits that the question shows. |
 | `confirm-timeout` | `30` | How many seconds a question waits for its answer. |
+
+### `[spawn]`
+
+Where players appear who join and who have died.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `first-spawn-override` | `false` | Whether new players begin at first-spawn-location. |
+| `first-spawn-location` | `""` | A destination, such as "arena", "a:hub" or "e:arena:10,64,-3". |
+| `enable-join-destination` | `false` | Whether everybody begins at join-destination each time they join. Those with soulworlds.bypass.joinlocation appear where they have left. |
+| `join-destination` | `""` | A destination as well. |
+| `wait-on-join` | `5` | How many seconds the login waits at most for a world that is being loaded and for a safe place. After that players appear at the spawn of the main world. |
+| `default-respawn-in-overworld` | `true` | Whether those who have died in a Nether or an End come back in the world it belongs to by its name. The property respawn-world of the world goes first, and beds and respawn anchors before that. |
+| `default-respawn-within-same-world` | `true` | Whether all others come back in the world they have died in. Without it the server decides. |
+| `enforce-respawn-at-world-spawn` | `true` | Whether they come back at its spawn even if they have a respawn point there that does not count where they have died. |
+| `apply-respawn-radius` | `true` | Whether they come back scattered around the spawn, as far as the game rule respawn_radius says. |
 
 ### `[world]`
 

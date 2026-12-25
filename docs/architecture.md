@@ -109,6 +109,7 @@ The shared protection (`soulkit-protect`) and SoulEdit's engine are **not** need
 | `rest` | unloading empty worlds, loading for a visit (4.7) |
 | `travel` | journeys: chunks, safe place, fee, arrival, on top of K6 |
 | `players` | joining, leaving, changing worlds, dying; the only place that writes the player's record |
+| `spawns` | where one appears in each loaded world, for those who cannot ask its owner |
 | `handler` | one file per topic of 10.1 |
 | `needs` | which property, portal or part wakes which handler |
 | `offer` | functions, events and placeholders for others |
@@ -349,22 +350,25 @@ Target: **at most 5 ms at a stretch on the server's thread,** SoulWorlds and Sou
 One value of persistent data on the player. The server saves it in the player's own file together with the inventory, position and respawn point, in one go, and with the chunks the player exchanged something with **[R]**. No file of ours is involved, so a crash gives back an earlier state in which everything fits.
 
 ```
-record, version 1
-  at       identity of the world the player is in
-  bed      identity of the world the respawn point is in
-  wears    whose set the player carries: group or world, and the game mode if modes are separate
-  sets     owner → shares, each packed
-  places   owner → last location
-  beds     identity → respawn point set aside
-  done     number of the last change for everybody that was applied (7.5)
-  before   what such a change replaced, for 24 hours
+version 1, then fields of [number, length, bytes]:
+  1 at       identity and name of the world the player is in
+  2 bed      identity and name of the world the respawn point is in, and the point itself
+  3 beds     the same, once for each respawn point set aside
+  4 places   identity and name of a world, last place there; once for each world
+later, each with a number of its own (SW13, SW14):
+  wears      whose set the player carries: group or world, and the game mode if modes are separate
+  sets       owner → shares, each packed
+  done       number of the last change for everybody that was applied (7.5)
+  before     what such a change replaced, for 24 hours
 ```
 
-- **`at` and `bed` are always kept,** the rest only while the part `inventories` is on. Two identities are 32 bytes.
+- **Fields a version does not know stay as they are,** and so do bytes behind what it knows of one. Only what breaks that needs version 2.
+- **At most 64** beds and 64 places; the oldest goes first.
+- **`at` and `bed` are always kept,** sets only while the part `inventories` is on. Both together take about 120 bytes.
 - **Owner** is the number of a group, never its name, or the identity of a world without a group. So a new world with an old name has no set, and a restored one finds its own.
 - **In memory** the record is one piece of bytes with a table of where each set begins. A set is unpacked only when the player puts it on.
 - **An item is stored in the game's own format** with the data version of the server; the SDK reads items of older versions **[R]**.
-- **A record that cannot be read** is copied under a second key before anything is written, and named on the console. The player keeps what they carry.
+- **A record that cannot be read** is copied under a second key (`record-damaged-1`, never over an earlier one) before anything is written, and named on the console. The player keeps what they carry.
 - **A share that cannot be read** stays as it is; the player gets an empty one and playing on does not replace it.
 
 ### 7.2 The change
@@ -388,11 +392,12 @@ No other plugin, tick or save can come between 1 and 4: all of it is one callbac
 
 The server keeps one respawn point per player: world by name, place. We keep whose world it was:
 
-- `bed` is written when a bed or anchor is used (`PLAYER_SPAWN_CHANGE`) which since events 1.81 also comes for `/spawnpoint` and names the new point **[R]**. It is compared on leaving, because a plugin that sets the point itself causes no event.
-- **A world is deleted:** players in the game whose respawn point is there lose it at once; it moves to `beds`. For others the same happens at the next login, as soon as `bed` is no world of this name any more.
-- **It is restored:** the respawn point comes back, for players in the game at once, for others at the next login, unless they have got a newer one.
-- **Players from the time before SoulWorlds** have no `bed` and `at`. If a world was made after the player's last visit, what the player has there cannot mean it.
-- A respawn point is read from the player's data as text (0.1 ms) and written with `merge_nbt`, `{respawn:{}}` clears it; the player wakes there **[M3]**.
+- **`bed` is compared with the server's point** (`carried::settle`) after each `PLAYER_SPAWN_CHANGE`, on joining and on leaving, because a plugin that sets the point itself causes no event. A point at another block than the noted one is new and belongs to the world of that name now.
+- **A world is gone:** nothing has to be done. The server does not use a point in a world that is not loaded, and keeps it.
+- **Another world has its name:** the point moves to `beds` and the server's is cleared; for players in the game as soon as the world opens (`WORLD_LOAD`), for others at the next login. Until then `core/respawn` does not take it for theirs.
+- **It is back:** the respawn point comes back in the same way, under the name the world has now, unless the player has got a newer one. Then the older one is let go.
+- **Players from the time before SoulWorlds** have no `bed` and `at`. If a world was made after the player's last visit (`made` in `worlds.toml`), they do not appear in it.
+- A respawn point is read from the player's data (0.1 ms) and written with `merge_nbt`, `{respawn:{}}` clears it **[M3]**. When a world opens, it is read only for players whose record has something to do with it.
 - With groups that have beds of their own (`bed_spawn`), the point is a share like others and goes with the set.
 
 ### 7.5 Changes for everybody
@@ -459,9 +464,13 @@ One file per kind in `core/destination`: how it is read and written, its suggest
 
 Soulshale itself puts somebody whose world is not loaded at the main world's spawn, and `PLAYER_SPAWN_LOCATION` names that world (`not_loaded`, `saved_dimension`) **[R]**. So we add only loading for a visit, the join destination and the last position, whose coordinates come from the data read in 7.3. A new world under the old name counts as loaded for the server: only `at` tells the two apart.
 
+How it is done (`plugin/players/joining`): all of it on the login's thread in `PLAYER_PRE_LOGIN`: read, wait for a world that is opening or due at the start, find a safe place in chunks requested for it. Everything together ends after `spawn.wait-on-join`, because the server has four such threads. The answer is kept until `PLAYER_SPAWN_LOCATION`, which only sets it, and counts only if the server's saved world is still the same. `at`, the kept place and the bed are written in `PLAYER_JOIN`.
+
 ### 8.4 Respawning
 
-`PLAYER_RESPAWN_LOCATION` gives what the server found: bed, anchor or neither, and lets us change the place to another loaded world **[R]**. `core/respawn` computes the order of the specification from that and the state. If the world of the death does not allow beds, or the target is not loaded and may not be, the next rule counts. A respawn never waits: a world that has to be loaded for it is asked for when the player dies, not when they click. If it is still not there then, the next rule counts **[A]**.
+`PLAYER_RESPAWN_LOCATION` gives what the server found: bed, anchor or neither, and lets us change the place to another loaded world **[R]**. `core/respawn` computes the order of the specification from that and the state; if the world of the death does not allow beds, or the target is not loaded, the next rule counts. A respawn never waits: the place is looked for in `PLAYER_DEATH`, around the spawn or scattered by `respawn_radius`, and if there is none yet, the spawn itself has to do. Where the server would do the same by itself, it does.
+
+The spawns of all loaded worlds are kept in one table (`spawns`), because only the owner of a world knows its spawn: written when a world opens and in `SPAWN_CHANGE`, read by joining, respawning and things in End portals.
 
 ---
 
@@ -500,8 +509,8 @@ Soulshale itself puts somebody whose world is not loaded at the main world's spa
 | Topic | Events | Awake while |
 |---|---|---|
 | worlds | WORLD_INIT, WORLD_LOAD, WORLD_UNLOAD | always; rare |
-| players | PLAYER_PRE_LOGIN, PLAYER_SPAWN_LOCATION, PLAYER_JOIN, PLAYER_LEAVE, PLAYER_CHANGE_WORLD | always; rare |
-| respawning | PLAYER_RESPAWN_LOCATION, PLAYER_SPAWN_CHANGE | always; rare |
+| players | PLAYER_PRE_LOGIN, PLAYER_SPAWN_LOCATION, PLAYER_JOIN, PLAYER_LEAVE, PLAYER_CHANGE_WORLD, SPAWN_CHANGE | always; rare |
+| respawning | PLAYER_DEATH, PLAYER_RESPAWN_LOCATION, PLAYER_RESPAWN, PLAYER_SPAWN_CHANGE | always; rare |
 | teleports | PLAYER_TELEPORT | `teleport-intercept` is on and access, a limit, a fee or a blacklist is in force somewhere |
 | hunger, healing | food, ENTITY_REGAIN_HEALTH | a loaded world forbids it |
 | fighting | damage between players | a loaded world has `pvp` off |
@@ -713,7 +722,7 @@ Each package is finished by one developer, with its tests, texts, suggestions, r
 |---|---|---|---|
 | **SW8** Work on worlds 2 | clone, regenerate, delete, `deleted`, restore, exchange, `purge-deleted`, limits of `deleted/`, counting (5.4), crash loop. **Done on 2026-12-25**, section 16.7 | `core/{work,kept}`, `plugin/works`, `commands/kept` | SW5, SW6 |
 | **SW9** Rules of a world | game mode, flight, hunger, healing, weather, fighting, difficulty, distances, beings, purging, game rules, border, meta. **Done on 2026-12-25**, section 16.4 | `plugin/{opened,handler}`, `commands/{being,rule}` | M1 |
-| **SW10** The player's record | `at`, `bed`, beds set aside and given back; joining, first spawn, join destination, respawning | `core/{carried,respawn}`, `plugin/players` | M1; SW8 for its last test |
+| **SW10** The player's record | `at`, `bed`, beds set aside and given back; joining, first spawn, join destination, respawning. **Done on 2026-12-25**, section 16.8 | `core/{carried,respawn}`, `plugin/players` | M1; SW8 for its last test |
 | **SW11** Nether and End | links by name and command, journeys, leaving the End, beings. **Done on 2026-12-25**, section 16.5 | `core/link`, `plugin/{travel/portals,handler/links}`, `commands/link` | SW7 |
 | **SW12** Portals | boxes, table, wand, SoulEdit's selection, actions, filling, vehicles and beings, messages. **Done on 2026-12-25**, section 16.6 | `core/portal`, `plugin/{portals,handler/{portals,filling},travel/boxes}`, `commands/portal` | SW7 |
 
@@ -1002,7 +1011,26 @@ The two longest ticks are not alike: removing takes 2.5 s, the look before it ha
 - **T3, T4 in small:** `scripts/measure_files.py 512 4` at a load of 65. Copying 512 MB takes 3.1 s, which is the 200 MB/s of `files.copy-speed` with everything around it; 5 GB would be about 26 s. Its longest tick, 12.5 ms in the median and 69 ms at most, comes when the copy opens; while files are copied ticks are as without. At a load of 94 it was 48 ms, 108 at most. Deleting takes 0.2 s until the answer, purging as long until the last file is gone, both with ticks as without. The full sizes wait for a machine with room for them.
 - **A server at `12956dafd`** needs 100 to 280 ms in a tick for each world it opens, with this work and without it; `e7ca334e7` does not.
 
-### 16.8 Still open
+### 16.8 SW10: the player's record
+
+`scripts/trial_works.py players-join players-gone players-beds players-crash players-respawn` tries, on 2026-12-25 with Soulshale `dev` at `12956dafd`:
+
+| Tried | Result |
+|---|---|
+| First spawn, join destination, the own bed as one, one that leads nowhere, the permission to stay | one appears there and never anywhere else first; without a destination where one was, and the console is told |
+| Joining without the right to be in the world one left | the main spawn; the place is kept |
+| The world is not loaded, or was made anew under the same name | the main spawn; the place in the old one is kept under its identity |
+| The world has another name now; joining right after the start | one appears where one was; the login waits |
+| A respawn point in a world that is made anew and comes back, with the player in the game and away | set aside and given back, or let go for a newer one |
+| Killing the server 0 to 1.5 s after two worlds have changed places, six times | there is one respawn point, with the server or set aside |
+| A record of a later version | is set aside, the player gets in and begins anew |
+| Dying: scattered, not scattered, out of a Nether, at a bed, bed gone, `bed-respawn` off, `respawn-world`, that world not loaded | as the specification says |
+| Leaving an End that belongs to no world | one gets out |
+
+- **Whoever left while riding** and is put somewhere else appears at the old coordinates in the new world, because the server moves the player and not the vehicle. Reported to Soulshale; nothing is built around it.
+- Not tried: respawn anchors, many players joining at once.
+
+### 16.9 Still open
 
 | Assumption | Matters for | Confirmed by |
 |---|---|---|
