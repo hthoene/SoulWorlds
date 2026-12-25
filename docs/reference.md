@@ -7,6 +7,67 @@ Every command, permission and setting of SoulWorlds. How they work together is i
 
 `<name>` has to be typed, `[name]` can be left out.
 
+## Worlds
+
+`/worlds` can also be typed as `/soulworlds`, `/wo`.
+
+### `/worlds generators [--page <page>] [--filter <filter>]`
+
+Lists what can make the terrain of a world.
+
+- `--page`, `-p` – Another page of the list. (a whole number from 1 to 100000)
+- `--filter` – Only lines with this in them. (a part of the text, or a regular expression)
+- Permission: `soulworlds.core.generator`
+
+### `/worlds who [world]`
+
+Names the players in a world.
+
+- `world` – the name, key or alias of a world
+- Permission: `soulworlds.core.list.who`
+
+### `/worlds whoall [--page <page>] [--filter <filter>]`
+
+Names everybody in the game by world.
+
+- `--page`, `-p` – Another page of the list. (a whole number from 1 to 100000)
+- `--filter` – Only lines with this in them. (a part of the text, or a regular expression)
+- Permission: `soulworlds.core.who.all`
+
+### `/worlds list [--raw] [--page <page>] [--filter <filter>]`
+
+Lists all worlds, loaded or not.
+
+- `--raw` – Names instead of aliases.
+- `--page`, `-p` – Another page of the list. (a whole number from 1 to 100000)
+- `--filter` – Only lines with this in them. (a part of the text, or a regular expression)
+- Permission: `soulworlds.core.list.worlds`
+
+## Properties
+
+Each world has its own. [Below](#properties-of-worlds) is what there is.
+
+`/worlds` can also be typed as `/soulworlds`, `/wo`.
+
+### `/worlds modify [world] <action> <property> [value]`
+
+Changes a property of a world.
+
+- `world` – the name, key or alias of a world
+- `action` – one of: set, add, remove, reset
+- `property` – the name of a property
+- `value` – what it shall be; for a list values with commas between them
+- Permission: `soulworlds.core.modify`
+
+### `/worlds info [world] [--page <page>] [--filter <filter>]`
+
+Shows what is known about a world, and its properties.
+
+- `world` – the name, key or alias of a world
+- `--page`, `-p` – Another page of the list. (a whole number from 1 to 100000)
+- `--filter` – Only lines with this in them. (a part of the text, or a regular expression)
+- Permission: `soulworlds.core.info`
+
 ## Administration
 
 `/worlds` can also be typed as `/soulworlds`, `/wo`.
@@ -18,6 +79,29 @@ Shows a setting of config.toml, or sets it.
 - `setting` – a setting such as messages.prefix
 - `value` – a text up to the end of the line
 - Permission: `soulworlds.core.config`
+
+### `/worlds confirm [number]`
+
+Agrees to what a command has asked.
+
+- `number` – a whole number from 100 to 999
+- Permission: `soulworlds.core.confirm`
+
+### `/worlds debug [level]`
+
+Shows what helps to look for a mistake, or sets how much the console is told.
+
+- `level` – a whole number from 0 to 3
+- Permission: `soulworlds.core.debug`
+
+### `/worlds help [command] [number] [--page <page>]`
+
+Lists all commands, or explains one.
+
+- `command` – the name of a command
+- `number` – a whole number from 1 to 100000
+- `--page`, `-p` – Another page of the list. (a whole number from 1 to 100000)
+- Permission: `soulworlds.help`
 
 ### `/worlds reload`
 
@@ -31,6 +115,42 @@ Shows version and origin of SoulWorlds.
 
 - Permission: `soulworlds.core.version`
 
+## Properties of worlds
+
+`/worlds modify [world] set <property> <value>` changes one, `add` and `remove` change a list, and
+`reset` takes the default again. They are in `plugins/soulworlds/worlds.toml`.
+
+| Property | Default | What it does |
+|---|---|---|
+| `alias` |  | The name players see, with colours such as &a or &#ffaa00. |
+| `hidden` | `false` | Whether the world is left out of lists for players and in front of their messages. |
+| `gamemode` | `survival` | The game mode everybody gets who arrives. |
+| `difficulty` | `@unset` | How hard it is. @unset: as the server says. |
+| `pvp` | `true` | Whether players can hurt each other. |
+| `allow-flight` | `false` | Whether players may fly in other modes than creative and spectator. |
+| `hunger` | `true` | Whether players get hungry. |
+| `auto-heal` | `true` | Whether health comes back by itself in peaceful. |
+| `allow-weather` | `true` | Whether there is rain, snow and thunder. |
+| `allow-advancement-grant` | `true` | Whether advancements can be earned here. |
+| `player-limit` | `-1` | How many players may be here at a time. -1: any number. |
+| `world-blacklist` |  | Worlds nobody can go to from here. |
+| `entryfee-enabled` | `false` | Whether coming here costs something. |
+| `entryfee-amount` | `0` | How much of it. |
+| `entryfee-currency` | `@economy` | What is paid with: @economy for money, or an item such as minecraft:diamond. |
+| `respawn-world` |  | The world somebody comes back in who has died here, by name or key. Empty: the settings decide. |
+| `bed-respawn` | `true` | Whether somebody who has died here comes back at their bed. |
+| `anchor-respawn` | `true` | Whether somebody who has died here comes back at their respawn anchor. |
+| `adjust-spawn` | `true` | Whether an unsafe spawn is moved to the nearest safe place. |
+| `portal-form` | `all` | Which of the game's portals can be lit or completed here: all, none, nether or end. |
+| `scale` | `@unset` | What one block here is worth on the way through a Nether portal. @unset: 8 in a Nether, 1 elsewhere. |
+| `auto-load` | `true` | Whether the world is loaded when the server starts. |
+| `unload-empty-after` | `0` | Minutes without players, and without chunks a plugin or an operator holds, until the world is unloaded. Its clocks stand still then, and nothing grows. 0: never. |
+| `load-on-visit` | `auto` | Whether somebody who wants to go there loads the world: true, false, or auto for yes if it was unloaded because it was empty. |
+| `keep-spawn-in-memory` | `true` | Kept as it is, without effect: the game holds no chunks at the spawn any more. |
+| `view-distance` | `0` | How many chunks far players see. 0: as the server says. |
+| `simulation-distance` | `0` | How many chunks around players are alive. 0: as the server says. |
+
+
 ## Permissions
 
 Operators have all of them, nobody else has any.
@@ -38,8 +158,17 @@ Operators have all of them, nobody else has any.
 | Permission | Default | Allows |
 |---|---|---|
 | `soulworlds.core.config` | operators | `/worlds config` |
+| `soulworlds.core.confirm` | operators | `/worlds confirm` |
+| `soulworlds.core.debug` | operators | `/worlds debug` |
+| `soulworlds.core.generator` | operators | `/worlds generators` |
+| `soulworlds.core.info` | operators | `/worlds info` |
+| `soulworlds.core.list.who` | operators | `/worlds who` |
+| `soulworlds.core.list.worlds` | operators | `/worlds list` |
+| `soulworlds.core.modify` | operators | `/worlds modify` |
 | `soulworlds.core.reload` | operators | `/worlds reload` |
 | `soulworlds.core.version` | operators | `/worlds version` |
+| `soulworlds.core.who.all` | operators | `/worlds whoall` |
+| `soulworlds.help` | operators | `/worlds help` |
 
 ## Settings
 
@@ -61,6 +190,9 @@ How commands understand what is typed.
 | Setting | Default | What it does |
 |---|---|---|
 | `resolve-alias-name` | `true` | Whether a world can be named by its alias as well. |
+| `confirm-mode` | `"enable"` | Who is asked before something that cannot be taken back: "enable" for everybody, "player_only", "disable_command_blocks" and "disable_console" for all but those, or "disable" for nobody. |
+| `use-confirm-otp` | `true` | Whether the answer needs the number of three digits that the question shows. |
+| `confirm-timeout` | `30` | How many seconds a question waits for its answer. |
 
 ### `[messages]`
 
@@ -82,6 +214,14 @@ The colours of messages. Each is black, dark_blue, dark_green, dark_aqua, dark_r
 | `command` | `"#e6b04a"` | Commands and words to type or click. |
 | `separator` | `"dark_gray"` | What separates parts: the sign behind the name, dots, arrows beside pages. |
 | `error` | `"red"` | Refusals and mistakes. The faulty word is underlined as well. |
+
+### `[misc]`
+
+What fits nowhere else.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `global-debug` | `0` | What the console is told, to look for a mistake. 0: nothing. 1: which worlds change. 2: also which handlers are awake then. 3: also when worlds.toml is written. |
 
 ---
 

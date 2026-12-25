@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use soulkit::files::Problem;
 use soulkit::state::Follow as _;
+use soulkit_server::sdk::info;
 use soulkit_server::{Soon, Texts, Wait, Wake};
 use soulworlds_core::store::{Configured, FILE, Files, Known, Renewed};
 use soulworlds_core::view::{Need, View};
@@ -40,9 +41,13 @@ impl Worlds {
         let saving = Soon::new(FILE, WAIT, move || {
             // The console has said so, and a repaired file is written after it has been read.
             if file.read().is_closed {
-                return Ok(());
+                return io::Result::Ok(());
             }
-            file.save()
+            file.save()?;
+            if file.read().settings.misc.global_debug > 2 {
+                info!("{FILE} is written");
+            }
+            Ok(())
         });
         let worlds = Self {
             known,
@@ -66,11 +71,44 @@ impl Worlds {
 
     /// Changes the worlds, from any thread. `edit` gets the newest ones and must neither call the
     /// server nor change them another time. The file follows within a second.
-    #[allow(dead_code, reason = "the first operation on worlds changes them")]
     pub fn change<R>(&self, edit: impl FnOnce(&mut View) -> R) -> R {
+        let level = self.read().settings.misc.global_debug;
+        let before = (level > 0).then(|| self.view());
         let result = self.known.change(edit);
+        if let Some(before) = before {
+            self.tell_changes(&before, level);
+        }
         self.saving.ask();
         result
+    }
+
+    /// Writes for an operator who looks for a mistake what a change has done, and perhaps what others
+    /// have changed at the same moment.
+    fn tell_changes(&self, before: &View, level: u32) {
+        let now = self.view();
+        for world in now.worlds() {
+            let old = before.get(&world.entry.key);
+            let is_same = old.is_some_and(|old| {
+                Arc::ptr_eq(&old.entry, &world.entry) && old.status == world.status
+            });
+            if !is_same {
+                info!("{} has changed, {:?}", world.entry.key, world.status);
+            }
+        }
+        for world in before.worlds() {
+            if now.get(&world.entry.key).is_none() {
+                info!("{} is not known any more", world.entry.key);
+            }
+        }
+        if level > 1 {
+            info!("handlers awake: {:?}", self.awake());
+        }
+    }
+
+    /// The topics of the handlers that are awake.
+    pub fn awake(&self) -> Vec<String> {
+        let awake = self.known.follow().0.awake();
+        awake.map(|need| format!("{need:?}")).collect()
     }
 
     /// Writes what has changed. When this returns, it is on the disk. Beside the tick only.

@@ -211,6 +211,7 @@ An idle world costs a little of every tick and some megabytes (18.3). Servers wi
 > **`/worlds generators [--page] [--filter]`** · `soulworlds.core.generator` · rare · any
 
 - Lists the generators of plugins on this server and Soulshale's own.
+- Soulshale does not tell yet which generators plugins have registered. Until it does, the list has Soulshale's own ones and says so in its last line.
 - Soulshale has a `void` generator built in; the original needs another plugin or a flat world without layers [CR].
 - Generators of Java plugins (`Terra`, `VoidGen` …) work where Soulshale's layer for them runs; the name is the plugin's as in the original. A name without a colon is looked up among native ones first.
 - **Flat worlds with layers of one's own and worlds of a single biome** wait for Soulshale: a plugin can only name the ready-made flat world. We could bring a generator of our own, but such a world would then need SoulWorlds for ever, although every other server can open it with Vanilla's settings.
@@ -319,6 +320,8 @@ A name can mean several worlds one after another. Everything that belongs to a *
 > **`/worlds info [world] [--page] [--filter]`** · `soulworlds.core.info` · common · world
 
 `set` for one value, `add` and `remove` for lists, `reset` for the default. A change applies at once and is on the disk within a second. All from [P] unless stated otherwise.
+
+`info` shows what is known about a world (key, id, state, seed, environment, generator) and all its properties, in the order of the original. The spawn joins with travel, since only the thread a world belongs to may read it.
 
 | Property | Values | Default | | What it does |
 |---|---|---|---|---|
@@ -527,6 +530,7 @@ Which place, in this order [RS] **[O9]**:
 > **`/worlds help [command]`**, **`version`**, **`reload`**, **`config <setting> [value]`**, **`debug [0–3]`** · `soulworlds.help`, `soulworlds.core.<version | reload | config | debug>` · common · any
 
 - `list` shows aliases, `--raw` names; unloaded worlds are marked. Players who are vanished for the sender are left out of `who`.
+- `debug` alone shows version, worlds and which handlers are awake. With a number it sets `misc.global-debug`: 1 names changed worlds on the console, 2 also the handlers awake, 3 also each writing of `worlds.toml`.
 - `/worlds usage` **[ours]**, `soulworlds.core.info`: for each loaded world players, loaded chunks, beings, its share of the tick and its size on the disk. The size is counted beside the tick. It answers "which world makes the server slow", for which people take other tools today. *Later* for the share of the tick, if Soulshale does not give it.
 - **`dumps`** uploads settings and logs to services on the internet in the original. Ours writes a file into the plugin's folder and leaves out secrets and addresses; what is done with it is up to the operator. *Later.*
 

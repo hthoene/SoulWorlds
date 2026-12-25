@@ -5,6 +5,7 @@
 mod handler;
 mod needs;
 mod plugin;
+mod server;
 mod worlds;
 
 soulkit_server::sdk::export_plugin!(concurrent plugin::SoulWorlds);

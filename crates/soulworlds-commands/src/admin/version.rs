@@ -1,5 +1,6 @@
 //! `/worlds version`: which build of the plugin runs on which server, and what it is.
 
+use soulkit::command::About;
 use soulkit::message::{Click, Message, Tone};
 
 use crate::{Command, WORLDS};
@@ -7,14 +8,9 @@ use crate::{Command, WORLDS};
 const LINK: &str = env!("CARGO_PKG_REPOSITORY");
 
 pub const COMMAND: Command = Command::new(&["version"], "soulworlds.core.version", |_, call| {
-    let about = call.about();
-    let version = Message::new("admin.version.version")
-        .arg(about.version)
-        .arg(about.format.to_string())
-        .arg(about.server);
     let link = Message::text(LINK).tone(Tone::Accent).click(Click::Copy(LINK.to_owned()));
     Ok(vec![
-        version,
+        of(&call.about()),
         Message::new("admin.version.about"),
         Message::new("admin.version.link").arg(link),
     ]
@@ -23,12 +19,20 @@ pub const COMMAND: Command = Command::new(&["version"], "soulworlds.core.version
 .within(&WORLDS)
 .text("admin.version");
 
+/// Version, build and server on one line.
+pub(super) fn of(about: &About) -> Message {
+    Message::new("admin.version.version")
+        .arg(&*about.version)
+        .arg(about.format)
+        .arg(&*about.server)
+}
+
 #[cfg(test)]
 mod tests {
     use soulkit::testing::{Somebody, type_line};
 
     use crate::COMMANDS;
-    use crate::tests::{english, seen};
+    use crate::testing::{english, seen};
 
     #[test]
     fn it_names_version_build_and_server_to_those_with_the_permission() {

@@ -1,7 +1,7 @@
 //! The settings of `config.toml`. A new one is an entry here; the file, its comments, its checks and
 //! the defaults come from that.
 
-use soulkit::config::{Colors, List, Rule, Section, Switch, Value};
+use soulkit::config::{Choice, Colors, List, Rule, Section, Switch, Value, Whole};
 use soulkit::files::Problem;
 use soulkit::message::Message;
 use soulkit::{message_settings, settings};
@@ -19,6 +19,7 @@ settings! {
         command: Typing,
         messages: Messages,
         colors: Colors,
+        misc: Misc,
     }
 }
 
@@ -39,6 +40,46 @@ settings! {
     pub struct Typing {
         /// Whether a world can be named by its alias as well.
         resolve_alias_name: bool = true => Switch,
+        /// Who is asked before something that cannot be taken back: "enable" for everybody,
+        /// "player_only", "disable_command_blocks" and "disable_console" for all but those, or
+        /// "disable" for nobody.
+        confirm_mode: ConfirmMode = ConfirmMode::Everybody => CONFIRM_MODES,
+        /// Whether the answer needs the number of three digits that the question shows.
+        use_confirm_otp: bool = true => Switch,
+        /// How many seconds a question waits for its answer.
+        confirm_timeout: u32 = 30 => Whole(1, 3600),
+    }
+}
+
+/// Who is asked before something that cannot be taken back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConfirmMode {
+    /// Everybody.
+    Everybody,
+    /// Only players.
+    Players,
+    /// Everybody but command blocks.
+    NotBlocks,
+    /// Everybody but the console.
+    NotConsole,
+    /// Nobody.
+    Nobody,
+}
+
+const CONFIRM_MODES: Choice<ConfirmMode> = Choice(&[
+    ("enable", ConfirmMode::Everybody),
+    ("player_only", ConfirmMode::Players),
+    ("disable_command_blocks", ConfirmMode::NotBlocks),
+    ("disable_console", ConfirmMode::NotConsole),
+    ("disable", ConfirmMode::Nobody),
+]);
+
+settings! {
+    /// What fits nowhere else.
+    pub struct Misc {
+        /// What the console is told, to look for a mistake. 0: nothing. 1: which worlds change.
+        /// 2: also which handlers are awake then. 3: also when worlds.toml is written.
+        global_debug: u32 = 0 => Whole(0, 3),
     }
 }
 

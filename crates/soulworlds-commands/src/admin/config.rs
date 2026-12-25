@@ -79,7 +79,7 @@ mod tests {
     use soulkit::testing::{Somebody, complete_line, type_line};
 
     use crate::COMMANDS;
-    use crate::tests::{english, seen};
+    use crate::testing::{english, seen};
 
     #[test]
     fn it_shows_sets_and_explains() {
