@@ -1,0 +1,21 @@
+[package]
+name = "soulworlds"
+description = "The SoulWorlds plugin: connects commands and rules to a Soulshale server."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+soulkit = { workspace = true, features = ["commands", "config"] }
+soulkit-server.workspace = true
+soulworlds-commands.workspace = true
+soulworlds-core.workspace = true
+
+[lints]
+workspace = true

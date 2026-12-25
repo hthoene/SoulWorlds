@@ -1,0 +1,6 @@
+{
+  "soulworlds.admin.version.about": "Many worlds on one Soulshale server.",
+  "soulworlds.admin.version.help": "Shows version and origin of SoulWorlds.",
+  "soulworlds.admin.version.link": "Source and guides: %s",
+  "soulworlds.admin.version.version": "Version %s, %s, on %s"
+}

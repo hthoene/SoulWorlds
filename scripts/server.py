@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""A real Soulshale server with this plugin, in a new world below target/server.
+
+usage: server.py run                      starts it with its console; `stop` ends it
+       server.py test                     commands and settings, on servers side by side
+       server.py measure <command>...     tick time and peak memory after each command
+
+Builds the package first; SKIP_BUILD=1 uses the one in dist/, such as that of a release. `test` runs
+fewer servers on a busy machine and SERVERS=<n> at most. The server is the release of Soulshale the
+plugin needs, or the program SERVER names. By starting the server you accept Minecraft's EULA
+(https://aka.ms/MinecraftEULA). `measure` needs Linux.
+"""
+
+import functools
+import hashlib
+import os
+import pathlib
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+
+from project import ID, ROOT, TARGET, VERSION
+from side_by_side import claimed, free_port, launched, share_out, unpacked_once
+
+# The release of Soulshale the plugin needs, with the SHA-256 of its programs.
+RELEASE = "0.1.0-beta.39"
+GAME = "26.4.1"
+BUILDS = {
+    ("Linux", "x86_64"): ("linux-x86_64-gnu", "707b0efe4b9279966cfadf1fce92de9132593a3b30dc22ce1ed2e01c07f987d4"),
+    ("Linux", "aarch64"): ("linux-aarch64-gnu", "21b9d6bf865629d586b512fb4ef2f5088d69dea4534636105a64588a8a8efd02"),
+    ("Darwin", "arm64"): ("macos-aarch64", "ce3de8419a689b6ddeb1e8a738ed69d31c1e0242f2c96eb3e211d862efe16a52"),
+    ("Darwin", "x86_64"): ("macos-x86_64", "ff57383f2ddebff1b2331afbdd420784cc4b03f5a9c05d28a0b80f1cc5d271b7"),
+}
+# Nobody is thrown out for typing fast: how fast that is counts in ticks, which a busy machine has few of.
+SETTINGS = """online-mode=false
+level-type=minecraft\\:flat
+level-seed=1
+gamemode=creative
+allow-flight=true
+spawn-protection=0
+spawn-monsters=false
+max-tick-time=-1
+chat-spam-threshold-seconds=0
+command-spam-threshold-seconds=0
+pause-when-empty-seconds=-1
+max-players=1000
+"""
+CACHE = pathlib.Path(os.environ.get("XDG_CACHE_HOME") or pathlib.Path.home() / ".cache") / "soulshale-plugin-tools"
+START_SECONDS = 120
+STOP_SECONDS = 60
+# On a loaded machine a server stands still for a while. So much longer than expected is waited for
+# what has to come.
+PATIENCE = 4
+
+
+@functools.cache
+def server_program():
+    """The server of the variable SERVER, or the release, downloaded once and checked."""
+    if named := os.environ.get("SERVER"):
+        return pathlib.Path(named).resolve(strict=True)
+    key = (platform.system(), platform.machine())
+    if key not in BUILDS:
+        sys.exit(f"no server build for {key}; name a program with SERVER=<path>")
+    build, sha256 = BUILDS[key]
+    name = f"soulshale-{RELEASE}-mc{GAME}-{build}"
+    program = CACHE / name
+    if program.exists():
+        return program
+    url = f"https://github.com/hthoene/soulshale/releases/download/v{RELEASE}%2Bmc{GAME}/{name}"
+    print(f"downloading {url}", flush=True)
+    try:
+        with urllib.request.urlopen(url) as answer:
+            content = answer.read()
+    except urllib.error.URLError as error:
+        sys.exit(f"{name} cannot be downloaded ({error}); name a program with SERVER=<path>")
+    if hashlib.sha256(content).hexdigest() != sha256:
+        sys.exit(f"{name}: the download has another SHA-256 than expected")
+    CACHE.mkdir(parents=True, exist_ok=True)
+    part = CACHE / f"part-{os.getpid()}"
+    part.write_bytes(content)
+    part.chmod(0o755)
+    part.replace(program)
+    return program
+
+
+class Server:
+    """A running server; its console output is kept in console.log and in `lines`."""
+
+    def __init__(self, console=False, trial="", files=None):
+        """Servers side by side are a `trial` each. `files` are those of the plugin by name, such as
+        config.toml."""
+        self.folder = TARGET / "server" / f"native{trial}"
+        claimed(self.folder).close()
+        # Everything is new but Minecraft's data, which is unpacked once for all servers.
+        shutil.rmtree(self.folder, ignore_errors=True)
+        unpacked_once(self.folder, CACHE, GAME)
+        own = self.folder / "plugins" / ID
+        own.mkdir(parents=True)
+        shutil.copy(ROOT / "dist" / f"{ID}.soul", own.parent)
+        for name, text in (files or {}).items():
+            (own / name).write_text(text)
+        self.port = 25565 if console else free_port(CACHE)
+        (self.folder / "eula.txt").write_text("eula=true\n")
+        (self.folder / "server.properties").write_text(f"server-port={self.port}\n{SETTINGS}")
+        self.start(console)
+
+    def start(self, console=False):
+        """Starts it with everything as it is, also after `stop`."""
+        self.lines = []
+        self.news = threading.Condition()
+        self.process = launched(self.folder, [server_program()], console)
+        if not console:
+            threading.Thread(target=self.read, daemon=True).start()
+            self.wait_for(r"Done \(", START_SECONDS)
+
+    def read(self):
+        with open(self.folder / "console.log", "w") as log:
+            for line in self.process.stdout:
+                line = re.sub(r"\x1b\[[0-9;]*m", "", line.rstrip())
+                print(line, file=log, flush=True)
+                with self.news:
+                    self.lines.append(line)
+                    self.news.notify_all()
+
+    def wait_for(self, pattern, seconds, start=0):
+        """The first line from `start` on that matches."""
+
+        def find():
+            return next((l for l in self.lines[start:] if re.search(pattern, l)), None)
+
+        with self.news:
+            if self.news.wait_for(find, seconds * PATIENCE):
+                return find()
+        self.process.kill()
+        tail = "\n".join(self.lines[-30:])
+        sys.exit(f"no line like {pattern!r} within {seconds} s:\n{tail}")
+
+    def say(self, command):
+        self.process.stdin.write(command + "\n")
+        self.process.stdin.flush()
+
+    def ask(self, command, pattern, seconds=10):
+        start = len(self.lines)
+        self.say(command)
+        return self.wait_for(pattern, seconds, start)
+
+    def stop(self):
+        self.process.stdin.write("stop\n")
+        self.process.stdin.flush()
+        try:
+            code = self.process.wait(STOP_SECONDS)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            sys.exit(f"the server did not stop within {STOP_SECONDS} s")
+        if code:
+            sys.exit(f"the server ended with {code}, see {self.folder / 'console.log'}")
+
+    def kill(self):
+        """Ends it at once, as a crash does: nothing more is saved."""
+        self.process.kill()
+        self.process.wait(STOP_SECONDS)
+
+    def memory_mb(self, field):
+        status = pathlib.Path(f"/proc/{self.process.pid}/status").read_text()
+        return int(re.search(rf"{field}:\s+(\d+)", status)[1]) // 1024
+
+    def reset_peak(self):
+        pathlib.Path(f"/proc/{self.process.pid}/clear_refs").write_text("5")
+
+
+def report(*words):
+    # In one piece, since several servers are tried at the same time.
+    sys.stdout.write(" ".join(str(word) for word in words) + "\n")
+    sys.stdout.flush()
+
+
+def test():
+    def one(_kind, _number, tasks):
+        for _, trial in tasks:
+            trial()
+
+    # Each on servers of its own.
+    kinds = {trial.__name__: {trial.__name__: trial} for trial in (test_build, test_settings)}
+    failed = share_out(kinds, one, TARGET / "server/took-test.json")
+    for kind, _, error in failed:
+        report("FAILED", f"{kind}:", error)
+    if failed:
+        sys.exit(1)
+
+
+def test_build():
+    server = Server(trial="-build")
+    version = rf"Version {re.escape(VERSION)}, native, on Soulshale \S+ for Minecraft \d"
+    for name in ("worlds", "soulworlds", "wo"):
+        report("ok ", server.ask(f"{name} version", version))
+    report("ok ", server.ask("worlds version", "https://github.com/hthoene/SoulWorlds"))
+    # A text of the library, and the marked line.
+    report("ok ", server.ask("worlds version nonsense", "worlds version nonsense ← here"))
+    settings = (server.folder / "plugins" / ID / "config.toml").read_text()
+    for line in ("short-names = true", 'prefix = "SoulWorlds"', 'name = "#e6b04a"'):
+        if f"\n{line}\n" not in settings:
+            sys.exit(f"config.toml lacks {line}:\n{settings}")
+    server.stop()
+    server.start()
+    report("ok ", server.ask("worlds version", version))
+    server.stop()
+    report("ok ", "stopped")
+
+
+def test_settings():
+    """A setting that takes a name away, and a mistake that holds up nothing."""
+    text = '[commands]\nshort-names = false\n[colors]\nvalue = "reddish"\n'
+    server = Server(trial="-settings", files={"config.toml": text})
+    report("ok ", server.wait_for(r"config\.toml:\d+: colors\.value", 10))
+    report("ok ", server.ask("wo version", "Unknown or incomplete command"))
+    report("ok ", server.ask("worlds version", "Version "))
+    server.stop()
+
+
+def measure(commands):
+    server = Server()
+    for command in commands:
+        server.reset_peak()
+        before = server.memory_mb("VmRSS")
+        start = len(server.lines)
+        server.process.stdin.write(command + "\n")
+        server.process.stdin.flush()
+        # `tick query` covers the last 100 ticks, so they shall all be ticks after the command.
+        time.sleep(5.5)
+        for line in server.lines[start:]:
+            print("   ", line)
+        ticks = server.ask("tick query", r"[Pp]ercentiles")
+        print(f"{command}: {ticks.split(': ', 1)[1]}")
+        print(f"{command}: peak memory {server.memory_mb('VmHWM')} MiB, {before} MiB before", flush=True)
+    server.stop()
+
+
+def main():
+    match sys.argv[1:]:
+        case ["run" | "test" as mode]:
+            commands = []
+        case ["measure" as mode, *commands] if commands:
+            pass
+        case _:
+            sys.exit(__doc__)
+    # Once for all servers that start side by side, and before the build takes its time.
+    server_program()
+    if not os.environ.get("SKIP_BUILD"):
+        subprocess.run([ROOT / "scripts/package.sh", "--native"], check=True)
+    if mode == "run":
+        Server(console=True).process.wait()
+    elif mode == "test":
+        test()
+    else:
+        measure(commands)
+
+
+if __name__ == "__main__":
+    main()
