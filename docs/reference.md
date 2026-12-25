@@ -65,42 +65,6 @@ Unloads a world. It stays known.
 - `--no-save` – What has changed since the last save is lost.
 - Permission: `soulworlds.core.unload`
 
-## Lists
-
-`/worlds` can also be typed as `/soulworlds`, `/wo`.
-
-### `/worlds generators [--page <page>] [--filter <filter>]`
-
-Lists what can make the terrain of a world.
-
-- `--page`, `-p` – Another page of the list. (a whole number from 1 to 100000)
-- `--filter` – Only lines with this in them. (a part of the text, or a regular expression)
-- Permission: `soulworlds.core.generator`
-
-### `/worlds who [world]`
-
-Names the players in a world.
-
-- `world` – the name, key or alias of a world
-- Permission: `soulworlds.core.list.who`
-
-### `/worlds whoall [--page <page>] [--filter <filter>]`
-
-Names everybody in the game by world.
-
-- `--page`, `-p` – Another page of the list. (a whole number from 1 to 100000)
-- `--filter` – Only lines with this in them. (a part of the text, or a regular expression)
-- Permission: `soulworlds.core.who.all`
-
-### `/worlds list [--raw] [--page <page>] [--filter <filter>]`
-
-Lists all worlds, loaded or not.
-
-- `--raw` – Names instead of aliases.
-- `--page`, `-p` – Another page of the list. (a whole number from 1 to 100000)
-- `--filter` – Only lines with this in them. (a part of the text, or a regular expression)
-- Permission: `soulworlds.core.list.worlds`
-
 ## Travel
 
 A destination is one of these:
@@ -171,6 +135,42 @@ Takes you or others to a world or another destination.
 - `destination` – a world, or a destination such as w:arena:n, a:hub, e:arena:10,64,-3, pl:Kim or r:@self
 - `--unsafe` – Goes there also if it is not safe.
 - Permission: `soulworlds.teleport.self.w`, depends on the arguments
+
+## Lists
+
+`/worlds` can also be typed as `/soulworlds`, `/wo`.
+
+### `/worlds generators [--page <page>] [--filter <filter>]`
+
+Lists what can make the terrain of a world.
+
+- `--page`, `-p` – Another page of the list. (a whole number from 1 to 100000)
+- `--filter` – Only lines with this in them. (a part of the text, or a regular expression)
+- Permission: `soulworlds.core.generator`
+
+### `/worlds who [world]`
+
+Names the players in a world.
+
+- `world` – the name, key or alias of a world
+- Permission: `soulworlds.core.list.who`
+
+### `/worlds whoall [--page <page>] [--filter <filter>]`
+
+Names everybody in the game by world.
+
+- `--page`, `-p` – Another page of the list. (a whole number from 1 to 100000)
+- `--filter` – Only lines with this in them. (a part of the text, or a regular expression)
+- Permission: `soulworlds.core.who.all`
+
+### `/worlds list [--raw] [--page <page>] [--filter <filter>]`
+
+Lists all worlds, loaded or not.
+
+- `--raw` – Names instead of aliases.
+- `--page`, `-p` – Another page of the list. (a whole number from 1 to 100000)
+- `--filter` – Only lines with this in them. (a part of the text, or a regular expression)
+- Permission: `soulworlds.core.list.worlds`
 
 ## Properties
 
@@ -305,10 +305,10 @@ Operators have all of them, nobody else has any.
 | `soulworlds.core.modify` | operators | `/worlds modify` |
 | `soulworlds.core.reload` | operators | `/worlds reload` |
 | `soulworlds.core.remove` | operators | `/worlds remove` |
-| `soulworlds.core.unload` | operators | `/worlds unload` |
 | `soulworlds.core.spawn.other` | operators | The same for others |
 | `soulworlds.core.spawn.self` | operators | `/worlds spawn`, `/worlds spawn`, with finer permissions also `.<world>` |
 | `soulworlds.core.spawn.set` | operators | `/worlds setspawn` |
+| `soulworlds.core.unload` | operators | `/worlds unload` |
 | `soulworlds.core.version` | operators | `/worlds version` |
 | `soulworlds.core.who.all` | operators | `/worlds whoall` |
 | `soulworlds.exempt` | operators | With `.<world>` behind: paying no entry fee |
