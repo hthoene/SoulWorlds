@@ -30,3 +30,8 @@ rustix.workspace = true
 
 [lints]
 workspace = true
+
+# Another plugin, for the trials.
+[[example]]
+name = "neighbour"
+crate-type = ["cdylib"]

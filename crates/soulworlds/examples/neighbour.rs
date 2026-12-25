@@ -1,0 +1,127 @@
+//! Another plugin on the server, for `scripts/trial_outside.py`. It uses what `soulworlds-api` offers
+//! and nothing else, claims the worlds `round_*` and writes every event of SoulWorlds to the
+//! console: `heard <what> <world>…`. Its command has answers that begin with `neighbour: `:
+//!
+//! - `/neighbour refuse <what> <world>` refuses that from now on, with a reason; without words, nothing
+//! - `/neighbour sleep <milliseconds>`: so long it thinks about each question
+//! - `/neighbour read <player|nobody> <text>` answers the text with its placeholders replaced
+//! - `/neighbour create <world>`: a flat world beside the others
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
+
+use soulkit_api::sdk::abi::worlds::environment;
+use soulkit_api::sdk::prelude::*;
+use soulkit_api::sdk::{Concurrent, ConcurrentPlugin, Error, export_plugin, info, services};
+use soulworlds_api::{
+    ASK, Claim, PORTAL, PROPERTY, TRAVEL, WORLD, World as Named, claim_worlds, refuse,
+};
+
+/// The plugin.
+#[derive(Default)]
+struct Neighbour {
+    /// What is refused, `delete arena`.
+    refused: Mutex<String>,
+    /// How long it thinks, in milliseconds.
+    sleeps: AtomicU64,
+}
+
+fn named(world: Option<&Named>) -> String {
+    let named = |world: &Named| format!("{} {:?}", world.name, world.identity.map(Uuid::to_u128));
+    world.map_or_else(|| "nothing".to_owned(), named)
+}
+
+impl Neighbour {
+    fn answer(&self, line: &str) -> Result<String> {
+        let (what, rest) = line.split_once(' ').unwrap_or((line, ""));
+        match what {
+            "refuse" => {
+                let mut refused = self.refused.lock().unwrap_or_else(PoisonError::into_inner);
+                rest.clone_into(&mut refused);
+                Ok(format!("refuses {rest}"))
+            }
+            "sleep" => {
+                self.sleeps
+                    .store(rest.parse().unwrap_or_default(), Ordering::Relaxed);
+                Ok(format!("sleeps {rest}"))
+            }
+            "read" => {
+                let (name, text) = rest.split_once(' ').unwrap_or((rest, ""));
+                let player = match name {
+                    "nobody" => None,
+                    name => Some(Player::find(name)?.uuid()),
+                };
+                services::resolve_placeholders(player, text)
+            }
+            "create" => {
+                World::create(rest, environment::NORMAL, "flat", Some(1))?;
+                Ok(format!("created {rest}"))
+            }
+            _ => Ok(format!("unknown: {what}")),
+        }
+    }
+}
+
+impl ConcurrentPlugin for Neighbour {
+    fn load(load: &mut Load<Self, Concurrent>) -> Result<Self> {
+        ASK.listen(load, |this: &Self, ctx, asked| {
+            let what = format!("{} {}", asked.what, asked.name);
+            info!("asked {what} from {}", named(asked.from.as_ref()));
+            std::thread::sleep(Duration::from_millis(this.sleeps.load(Ordering::Relaxed)));
+            let refused = this.refused.lock().unwrap_or_else(PoisonError::into_inner);
+            let is_refused = *refused == what;
+            drop(refused);
+            if is_refused {
+                refuse(ctx, asked, "A match is on.");
+            }
+            Ok(())
+        })?;
+        // With fields, as a plugin in another language hears it.
+        let world = WORLD.with_fields().ok_or(Error::msg("it has no fields"))?;
+        world.listen(load, |_, _, world| {
+            info!(
+                "heard {} {} {:?} loaded {} from {} left {} kept {:?} back {:?} last {}",
+                world.change.word(),
+                world.name,
+                world.identity.map(Uuid::to_u128),
+                world.loaded,
+                named(world.from.as_ref()),
+                named(world.left.as_ref()),
+                world.kept,
+                world.back,
+                world.last
+            );
+            Ok(())
+        })?;
+        PROPERTY.listen(load, |_, _, one| {
+            let (before, now) = (&one.before, &one.value);
+            info!("heard {} of {}: {before:?} {now:?}", one.property, one.name);
+            Ok(())
+        })?;
+        TRAVEL.listen(load, |_, _, one| {
+            let portal = one.portal.as_deref().unwrap_or("nothing");
+            let (from, to) = (&one.from.name, &one.name);
+            info!("heard travel from {from} to {to} through {portal}");
+            Ok(())
+        })?;
+        PORTAL.listen(load, |_, _, one| {
+            info!(
+                "heard portal {} in {}: {}",
+                one.portal, one.name, one.action
+            );
+            Ok(())
+        })?;
+        let line =
+            Command::argument("line", ArgType::GreedyString).executes(|this: &Self, _, given| {
+                let text = this.answer(given.string("line").unwrap_or_default())?;
+                given.reply(&Text::plain(format!("neighbour: {text}")))?;
+                Ok(1)
+            });
+        load.command(Command::literal("neighbour").requires_level(2).then(line))?;
+        claim_worlds(load, "neighbour", [Claim::new("round_*").group("games")])?;
+        Ok(Self::default())
+    }
+}
+
+export_plugin!(concurrent Neighbour);
