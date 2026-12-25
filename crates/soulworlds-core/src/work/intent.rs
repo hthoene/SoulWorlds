@@ -240,6 +240,7 @@ mod tests {
         entry.meta.set("a", "b \"\"\" \\ \n c").unwrap();
         let spawn = Spawn {
             at: [0.5, -64.0, 1e6],
+            pitch: -30.5,
             yaw: 0.1,
         };
         let create = Create::new(entry, i64::MIN).spawn(Some(spawn));

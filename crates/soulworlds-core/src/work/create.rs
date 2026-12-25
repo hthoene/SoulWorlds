@@ -55,8 +55,9 @@ impl Create {
                 clippy::cast_possible_truncation,
                 reason = "it was written from an `f32`"
             )]
-            Some(&[x, y, z, yaw]) => Some(Spawn {
+            Some(&[x, y, z, pitch, yaw]) => Some(Spawn {
                 at: [x, y, z],
+                pitch: pitch as f32,
                 yaw: yaw as f32,
             }),
             Some(_) => return Err(NotRead::Missing("spawn")),
@@ -113,7 +114,10 @@ impl Operation for Create {
             };
         }
         match found.loaded {
-            Loaded::Open(_) => Step::End(Ending::Done),
+            Loaded::Open(_) => match self.spawn {
+                Some(spawn) if spawn.pitch != 0.0 && !found.past.has(Did::Aim) => Step::Aim(spawn),
+                _ => Step::End(Ending::Done),
+            },
             Loaded::Gone if !has_tried => Step::Open(Opening {
                 seed: Some(self.seed),
                 is_old: false,
@@ -142,8 +146,9 @@ impl Operation for Create {
 
     fn write(&self, into: &mut Fields) {
         into.put_entry("world", &self.entry);
-        if let Some(Spawn { at: [x, y, z], yaw }) = self.spawn {
-            into.put_numbers("spawn", &[x, y, z, yaw.into()]);
+        if let Some(Spawn { at, pitch, yaw }) = self.spawn {
+            let [x, y, z] = at;
+            into.put_numbers("spawn", &[x, y, z, pitch.into(), yaw.into()]);
         }
     }
 
@@ -162,10 +167,16 @@ mod tests {
     use super::super::cut_tests::{Case, entry};
     use super::*;
 
+    pub const SPAWN: Spawn = Spawn {
+        at: [1.0, 70.0, 2.0],
+        pitch: 30.0,
+        yaw: 90.0,
+    };
+
     pub fn cases() -> Vec<Case> {
         vec![Case {
             name: "create",
-            operation: || Box::new(Create::new(entry("new"), 5)),
+            operation: || Box::new(Create::new(entry("new"), 5).spawn(Some(SPAWN))),
         }]
     }
 }

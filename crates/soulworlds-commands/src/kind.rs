@@ -56,10 +56,19 @@ fn offer_worlds(
     caller: &dyn Caller<SoulWorlds>,
     offers: &mut Offers<'_>,
 ) {
+    each_known(is_wanted, caller, |name| offers.add(name));
+}
+
+/// The names of the worlds that are so and that the sender may see.
+fn each_known(
+    is_wanted: impl Fn(&World) -> bool,
+    caller: &dyn Caller<SoulWorlds>,
+    mut name: impl FnMut(&str),
+) {
     let view = &caller.own().view;
     let worlds = view.worlds().iter().filter(|world| is_wanted(world));
     for world in worlds.filter(|world| look::is_shown(world, caller)) {
-        offers.add(&look::typed_name(view, world));
+        name(&look::typed_name(view, world));
     }
 }
 
@@ -95,19 +104,26 @@ impl Kind<SoulWorlds> for AnyWorld {
     }
 
     fn suggest(&self, caller: &dyn Caller<SoulWorlds>, offers: &mut Offers<'_>) {
-        KnownWorld.suggest(caller, offers);
+        Self::each(caller, |name| offers.add(name));
+    }
+
+    fn explain(&self) -> Message {
+        Message::new("kind.world")
+    }
+}
+
+impl AnyWorld {
+    /// The names of all worlds the sender may see.
+    pub fn each(caller: &dyn Caller<SoulWorlds>, mut name: impl FnMut(&str)) {
+        each_known(|_| true, caller, &mut name);
         let worlds = caller.worlds();
         for world in &worlds {
             let is_known =
                 Key::parse(&world.id).is_some_and(|key| caller.own().view.get(&key).is_some());
             if !is_known {
-                offers.add(&world.usual(&worlds));
+                name(&world.usual(&worlds));
             }
         }
-    }
-
-    fn explain(&self) -> Message {
-        Message::new("kind.world")
     }
 }
 

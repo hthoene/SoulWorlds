@@ -101,6 +101,77 @@ Lists all worlds, loaded or not.
 - `--filter` – Only lines with this in them. (a part of the text, or a regular expression)
 - Permission: `soulworlds.core.list.worlds`
 
+## Travel
+
+A destination is one of these:
+
+- `arena`, `w:arena`, `w:arena:se`: the spawn of a world, perhaps with the direction to look
+- `a:hub`: an anchor
+- `e:arena:10,64,-3`, `e:arena:~,~5,~:0:90`: exactly there, `~` counts from the player, and pitch and
+  yaw can follow; `e:@here` is where the player is
+- `pl:Kim`: to a player
+- `ca:arena:10,64,-3:-45:90:2`: there, and thrown with this pitch, yaw and speed
+- `r:Kim`, `r:@self`: where somebody respawns
+
+`/worlds` can also be typed as `/soulworlds`, `/wo`.
+
+### `/worlds anchor delete <name>`
+
+Takes the name from a place.
+
+- `name` – the name of an anchor
+- Permission: `soulworlds.core.anchor.delete`
+
+### `/worlds anchor list [--page <page>] [--filter <filter>]`
+
+Lists the places with names.
+
+- `--page`, `-p` – Another page of the list. (a whole number from 1 to 100000)
+- `--filter` – Only lines with this in them. (a part of the text, or a regular expression)
+- Permission: `soulworlds.core.anchor.list`
+
+### `/worlds anchor set <name> [location]`
+
+Gives the place where you stand, or another one, a name. An anchor with this name moves.
+
+- `name` – a name of letters and digits
+- `location` – [world:]x,y,z[,pitch,yaw]
+- Permission: `soulworlds.core.anchor.create`
+
+### `/worlds check <destination>`
+
+Tells whether you may go somewhere, and if not, why.
+
+- `destination` – a world, or a destination such as w:arena:n, a:hub, e:arena:10,64,-3, pl:Kim or r:@self
+- Permission: `soulworlds.core.check`
+- Only for players in the game
+
+### `/worlds setspawn [location]`
+
+Makes the place where you stand, or another one, the spawn of its world.
+
+- `location` – [world:]x,y,z[,pitch,yaw]
+- Permission: `soulworlds.core.spawn.set`
+
+### `/worlds spawn [players] [--unsafe]`
+
+Takes you or others to the spawn of the world they are in.
+
+- Also: `/wspawn`
+- `players` – names with commas between them, @a, @s, @p or @r
+- `--unsafe` – Goes there also if it is not safe.
+- Permission: `soulworlds.core.spawn.self`, depends on the arguments
+
+### `/worlds tp [players] <destination> [--unsafe]`
+
+Takes you or others to a world or another destination.
+
+- Also: `/worlds teleport`, `/wtp`
+- `players` – names with commas between them, @a, @s, @p or @r
+- `destination` – a world, or a destination such as w:arena:n, a:hub, e:arena:10,64,-3, pl:Kim or r:@self
+- `--unsafe` – Goes there also if it is not safe.
+- Permission: `soulworlds.teleport.self.w`, depends on the arguments
+
 ## Properties
 
 Each world has its own. [Below](#properties-of-worlds) is what there is.
@@ -215,6 +286,12 @@ Operators have all of them, nobody else has any.
 
 | Permission | Default | Allows |
 |---|---|---|
+| `soulworlds.access` | operators | With `.<world>` behind: going to this world, if `world.enforce-access` is on |
+| `soulworlds.bypass.playerlimit` | operators | With `.<world>` behind: coming in although the world is full |
+| `soulworlds.core.anchor.create` | operators | `/worlds anchor set` |
+| `soulworlds.core.anchor.delete` | operators | `/worlds anchor delete` |
+| `soulworlds.core.anchor.list` | operators | `/worlds anchor list` |
+| `soulworlds.core.check` | operators | `/worlds check` |
 | `soulworlds.core.config` | operators | `/worlds config` |
 | `soulworlds.core.confirm` | operators | `/worlds confirm` |
 | `soulworlds.core.create` | operators | `/worlds create` |
@@ -229,9 +306,27 @@ Operators have all of them, nobody else has any.
 | `soulworlds.core.reload` | operators | `/worlds reload` |
 | `soulworlds.core.remove` | operators | `/worlds remove` |
 | `soulworlds.core.unload` | operators | `/worlds unload` |
+| `soulworlds.core.spawn.other` | operators | The same for others |
+| `soulworlds.core.spawn.self` | operators | `/worlds spawn`, `/worlds spawn`, with finer permissions also `.<world>` |
+| `soulworlds.core.spawn.set` | operators | `/worlds setspawn` |
 | `soulworlds.core.version` | operators | `/worlds version` |
 | `soulworlds.core.who.all` | operators | `/worlds whoall` |
+| `soulworlds.exempt` | operators | With `.<world>` behind: paying no entry fee |
 | `soulworlds.help` | operators | `/worlds help` |
+| `soulworlds.teleport.other` | operators | The same as `soulworlds.teleport.self` for others |
+| `soulworlds.teleport.other.a` | operators | Sending others to an anchor |
+| `soulworlds.teleport.other.ca` | operators | Sending others to a place and having them thrown from there |
+| `soulworlds.teleport.other.e` | operators | Sending others to a place |
+| `soulworlds.teleport.other.pl` | operators | Sending others to a player |
+| `soulworlds.teleport.other.r` | operators | Sending others to a respawn point |
+| `soulworlds.teleport.other.w` | operators | Sending others to the spawn of a world |
+| `soulworlds.teleport.self` | operators | Only with the kind of the destination behind, as below. As long as `teleport.use-finer-teleport-permissions` is on, the one with the name is needed as well, such as `soulworlds.teleport.self.w.arena`; `soulworlds.teleport.self.w.*` gives all of a kind |
+| `soulworlds.teleport.self.a` | operators | Going to an anchor |
+| `soulworlds.teleport.self.ca` | operators | Going to a place and being thrown from there |
+| `soulworlds.teleport.self.e` | operators | Going to a place |
+| `soulworlds.teleport.self.pl` | operators | Going to a player |
+| `soulworlds.teleport.self.r` | operators | Going to a respawn point |
+| `soulworlds.teleport.self.w` | operators | `/worlds tp`, Going to the spawn of a world |
 
 ## Settings
 
@@ -253,21 +348,38 @@ How commands understand what is typed.
 | Setting | Default | What it does |
 |---|---|---|
 | `resolve-alias-name` | `true` | Whether a world can be named by its alias as well. |
+| `simplified-destination-tab-completion` | `false` | Whether only the names of worlds are suggested where a destination is typed, instead of every kind of destination. |
 | `confirm-mode` | `"enable"` | Who is asked before something that cannot be taken back: "enable" for everybody, "player_only", "disable_command_blocks" and "disable_console" for all but those, or "disable" for nobody. |
 | `use-confirm-otp` | `true` | Whether the answer needs the number of three digits that the question shows. |
 | `confirm-timeout` | `30` | How many seconds a question waits for its answer. |
 
 ### `[world]`
 
-How worlds become known and are worked on.
+How worlds become known and are worked on, and who may go there.
 
 | Setting | Default | What it does |
 |---|---|---|
+| `enforce-access` | `false` | Whether players need soulworlds.access.\<world> to go to a world. |
 | `auto-import-default-worlds` | `true` | Whether the main world, its Nether and its End are known from the start. |
 | `auto-import-3rd-party-worlds` | `true` | Whether worlds other plugins or the server's own settings load become known by themselves. |
 | `auto-import-ignore` | `[]` | Worlds of other plugins that never become known by themselves, by name or key. \* stands for anything, such as ["plot_\*"]. |
 | `create-limit-at-once` | `1` | How many worlds are made beside each other. Further ones wait. |
 | `wait-for-worlds` | `false` | Whether nobody can join until all worlds are loaded that are loaded at the start. Without it the server opens as soon as the main world is there, and the others follow. |
+
+### `[teleport]`
+
+How players are taken somewhere.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `use-finer-teleport-permissions` | `true` | Whether the permission for a kind of destination is not enough, and the one for the very destination is needed as well: soulworlds.teleport.self.w and soulworlds.teleport.self.w.arena. |
+| `passenger-mode` | `"default"` | What happens to who rides on a player and to what the player rides. "default": what the server does. "dismount_passengers", "dismount_vehicle" and "dismount_all": these get off before. "retain_passengers", "retain_vehicle" and "retain_all": these come along, all others get off. Other players on the same vehicle always get off. |
+| `concurrent-teleport-limit` | `50` | How many players one command takes somewhere at most. |
+| `teleport-intercept` | `true` | Whether access, player limit, entry fee and blacklist of a world also hold for teleports of other plugins and of the game. |
+| `safe-location-horizontal-search-radius` | `3` | How many blocks to each side a safe place is looked for. 0: only right there. |
+| `safe-location-vertical-search-radius` | `3` | The same up and down. |
+| `check-exact` | `false` | Whether a safe place is looked for with destinations that name a block (e: and ca:) as well. |
+| `wait-at-most` | `20` | How many seconds a journey waits for a world and its chunks before it is given up. |
 
 ### `[messages]`
 

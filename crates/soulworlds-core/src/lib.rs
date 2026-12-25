@@ -2,6 +2,9 @@
 
 #![forbid(unsafe_code)]
 
+pub mod access;
+pub mod anchor;
+pub mod destination;
 pub mod name;
 pub mod settings;
 pub mod store;

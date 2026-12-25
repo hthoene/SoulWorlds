@@ -10,7 +10,9 @@ use soulkit::folders::Disk;
 use soulkit::message::Message;
 
 use super::place::{Place, Places, failed};
-use super::{Did, Ending, Found, Opening, Operation, Past, Step, Until, check, intent, next};
+use super::{
+    Did, Ending, Found, Opening, Operation, Past, Spawn, Step, Until, check, intent, next,
+};
 use crate::name::Key;
 use crate::view::{Status, View, WorldNumber};
 
@@ -40,6 +42,8 @@ pub trait Server {
     fn find(&self, key: &Key) -> Loaded;
     /// Asks it to open a world. How that ends shows later.
     fn open(&self, key: &Key, how: &Opening) -> Result<(), String>;
+    /// Sets the spawn of an open world, with its pitch, soon.
+    fn aim(&self, key: &Key, spawn: Spawn);
     /// Asks it to unload one. How that ends shows later.
     fn unload(&self, key: &Key, is_saved: bool) -> Result<(), String>;
     /// Deletes one that is not loaded.
@@ -282,6 +286,7 @@ impl Run {
                 });
                 return said(server.open(key, how));
             }
+            Step::Aim(spawn) => server.aim(key, *spawn),
             Step::Unload { is_saved } => return said(server.unload(key, *is_saved)),
             Step::Delete => {
                 return server.delete(key).map_err(|why| {

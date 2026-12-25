@@ -87,18 +87,17 @@ fn spawn(text: &str) -> Option<Spawn> {
     let at = [numbers.next()??, numbers.next()??, numbers.next()??];
     let [x, y, z] = at;
     let is_there = x.abs() <= FARTHEST && y.abs() <= HIGHEST && z.abs() <= FARTHEST;
-    // The server keeps no pitch for a spawn, so it is only read.
-    let yaw = match (parts.next(), parts.next()) {
-        (None, _) => 0.0,
+    let (pitch, yaw) = match (parts.next(), parts.next()) {
+        (None, _) => (0.0, 0.0),
         (Some(pitch), Some(yaw)) => {
             let pitch: f32 = pitch.parse().ok()?;
             let yaw: f32 = yaw.parse().ok()?;
-            (pitch.abs() <= 90.0 && yaw.is_finite()).then_some(yaw)?
+            (pitch.abs() <= 90.0 && yaw.is_finite()).then_some((pitch, yaw))?
         }
         (Some(_), None) => return None,
     };
     let is_whole = is_there && numbers.next().is_none() && parts.next().is_none();
-    is_whole.then_some(Spawn { at, yaw })
+    is_whole.then_some(Spawn { at, pitch, yaw })
 }
 
 /// A property and what it shall be.

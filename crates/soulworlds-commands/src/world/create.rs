@@ -74,7 +74,7 @@ mod tests {
         assert_eq!(town.asked(), [format!("{:?}", Create::new(plain, SEED))]);
 
         let line = "/worlds create sky:deep the_end --seed x --generator void --no-structures \
-            --no-adjust-spawn -f 1,70,2:0:90 --properties pvp=no,world-blacklist=lobby,mine,scale=3";
+            --no-adjust-spawn -f 1,70,2:30:90 --properties pvp=no,world-blacklist=lobby,mine,scale=3";
         assert_eq!(typed(line), ["sky_deep is being made."]);
         let (name, key) = new_world("sky:deep").unwrap();
         let mut entry = Entry::new(name, key, Environment::End);
@@ -88,6 +88,7 @@ mod tests {
         scale.set(&mut entry.properties, "3").unwrap();
         let spawn = Spawn {
             at: [1.0, 70.0, 2.0],
+            pitch: 30.0,
             yaw: 90.0,
         };
         let create = Create::new(entry, SEED).spawn(Some(spawn));

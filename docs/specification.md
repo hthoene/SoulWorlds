@@ -151,7 +151,7 @@ The original's commands begin with `mv`, short for its name. Ours are not named 
 | `--world-type <normal, flat, amplified, large_biomes>` | only with `normal` [C] |
 | `--no-structures` | no villages, temples and so on |
 | `--no-adjust-spawn` | the spawn stays where the server puts it (8.1) |
-| `--force-spawn-position <x,y,z[:pitch:yaw]>` (`-f`) | the spawn is given, not searched. Also makes creating faster. The pitch is read but has no effect: Soulshale keeps none for a spawn |
+| `--force-spawn-position <x,y,z[:pitch:yaw]>` (`-f`) | the spawn is given, not searched. Also makes creating faster. The server takes no pitch with a new world, so it is set as soon as the world is open |
 | `--generate-bonus-chest` (`-c`) | *later*, Soulshale places none yet |
 | `--biome @single:<biome>` | one biome everywhere. *Later*, see 4.6 |
 | `--generator-settings <json>` | layers and biome of a flat world, in Vanilla's form. *Later*, see 4.6 |
@@ -401,17 +401,20 @@ A destination is a text that commands, portals, signs and settings understand al
 >
 > **`/worlds check <destination>`** · `soulworlds.core.check` · rare · player: may I go there, and if not, why?
 
-- Players: names with commas, `@a` and the other selectors, at most `teleport.concurrent-teleport-limit` (50) at once.
+- Players: names with commas, `@a`, `@s`, `@p` and `@r`, at most `teleport.concurrent-teleport-limit` (50) at once.
 - `spawn` leads to the spawn of the world each of them is in. Whoever is teleported by somebody else is told by whom, also if it was the console [C].
 - One may send others only where one may go oneself [C].
 - `teleport.use-finer-teleport-permissions` (on): the right for the kind **and** the one for the name are needed, `…self.w` and `…self.w.arena`. Off: the first is enough. `soulworlds.teleport.self.w.*` gives all worlds.
-- Vehicles and passengers: `teleport.passenger-mode` with the original's seven values [CF]; by default the server decides.
+- Vehicles and passengers: `teleport.passenger-mode` with the original's seven values [CF]; by default the server decides. Other players in the same vehicle or on the player get off before another world, since nobody has asked whether they may go there.
 
 ### 7.3 A safe place
 
 - **Which destinations are made safe:** `w:`, `a:`, `r:`, `p:`, `ll:`, `pl:` and `spawn` **[A]**. `e:` and `ca:` are taken literally: the original puts players exactly there, also into stone, lava and the air, with and without `--unsafe` **[O6]**. *Difference as a setting:* `teleport.check-exact = true` makes `e:` safe as well.
 - **Safe is a place** with room for the player's body, with something to stand on or water below, without lava, fire, or a block that hurts, inside the world's border and height. In creative and spectator mode only the room for the body counts **[A]**.
 - First the place itself is looked at [WN], then outwards, `safe-location-horizontal-search-radius` and `-vertical-search-radius` (3 each) blocks far. If nothing is found, the player stays and is told; `--unsafe` goes there anyway.
+- `r:` looks for a place around the bed, the anchor or the point, also if the bed is gone.
+- `ca:` throws with at most 10 blocks per tick along each axis.
+- `safe-location-horizontal-search-radius` goes up to 16, so that a journey never needs more than nine chunks.
 - The search reads chunks that are already there; it never makes the server wait for one (7.4).
 
 ### 7.4 What happens on the way
@@ -422,7 +425,7 @@ A destination is a text that commands, portals, signs and settings understand al
 4. If this takes longer than half a second, a line above the hotbar says so; after `teleport.wait-at-most` (20 seconds) it is given up. **[ours]**
 5. A second teleport replaces the first one. Whoever dies or leaves meanwhile does not travel.
 
-`teleport.teleport-intercept` (on): the rules of section 9 count for teleports of other plugins and Vanilla's `/tp` as well [CF].
+`teleport.teleport-intercept` (on): the rules of section 9 count for teleports of other plugins, of portals and of Vanilla's `/tp` as well [CF]. Nobody can pay within such a teleport: with a fee it is refused and goes on as a journey of ours to the very same place.
 
 ### 7.5 Anchors
 
@@ -944,6 +947,12 @@ Whether the goals can be met depends partly on Soulshale (18.1). They count for 
 | Sets of a deleted group stay for 30 days | loss of items |
 | `last_location` travels once, not twice | clearly better; `/back` of others works |
 | The fee is taken on arrival | loss of items: nobody pays for a journey that does not happen |
+| Selectors with conditions, such as `@a[distance=..5]`, are refused in lists of players | Soulshale resolves selectors only in arguments the server reads itself |
+| Other players in a vehicle that comes along get off before another world | otherwise they would get past access, limit and fee |
+| `r:` leads near a bed that is gone | the server can only say so by loading the chunks within a tick |
+| `ca:` is not faster than 10 blocks per tick along each axis | Soulshale, as the game |
+| The horizontal search radius ends at 16 | speed: more would load dozens of chunks for one journey |
+| `teleport.wait-at-most` | addition: a journey that hangs ends some time |
 | Portals' `op:` is not taken over | safety: a crash could leave operators behind |
 | `purge` spares beings with a name, tamed ones, and those that carry something of a player | loss of data; a switch includes them |
 | Joining into a world that is not loaded | loss of items: the server would put players at the same place of another world, perhaps into rock |

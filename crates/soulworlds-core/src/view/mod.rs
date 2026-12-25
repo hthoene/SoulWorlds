@@ -12,6 +12,7 @@ use soulkit::message::Message;
 
 pub use rules::{Need, Needs, Rule, Rules};
 
+use crate::anchor::Anchors;
 use crate::name::{Key, without_colors};
 use crate::settings::Settings;
 use crate::world::Entry;
@@ -33,6 +34,8 @@ pub struct View {
     worlds: Arc<Vec<World>>,
     /// The loaded ones, by the server's index.
     loaded: Arc<[Slot]>,
+    /// Places with names.
+    pub anchors: Anchors,
     /// The settings of the whole server.
     pub settings: Arc<Settings>,
     /// Whether `worlds.toml` cannot be read. As long as it is so, no world is loaded, unloaded,
@@ -185,7 +188,15 @@ impl View {
     /// Which handlers it takes for the loaded worlds.
     pub fn needs(&self) -> Needs {
         let rules = self.loaded.iter().map(|slot| slot.rules);
-        rules.fold(Needs::default(), Needs::with)
+        let needs = rules.fold(Needs::default(), Needs::with);
+        match (
+            self.settings.teleport.teleport_intercept,
+            self.settings.world.enforce_access,
+        ) {
+            (false, _) => needs.without(Need::Teleports),
+            (true, true) => needs.and(Need::Teleports),
+            (true, false) => needs,
+        }
     }
 
     /// Puts a world in, or replaces what is known about it.

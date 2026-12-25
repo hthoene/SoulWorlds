@@ -3,11 +3,13 @@
 use std::sync::Arc;
 
 use soulkit::command::spec::Familiar;
+use soulkit_server::sdk::abi::commands::permission_default;
 use soulkit_server::sdk::prelude::*;
-use soulkit_server::sdk::{Concurrent, data_dir};
+use soulkit_server::sdk::{Concurrent, data_dir, raw};
 use soulkit_server::{Kit, Wake};
-use soulworlds_commands::{COMMANDS, Seen};
+use soulworlds_commands::{COMMANDS, NODES, Seen};
 
+use crate::travel::Journeys;
 use crate::works::Works;
 use crate::worlds::Worlds;
 use crate::{handler, opened};
@@ -17,6 +19,7 @@ use crate::{handler, opened};
 pub struct SoulWorlds {
     pub(crate) worlds: Worlds,
     pub(crate) works: Works,
+    pub(crate) journeys: Journeys,
 }
 
 impl ConcurrentPlugin for SoulWorlds {
@@ -36,10 +39,13 @@ impl ConcurrentPlugin for SoulWorlds {
         };
         let works = Works::new(worlds.clone());
         let doing = Arc::new(works.clone());
+        let journeys = Journeys::new(worlds.clone());
+        let travel = Arc::new(journeys.clone());
         let seen = move |_| Seen {
             view: doing.worlds().view(),
             files: Arc::clone(&doing) as _,
             server: Arc::clone(&doing) as _,
+            travel: Arc::clone(&travel) as _,
         };
         let kit = Kit::with("soulworlds", COMMANDS, seen, |effect, _| match effect {});
         let kit = kit
@@ -48,12 +54,21 @@ impl ConcurrentPlugin for SoulWorlds {
         worlds.speak_with(kit.texts());
         kit.log(&problems);
         kit.load(load)?;
+        journeys.load(load)?;
+        for node in NODES {
+            raw::commands::register_permission(node, permission_default::OP)?;
+        }
         #[cfg(feature = "trial")]
         crate::trial::register(load)?;
-        Ok(Self { worlds, works })
+        Ok(Self {
+            worlds,
+            works,
+            journeys,
+        })
     }
 
     fn enable(&self, ctx: &Ctx<'_>) -> Result<()> {
+        self.journeys.enable()?;
         self.works.start(ctx)
     }
 

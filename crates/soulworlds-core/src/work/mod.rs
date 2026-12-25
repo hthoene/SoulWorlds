@@ -152,6 +152,8 @@ pub enum Step {
     Renumber,
     /// The server is asked to open the world.
     Open(Opening),
+    /// The spawn of the open world gets its direction, which the server takes only then.
+    Aim(Spawn),
     /// The server is asked to close it.
     Unload {
         /// Whether what has changed since the last save is kept.
@@ -213,6 +215,8 @@ pub struct Opening {
 pub struct Spawn {
     /// The place.
     pub at: [f64; 3],
+    /// How far down one looks, in degrees.
+    pub pitch: f32,
     /// Where one looks, in degrees.
     pub yaw: f32,
 }
@@ -246,6 +250,8 @@ pub enum Did {
     Renumber,
     /// [`Step::Open`].
     Open,
+    /// [`Step::Aim`].
+    Aim,
     /// [`Step::Unload`].
     Unload,
     /// [`Step::Delete`].
@@ -281,6 +287,7 @@ impl Step {
             Self::SendAway => Did::SendAway,
             Self::Renumber => Did::Renumber,
             Self::Open(_) => Did::Open,
+            Self::Aim(_) => Did::Aim,
             Self::Unload { .. } => Did::Unload,
             Self::Delete => Did::Delete,
             Self::Settle(_) => Did::Settle,

@@ -5,11 +5,13 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use soulkit_server::sdk::abi::worlds::{environment, world_create_flag};
-use soulkit_server::sdk::{Ctx, NewWorld, Owner, Player, Result, Vec3, World, error, scheduler};
+use soulkit_server::sdk::{
+    Ctx, Location, NewWorld, Owner, Player, Result, Vec3, World, error, scheduler,
+};
 use soulkit_server::trouble;
 use soulworlds_core::name::Key;
 use soulworlds_core::view::View;
-use soulworlds_core::work::{Loaded, Opening, Server};
+use soulworlds_core::work::{Loaded, Opening, Server, Spawn};
 use soulworlds_core::world::Environment;
 
 use super::{Works, lock};
@@ -66,6 +68,25 @@ impl Server for Here<'_> {
         }
         let opened = self.ctx.map_or_else(|| new.create(), |ctx| new.open(ctx));
         opened.map(drop).map_err(|why| why.to_string())
+    }
+
+    fn aim(&self, key: &Key, spawn: Spawn) {
+        let [x, y, z] = spawn.at;
+        let aimed = World::find(key.as_str()).and_then(|world| {
+            let to = Location {
+                world: world.0,
+                pos: Vec3 { x, y, z },
+                yaw: spawn.yaw,
+                pitch: spawn.pitch,
+            };
+            scheduler::run_on(Owner::World(world.0), 0, move |ctx| {
+                ctx.world(to.world).set_spawn_point(&to)
+            })
+        });
+        if let Err(why) = aimed {
+            trouble::note("the direction of a spawn", &why);
+            error!("the spawn of {} has no pitch: {why}", key.as_str());
+        }
     }
 
     fn unload(&self, key: &Key, is_saved: bool) -> std::result::Result<(), String> {

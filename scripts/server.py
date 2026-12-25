@@ -25,6 +25,8 @@ import time
 import urllib.error
 import urllib.request
 
+import tester
+import trial_travel
 from project import ID, ROOT, TARGET, VERSION
 from side_by_side import claimed, free_port, launched, share_out, unpacked_once
 
@@ -186,7 +188,7 @@ def test():
             trial()
 
     # Each on servers of its own.
-    kinds = {trial.__name__: {trial.__name__: trial} for trial in (test_build, test_settings, test_files, test_worlds)}
+    kinds = {trial.__name__: {trial.__name__: trial} for trial in (test_build, test_settings, test_files, test_worlds, test_travel)}
     failed = share_out(kinds, one, TARGET / "server/took-test.json")
     for kind, _, error in failed:
         report("FAILED", f"{kind}:", error)
@@ -280,6 +282,11 @@ def test_worlds():
     server.start()
     report("ok ", server.ask("worlds info arena --filter hunger", "hunger: false"))
     server.stop()
+
+
+def test_travel():
+    program = tester.build(ROOT, CACHE) / "player"
+    trial_travel.test(lambda files: Server(trial="-travel", files=files), program, report)
 
 
 def measure(commands):

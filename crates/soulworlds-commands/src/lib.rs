@@ -17,12 +17,14 @@ mod reference;
 mod seen;
 #[cfg(test)]
 mod testing;
+mod travel;
 mod world;
 
 use soulkit::command::{self, App};
 
 pub use admin::question;
-pub use seen::{Person, Seen, Server};
+pub use seen::{Person, Seen, Server, Travel, Trip};
+pub use travel::{NODES, coordinates};
 
 /// The plugin, as its commands and their argument types see it.
 #[derive(Clone, Copy, Debug)]
@@ -51,6 +53,7 @@ const WORLDS: Group = Group::new(&["worlds", "soulworlds"])
 /// The commands of each area, which has a folder here and in `lang/`.
 pub const COMMANDS: command::Commands<SoulWorlds> = &[
     world::COMMANDS,
+    travel::COMMANDS,
     list::COMMANDS,
     modify::COMMANDS,
     admin::COMMANDS,
@@ -119,6 +122,18 @@ mod tests {
             "-f",
             "1,2,3",
             "-r",
+            "tp",
+            "spawn",
+            "setspawn",
+            "check",
+            "anchor",
+            "delete",
+            "@a",
+            "Ben,@s",
+            "a:hub",
+            "e:arena:~,1,2",
+            "ca:",
+            "--unsafe",
         ];
         let town = Town::new("random", &["arena", "overworld"]);
         check_random_lines(COMMANDS, &Somebody::player(town.seen()), &words);
