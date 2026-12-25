@@ -53,7 +53,7 @@ mod tests {
     use soulkit::testing::{Somebody, type_line};
 
     use crate::COMMANDS;
-    use crate::tests::{english, seen};
+    use crate::testing::{english, seen};
 
     #[test]
     fn it_names_what_has_changed_and_what_is_wrong() {

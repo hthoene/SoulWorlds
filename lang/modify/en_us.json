@@ -1,0 +1,22 @@
+{
+  "soulworlds.modify.change.done": "%s of %s is now %s.",
+  "soulworlds.modify.change.help": "Changes a property of a world.",
+  "soulworlds.modify.change.property": "the name of a property",
+  "soulworlds.modify.change.unknown": "There is no property %s.",
+  "soulworlds.modify.change.value": "what it shall be; for a list values with commas between them",
+  "soulworlds.modify.info.environment": "environment",
+  "soulworlds.modify.info.flag-filter": "Only lines with this in them.",
+  "soulworlds.modify.info.flag-page": "Another page of the list.",
+  "soulworlds.modify.info.generator": "generator",
+  "soulworlds.modify.info.help": "Shows what is known about a world, and its properties.",
+  "soulworlds.modify.info.identity": "identity",
+  "soulworlds.modify.info.key": "key",
+  "soulworlds.modify.info.line": "%s: %s",
+  "soulworlds.modify.info.name": "name",
+  "soulworlds.modify.info.not-yet": "not known until it is loaded",
+  "soulworlds.modify.info.seed": "seed",
+  "soulworlds.modify.info.status": "loaded",
+  "soulworlds.modify.info.structures": "structures",
+  "soulworlds.modify.value.none": "none",
+  "soulworlds.modify.value.server": "as the server says"
+}

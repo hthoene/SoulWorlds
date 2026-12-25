@@ -15,17 +15,20 @@ soulworlds-core = { path = "crates/soulworlds-core" }
 soulworlds-commands = { path = "crates/soulworlds-commands" }
 soulworlds-api = { path = "crates/soulworlds-api" }
 # What all plugins share. It brings the SDK of Soulshale and the WASM guest along.
-soulkit = { git = "https://github.com/hthoene/SoulKit", rev = "f743b6a22a8658ed3f5ee7e270faefbbb14079cb", default-features = false }
-soulkit-server = { git = "https://github.com/hthoene/SoulKit", rev = "f743b6a22a8658ed3f5ee7e270faefbbb14079cb" }
-soulkit-api = { git = "https://github.com/hthoene/SoulKit", rev = "f743b6a22a8658ed3f5ee7e270faefbbb14079cb" }
+soulkit = { git = "https://github.com/hthoene/SoulKit", rev = "d1c0cc6dd4073e34be1f22933b924449f5ee7295", default-features = false }
+soulkit-server = { git = "https://github.com/hthoene/SoulKit", rev = "d1c0cc6dd4073e34be1f22933b924449f5ee7295" }
+soulkit-api = { git = "https://github.com/hthoene/SoulKit", rev = "d1c0cc6dd4073e34be1f22933b924449f5ee7295" }
 # Counts memory in tests.
-alloc-counter = { git = "https://github.com/hthoene/SoulKit", rev = "f743b6a22a8658ed3f5ee7e270faefbbb14079cb" }
+alloc-counter = { git = "https://github.com/hthoene/SoulKit", rev = "d1c0cc6dd4073e34be1f22933b924449f5ee7295" }
 # Changes single values in a file and leaves comments, order and what we do not know as they are.
 # From the makers of the parser SoulKit reads settings with, on the same parts.
 toml_edit = { version = "0.25.22", default-features = false, features = ["parse", "display"] }
 # Reads the packed files of a world before it is opened. The implementation in Rust, so it builds for
 # WASM as well.
 flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+# The filter of lists takes regular expressions, as the original does. This one needs no tables, runs in
+# linear time and is bounded in size, so nobody can hold up a thread with an expression.
+regex-lite = { version = "0.1", default-features = false, features = ["std", "string"] }
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 
 [workspace.lints.rust]

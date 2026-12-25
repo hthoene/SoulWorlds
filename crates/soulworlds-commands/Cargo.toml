@@ -12,6 +12,7 @@ publish.workspace = true
 bench = false
 
 [dependencies]
+regex-lite.workspace = true
 soulkit = { workspace = true, features = ["commands"] }
 soulworlds-core.workspace = true
 
