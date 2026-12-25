@@ -1,0 +1,372 @@
+//! What a property may be, and how it is read and written.
+
+use std::fmt::Display;
+use std::str::FromStr;
+
+use soulkit::message::Message;
+
+use crate::name::{Key, id};
+
+/// The word for "as the server or the game has it".
+pub const UNSET: &str = "@unset";
+/// The word for the server's own number.
+const SERVER: &str = "@bukkit";
+/// The longest text, in characters.
+const LONGEST: usize = 256;
+
+/// What a property looks like in a file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Form {
+    /// A number or a switch without quotes; what is neither has some.
+    Plain,
+    /// A text in quotes.
+    Text,
+    /// A list of texts.
+    List,
+}
+
+/// Something that may be typed for a property.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Choice {
+    /// This word.
+    Word(&'static str),
+    /// Any world.
+    World,
+    /// Any kind of being.
+    Being,
+    /// Any item.
+    Item,
+}
+
+/// What a property may be.
+pub(super) trait Kind {
+    type Value: PartialEq;
+    const FORM: Form;
+
+    /// Reads a value, or says what it must be.
+    fn read(&self, text: &str) -> Result<Self::Value, Message>;
+    /// The value as it is typed.
+    fn write(&self, value: &Self::Value) -> String;
+    /// What can be suggested. Numbers and free texts are not.
+    fn choices(&self) -> Vec<Choice> {
+        Vec::new()
+    }
+}
+
+/// The form of a kind.
+pub(super) const fn form<K: Kind>(_: &K) -> Form {
+    K::FORM
+}
+
+/// Whether two values are the same.
+pub(super) fn is_same<T: PartialEq>(one: &T, other: &T) -> bool {
+    one == other
+}
+
+/// `true` or `false`.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Switch;
+
+impl Kind for Switch {
+    type Value = bool;
+    const FORM: Form = Form::Plain;
+
+    fn read(&self, text: &str) -> Result<bool, Message> {
+        let is = |words: [&str; 3]| words.iter().any(|word| word.eq_ignore_ascii_case(text));
+        if is(["true", "yes", "on"]) {
+            Ok(true)
+        } else if is(["false", "no", "off"]) {
+            Ok(false)
+        } else {
+            Err(Message::new("common.config.not-switch"))
+        }
+    }
+
+    fn write(&self, value: &bool) -> String {
+        value.to_string()
+    }
+
+    fn choices(&self) -> Vec<Choice> {
+        vec![Choice::Word("true"), Choice::Word("false")]
+    }
+}
+
+/// A whole number between two others, both included.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Whole<T>(pub T, pub T);
+
+impl<T: Copy + PartialOrd + Display + FromStr> Kind for Whole<T> {
+    type Value = T;
+    const FORM: Form = Form::Plain;
+
+    fn read(&self, text: &str) -> Result<T, Message> {
+        let number = text.parse().ok();
+        let number = number.filter(|number| (self.0..=self.1).contains(number));
+        number.ok_or_else(|| {
+            Message::new("common.config.not-whole")
+                .arg(self.0.to_string())
+                .arg(self.1.to_string())
+        })
+    }
+
+    fn write(&self, value: &T) -> String {
+        value.to_string()
+    }
+}
+
+/// A number between two others, both included.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Decimal(pub f64, pub f64);
+
+impl Kind for Decimal {
+    type Value = f64;
+    const FORM: Form = Form::Plain;
+
+    fn read(&self, text: &str) -> Result<f64, Message> {
+        let number = text.parse().ok();
+        let number = number.filter(|number| (self.0..=self.1).contains(number));
+        number.ok_or_else(|| {
+            Message::new("common.config.not-decimal")
+                .arg(self.0)
+                .arg(self.1)
+        })
+    }
+
+    fn write(&self, value: &f64) -> String {
+        value.to_string()
+    }
+}
+
+/// One of some words. Several may stand for the same; the first of them is written.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct OneOf<T: 'static>(pub &'static [(&'static str, T)]);
+
+impl<T: Copy + PartialEq> OneOf<T> {
+    fn words(&self) -> impl Iterator<Item = &'static str> {
+        let all = self.0;
+        let is_first =
+            move |at: usize, value: &T| all.iter().position(|(_, own)| own == value) == Some(at);
+        let first = all.iter().enumerate();
+        first
+            .filter(move |(at, (_, value))| is_first(*at, value))
+            .map(|(_, (word, _))| *word)
+    }
+}
+
+impl<T: Copy + PartialEq> Kind for OneOf<T> {
+    type Value = T;
+    const FORM: Form = Form::Text;
+
+    fn read(&self, text: &str) -> Result<T, Message> {
+        let mut all = self.0.iter();
+        let found = all.find(|(word, _)| word.eq_ignore_ascii_case(text));
+        found.map(|(_, value)| *value).ok_or_else(|| {
+            let words: Vec<_> = self.words().collect();
+            Message::new("common.not-in-list").arg(words.join(", "))
+        })
+    }
+
+    fn write(&self, value: &T) -> String {
+        let found = self.0.iter().find(|(_, own)| own == value);
+        found.map_or("", |(word, _)| word).to_owned()
+    }
+
+    fn choices(&self) -> Vec<Choice> {
+        self.words().map(Choice::Word).collect()
+    }
+}
+
+/// Any text on one line.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Line;
+
+impl Kind for Line {
+    type Value = Box<str>;
+    const FORM: Form = Form::Text;
+
+    fn read(&self, text: &str) -> Result<Box<str>, Message> {
+        if text.chars().count() > LONGEST || text.contains(char::is_control) {
+            return Err(Message::new("world.property.not-a-line").arg(LONGEST.to_string()));
+        }
+        Ok(text.into())
+    }
+
+    fn write(&self, value: &Box<str>) -> String {
+        value.to_string()
+    }
+}
+
+/// Another kind, or [`UNSET`].
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Unset<K>(pub K);
+
+impl<K: Kind> Kind for Unset<K> {
+    type Value = Option<K::Value>;
+    const FORM: Form = K::FORM;
+
+    fn read(&self, text: &str) -> Result<Self::Value, Message> {
+        if text.eq_ignore_ascii_case(UNSET) {
+            return Ok(None);
+        }
+        self.0.read(text).map(Some)
+    }
+
+    fn write(&self, value: &Self::Value) -> String {
+        let value = value.as_ref();
+        value.map_or_else(|| UNSET.to_owned(), |value| self.0.write(value))
+    }
+
+    fn choices(&self) -> Vec<Choice> {
+        let mut choices = self.0.choices();
+        choices.push(Choice::Word(UNSET));
+        choices
+    }
+}
+
+/// The name or key of a world, which need not exist.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct OneWorld;
+
+impl Kind for OneWorld {
+    type Value = Box<str>;
+    const FORM: Form = Form::Text;
+
+    fn read(&self, text: &str) -> Result<Box<str>, Message> {
+        let is_name = Key::parse(text).is_some();
+        let name = is_name.then(|| text.into());
+        name.ok_or_else(|| Message::new("world.property.not-a-world"))
+    }
+
+    fn write(&self, value: &Box<str>) -> String {
+        value.to_string()
+    }
+
+    fn choices(&self) -> Vec<Choice> {
+        vec![Choice::World]
+    }
+}
+
+/// A kind of beings, such as `minecraft:zombie`.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct OneBeing;
+
+impl Kind for OneBeing {
+    type Value = Box<str>;
+    const FORM: Form = Form::Text;
+
+    fn read(&self, text: &str) -> Result<Box<str>, Message> {
+        let id = id(&text.to_ascii_lowercase()).map(Into::into);
+        id.ok_or_else(|| Message::new("common.config.not-id"))
+    }
+
+    fn write(&self, value: &Box<str>) -> String {
+        value.to_string()
+    }
+
+    fn choices(&self) -> Vec<Choice> {
+        vec![Choice::Being]
+    }
+}
+
+/// Another kind, or nothing at all.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct OrNothing<K>(pub K);
+
+impl<K: Kind<Value = Box<str>>> Kind for OrNothing<K> {
+    type Value = Box<str>;
+    const FORM: Form = K::FORM;
+
+    fn read(&self, text: &str) -> Result<Box<str>, Message> {
+        if text.is_empty() {
+            return Ok(Box::default());
+        }
+        self.0.read(text)
+    }
+
+    fn write(&self, value: &Box<str>) -> String {
+        value.to_string()
+    }
+
+    fn choices(&self) -> Vec<Choice> {
+        self.0.choices()
+    }
+}
+
+/// Values of a kind with commas between them, each once, at most so many.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct List<K>(pub K, pub usize);
+
+impl<K: Kind<Value = Box<str>>> Kind for List<K> {
+    type Value = Box<[Box<str>]>;
+    const FORM: Form = Form::List;
+
+    fn read(&self, text: &str) -> Result<Self::Value, Message> {
+        let mut list: Vec<Box<str>> = Vec::new();
+        for text in text.split(',').filter(|_| !text.is_empty()) {
+            let value = self.0.read(text.trim())?;
+            if !list.iter().any(|own| own.eq_ignore_ascii_case(&value)) {
+                list.push(value);
+            }
+            if list.len() > self.1 {
+                return Err(Message::new("world.property.too-many").arg(self.1.to_string()));
+            }
+        }
+        Ok(list.into())
+    }
+
+    fn write(&self, value: &Self::Value) -> String {
+        value.join(",")
+    }
+
+    fn choices(&self) -> Vec<Choice> {
+        self.0.choices()
+    }
+}
+
+/// A number the server has as well.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Rate {
+    /// It is not touched.
+    #[default]
+    Unset,
+    /// The server's own number is set.
+    Server,
+    /// This number.
+    Number(u32),
+}
+
+/// Reads and writes a [`Rate`].
+#[derive(Clone, Copy, Debug)]
+pub(super) struct AnyRate;
+
+impl Kind for AnyRate {
+    type Value = Rate;
+    const FORM: Form = Form::Plain;
+
+    fn read(&self, text: &str) -> Result<Rate, Message> {
+        if text.eq_ignore_ascii_case(UNSET) {
+            return Ok(Rate::Unset);
+        }
+        if text.eq_ignore_ascii_case(SERVER) {
+            return Ok(Rate::Server);
+        }
+        let most = u32::MAX >> 1;
+        Whole(0, most).read(text).map(Rate::Number).map_err(|_| {
+            Message::new("world.property.not-a-rate")
+                .arg(UNSET)
+                .arg(SERVER)
+        })
+    }
+
+    fn write(&self, value: &Rate) -> String {
+        match value {
+            Rate::Unset => UNSET.to_owned(),
+            Rate::Server => SERVER.to_owned(),
+            Rate::Number(number) => number.to_string(),
+        }
+    }
+
+    fn choices(&self) -> Vec<Choice> {
+        vec![Choice::Word(UNSET), Choice::Word(SERVER)]
+    }
+}
