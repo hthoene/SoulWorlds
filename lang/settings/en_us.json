@@ -1,0 +1,3 @@
+{
+  "soulworlds.settings.not-a-command": "Must be the first word of a command without the slash: small letters, digits, _ and -, 32 at most."
+}

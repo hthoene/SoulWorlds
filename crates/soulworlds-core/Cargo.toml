@@ -9,10 +9,17 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-soulkit = { workspace = true, features = ["config"] }
+soulkit = { workspace = true, features = ["config", "folders", "state"] }
+toml_edit.workspace = true
 
 [dev-dependencies]
+alloc-counter.workspace = true
+criterion.workspace = true
 soulkit = { workspace = true, features = ["testing"] }
+
+[[bench]]
+name = "view"
+harness = false
 
 [lints]
 workspace = true

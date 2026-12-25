@@ -3,6 +3,8 @@
 #![deny(unsafe_code)]
 
 mod handler;
+mod needs;
 mod plugin;
+mod worlds;
 
 soulkit_server::sdk::export_plugin!(concurrent plugin::SoulWorlds);

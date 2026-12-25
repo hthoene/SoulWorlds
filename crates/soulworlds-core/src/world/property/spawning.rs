@@ -1,6 +1,7 @@
 //! Which beings appear in a world.
 
 use std::ops::{Index, IndexMut};
+use std::sync::{Arc, LazyLock};
 
 use super::kind::{AnyRate, List, OneBeing, Rate, Switch};
 use super::properties;
@@ -26,9 +27,10 @@ pub enum Beings {
     Misc,
 }
 
-/// Which beings appear in a world, for each kind of them.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Spawning([Spawn; 8]);
+/// Which beings appear in a world, for each kind of them. Worlds share the same values until one
+/// changes, since most never do.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Spawning(Arc<[Spawn; 8]>);
 
 properties! {
     /// Which beings of one kind appear in a world.
@@ -72,6 +74,13 @@ impl Beings {
     }
 }
 
+impl Default for Spawning {
+    fn default() -> Self {
+        static USUAL: LazyLock<Spawning> = LazyLock::new(|| Spawning(Arc::default()));
+        USUAL.clone()
+    }
+}
+
 impl Spawning {
     /// All kinds with what holds for them.
     pub fn iter(&self) -> impl Iterator<Item = (Beings, &Spawn)> {
@@ -91,7 +100,7 @@ impl Index<Beings> for Spawning {
 
 impl IndexMut<Beings> for Spawning {
     fn index_mut(&mut self, beings: Beings) -> &mut Spawn {
-        &mut self.0[beings as usize]
+        &mut Arc::make_mut(&mut self.0)[beings as usize]
     }
 }
 
