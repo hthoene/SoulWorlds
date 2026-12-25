@@ -17,6 +17,7 @@ use std::sync::Arc;
 use soulkit::message::Message;
 
 pub use place::{Place, Wanted};
+pub use respawn::own_respawn;
 pub use world::spawn_of;
 
 use crate::name::Key;

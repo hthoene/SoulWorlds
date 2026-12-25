@@ -9,6 +9,7 @@ use soulkit_server::sdk::event::{Event as _, PlayerTeleportEvent};
 use soulkit_server::sdk::{Player, World};
 use soulworlds_core::access;
 use soulworlds_core::destination::{Place, Target};
+use soulworlds_core::link::{self, Portal};
 use soulworlds_core::name::Key;
 use soulworlds_core::world::Environment;
 use std::sync::{Arc, PoisonError};
@@ -39,6 +40,15 @@ impl Journeys {
         let is_end =
             |world: &soulworlds_core::view::World| world.entry.environment == Environment::End;
         if cause == teleport_cause::END_PORTAL && view.get(&from).is_some_and(is_end) {
+            return;
+        }
+        let is_linked = cause == teleport_cause::NETHER_PORTAL
+            && view.has_links
+            && view.get(&from).is_some_and(|from| {
+                let way = link::way(&view, &from.entry, Portal::Nether);
+                matches!(way, link::Way::To(to) if to.entry.key == key)
+            });
+        if !is_linked && !view.settings.teleport.teleport_intercept {
             return;
         }
         let is_portal = matches!(
@@ -85,7 +95,10 @@ impl Journeys {
         };
         let asker = Sender::Player(player);
         let who = OnlinePlayer { id: player, name };
-        let way = Way::new(who, asker, Arc::new(Tally::new(self, asker, 1)));
+        let mut way = Way::new(who, asker, Arc::new(Tally::new(self, asker, 1)));
+        if is_portal {
+            way = way.through_portal();
+        }
         self.set_out(way, Target::at(place), true);
     }
 

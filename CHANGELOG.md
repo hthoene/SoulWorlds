@@ -36,3 +36,7 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
   `worldborder` and `meta`. Beings with a name, tamed ones and those that carry something stay unless
   `--also-named` is given.
 - Whoever loses their flight in the air lands softly.
+- Nether and End portals lead to the worlds that belong together by name, such as `arena`,
+  `arena_nether` and `arena_the_end`, or as `/worlds netherportals link` says. Access, player limit and
+  fee hold, beings, things and vehicles come along, and `parts.netherportals` switches it off. Links
+  are kept in `links.toml`.

@@ -10,19 +10,34 @@ use soulkit::{message_settings, settings};
 pub const FILE: &str = "config.toml";
 
 /// The settings that count from the next start on, alone or with their whole table.
-const AT_START: &[(&str, Option<&str>)] = &[("commands", None), ("world", Some("wait-for-worlds"))];
+const AT_START: &[(&str, Option<&str>)] = &[
+    ("commands", None),
+    ("parts", None),
+    ("world", Some("wait-for-worlds")),
+];
 
 settings! {
     /// SoulWorlds' settings. A wrong value is reported with its line, and its default stays in force.
     pub struct Settings {
+        parts: Parts,
         commands: Commands,
         command: Typing,
         world: Worlds,
         teleport: Teleport,
+        netherportals: NetherPortals,
         limits: Limits,
         messages: Messages,
         colors: Colors,
         misc: Misc,
+    }
+}
+
+settings! {
+    /// Whole parts of SoulWorlds. One that is off has no commands and costs nothing. Takes effect after
+    /// a restart.
+    pub struct Parts {
+        /// Links between worlds for Nether and End portals.
+        netherportals: bool = true => Switch,
     }
 }
 
@@ -82,6 +97,69 @@ settings! {
         check_exact: bool = false => Switch,
         /// How many seconds a journey waits for a world and its chunks before it is given up.
         wait_at_most: u32 = 20 => Whole(1, 600),
+    }
+}
+
+settings! {
+    /// Where Nether and End portals lead.
+    pub struct NetherPortals {
+        portal_auto_link_when: AutoLink,
+        portal: PortalSearch,
+        /// Whether the portal out of an End leads to the linked world: to the bed or respawn anchor if
+        /// that is there, else to its spawn. Without it everybody goes where the server sends them.
+        handle_end_exit_respawn: bool = true => Switch,
+        /// Whether players are pushed out of a Nether portal that does not take them anywhere.
+        bounceback: bool = true => Switch,
+        /// Whether beings, things and vehicles go through the portals of linked worlds as well.
+        teleport_entities: bool = true => Switch,
+        /// Whether players are told that a portal is switched off.
+        send_disabled_portal_message: bool = true => Switch,
+        /// Whether players are told that a portal leads to no world.
+        send_no_destination_message: bool = true => Switch,
+        /// Whether blocks that give way to the platform in an End drop what they are made of. In the
+        /// main End the server decides.
+        end_platform_drop_blocks: bool = true => Switch,
+    }
+}
+
+settings! {
+    /// Which worlds belong together by their names, as long as nobody links them otherwise: the
+    /// world arena, its Nether arena_nether and its End arena_the_end.
+    pub struct AutoLink {
+        nether: NetherNames,
+        end: EndNames,
+    }
+}
+
+settings! {
+    /// What is before and behind the name of a world in that of its Nether. With both empty no names
+    /// are compared.
+    pub struct NetherNames {
+        /// What the name of the Nether begins with.
+        prefix: String = String::new() => Text,
+        /// What it ends with.
+        suffix: String = "_nether".into() => Text,
+    }
+}
+
+settings! {
+    /// The same for its End.
+    pub struct EndNames {
+        /// What the name of the End begins with.
+        prefix: String = String::new() => Text,
+        /// What it ends with.
+        suffix: String = "_the_end".into() => Text,
+    }
+}
+
+settings! {
+    /// How the way out of a Nether portal is found.
+    pub struct PortalSearch {
+        /// Whether custom-portal-search-radius counts. Without it the game's own numbers do: 16 blocks
+        /// in a Nether and 128 elsewhere.
+        use_custom_portal_search: bool = false => Switch,
+        /// How many blocks around an existing portal is looked for before a new one is built.
+        custom_portal_search_radius: u32 = 128 => Whole(1, 512),
     }
 }
 

@@ -16,6 +16,7 @@ pub const SEPARATE: &str = "separate-values = true";
 pub use rules::{Need, Needs, Rule, Rules};
 
 use crate::anchor::Anchors;
+use crate::link::{self, Links};
 use crate::name::{Key, without_colors};
 use crate::settings::Settings;
 use crate::world::Entry;
@@ -39,6 +40,10 @@ pub struct View {
     loaded: Arc<[Slot]>,
     /// Places with names.
     pub anchors: Anchors,
+    /// Where portals lead.
+    pub links: Links,
+    /// Whether the part of the plugin that looks after them runs.
+    pub has_links: bool,
     /// The settings of the whole server.
     pub settings: Arc<Settings>,
     /// Whether `worlds.toml` cannot be read. As long as it is so, no world is loaded, unloaded,
@@ -202,10 +207,17 @@ impl View {
         if !self.settings.world.enforce_flight {
             needs = needs.without(Need::Flight);
         }
-        match (
-            self.settings.teleport.teleport_intercept,
-            self.settings.world.enforce_access,
-        ) {
+        let mut open = self.loaded.iter();
+        let has_ours = |slot: &Slot| {
+            let world = self.worlds.get(slot.world as usize);
+            world.is_some_and(|world| link::is_ours(self, &world.entry))
+        };
+        if self.has_links && open.any(has_ours) {
+            needs = needs.and(Need::Links);
+        }
+        // The way through a linked portal is always looked at.
+        let has_teleports = self.settings.teleport.teleport_intercept || needs.has(Need::Links);
+        match (has_teleports, self.settings.world.enforce_access) {
             (false, _) => needs.without(Need::Teleports),
             (true, true) => needs.and(Need::Teleports),
             (true, false) => needs,

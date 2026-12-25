@@ -216,6 +216,45 @@ Changes a text other plugins find at a world.
 - `value` – the text
 - Permission: `soulworlds.core.meta.modify`
 
+## Portals between worlds
+
+Worlds that nobody has linked belong together by their names, such as `arena`, `arena_nether` and
+`arena_the_end`. `np` is short for `netherportals`. Without `parts.netherportals` these commands do not
+exist. Links are in `plugins/soulworlds/links.toml`.
+
+`/worlds` can also be typed as `/soulworlds`, `/wo`.
+
+### `/worlds netherportals link <portal> [from] <to> [--bidirectional]`
+
+Lets the Nether or End portals of the world you are in, or another one, lead to a world. A world that is linked to itself has them switched off.
+
+- Also: `/worlds np link`
+- `portal` – one of: nether, end
+- `from` – the name, key or alias of a world
+- `to` – the name, key or alias of a world
+- `--bidirectional`, `-b` – Links the way back as well.
+- Permission: `soulworlds.netherportals.link`
+
+### `/worlds netherportals list [portal] [--page <page>] [--filter <filter>]`
+
+Lists where Nether and End portals lead.
+
+- Also: `/worlds np list`
+- `portal` – one of: nether, end
+- `--page`, `-p` – Another page of the list. (a whole number from 1 to 100000)
+- `--filter` – Only lines with this in them. (a part of the text, or a regular expression)
+- Permission: `soulworlds.netherportals.show`
+
+### `/worlds netherportals unlink <portal> [from] [--bidirectional]`
+
+Takes a link away, so that the names of the worlds count again.
+
+- Also: `/worlds np unlink`
+- `portal` – one of: nether, end
+- `from` – the name, key or alias of a world
+- `--bidirectional`, `-b` – Takes the link back away as well, if there is one.
+- Permission: `soulworlds.netherportals.unlink`
+
 ## Beings
 
 Kinds are `monster`, `animal`, `water_animal`, `water_ambient`, `water_underground_creature`, `ambient`, `axolotl` and `misc`, each with the properties [below](#properties-of-kinds-of-beings).
@@ -482,6 +521,9 @@ Operators have all of them, nobody else has any.
 | `soulworlds.core.worldborder` | operators | `/worlds worldborder add`, `/worlds worldborder center`, `/worlds worldborder damage`, `/worlds worldborder get`, `/worlds worldborder set`, `/worlds worldborder warning` |
 | `soulworlds.exempt` | operators | With `.<world>` behind: paying no entry fee |
 | `soulworlds.help` | operators | `/worlds help` |
+| `soulworlds.netherportals.link` | operators | `/worlds netherportals link` |
+| `soulworlds.netherportals.show` | operators | `/worlds netherportals list` |
+| `soulworlds.netherportals.unlink` | operators | `/worlds netherportals unlink` |
 | `soulworlds.teleport.other` | operators | The same as `soulworlds.teleport.self` for others |
 | `soulworlds.teleport.other.a` | operators | Sending others to an anchor |
 | `soulworlds.teleport.other.ca` | operators | Sending others to a place and having them thrown from there |
@@ -500,6 +542,14 @@ Operators have all of them, nobody else has any.
 ## Settings
 
 They are in `plugins/soulworlds/config.toml`.
+
+### `[parts]`
+
+Whole parts of SoulWorlds. One that is off has no commands and costs nothing. Takes effect after a restart.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `netherportals` | `true` | Links between worlds for Nether and End portals. |
 
 ### `[commands]`
 
@@ -555,6 +605,46 @@ How players are taken somewhere.
 | `safe-location-vertical-search-radius` | `3` | The same up and down. |
 | `check-exact` | `false` | Whether a safe place is looked for with destinations that name a block (e: and ca:) as well. |
 | `wait-at-most` | `20` | How many seconds a journey waits for a world and its chunks before it is given up. |
+
+### `[netherportals]`
+
+Where Nether and End portals lead.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `handle-end-exit-respawn` | `true` | Whether the portal out of an End leads to the linked world: to the bed or respawn anchor if that is there, else to its spawn. Without it everybody goes where the server sends them. |
+| `bounceback` | `true` | Whether players are pushed out of a Nether portal that does not take them anywhere. |
+| `teleport-entities` | `true` | Whether beings, things and vehicles go through the portals of linked worlds as well. |
+| `send-disabled-portal-message` | `true` | Whether players are told that a portal is switched off. |
+| `send-no-destination-message` | `true` | Whether players are told that a portal leads to no world. |
+| `end-platform-drop-blocks` | `true` | Whether blocks that give way to the platform in an End drop what they are made of. In the main End the server decides. |
+
+### `[netherportals.portal-auto-link-when.nether]`
+
+What is before and behind the name of a world in that of its Nether. With both empty no names are compared.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `prefix` | `""` | What the name of the Nether begins with. |
+| `suffix` | `"_nether"` | What it ends with. |
+
+### `[netherportals.portal-auto-link-when.end]`
+
+The same for its End.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `prefix` | `""` | What the name of the End begins with. |
+| `suffix` | `"_the_end"` | What it ends with. |
+
+### `[netherportals.portal]`
+
+How the way out of a Nether portal is found.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `use-custom-portal-search` | `false` | Whether custom-portal-search-radius counts. Without it the game's own numbers do: 16 blocks in a Nether and 128 elsewhere. |
+| `custom-portal-search-radius` | `128` | How many blocks around an existing portal is looked for before a new one is built. |
 
 ### `[limits]`
 

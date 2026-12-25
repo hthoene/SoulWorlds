@@ -8,7 +8,7 @@ use soulkit::command::{OnlinePlayer, Sender};
 use soulkit::message::{Message, Tone};
 use soulkit::place::{Footing, Search};
 use soulkit_server::sdk::abi::game_mode;
-use soulkit_server::sdk::{Owner, Player, Uuid, Vec3, scheduler};
+use soulkit_server::sdk::{Owner, Player, Uuid, Vec3, World, scheduler};
 use soulkit_server::travel::{self, End, Go, Goal, Journey};
 use soulkit_server::{Paid, trouble};
 use soulworlds_core::access::{self, Number};
@@ -17,7 +17,7 @@ use soulworlds_core::name::Key;
 use soulworlds_core::settings::PassengerMode;
 use soulworlds_core::view::View;
 
-use super::{Door, Journeys, here, may, riders, unpaid};
+use super::{Door, Journeys, here, may, platform, riders, unpaid};
 
 /// The server takes no faster motion, in blocks per tick on each axis.
 const FASTEST: f64 = 10.0;
@@ -28,6 +28,10 @@ pub struct Way {
     player: OnlinePlayer,
     asker: Sender,
     tally: Arc<Tally>,
+    /// Whether they go through a portal, which they see for themselves.
+    is_quiet: bool,
+    /// Whether the platform of an End is built before, and whether what stood there drops.
+    platform: Option<bool>,
 }
 
 /// All who go because of one command. When the last way is over, whoever has sent several is told
@@ -70,7 +74,21 @@ impl Way {
             player,
             asker,
             tally,
+            is_quiet: false,
+            platform: None,
         }
+    }
+
+    /// They go through a portal instead of asking.
+    pub const fn through_portal(mut self) -> Self {
+        self.is_quiet = true;
+        self
+    }
+
+    /// They arrive on the platform of an End.
+    pub const fn onto_platform(mut self, drops: bool) -> Self {
+        self.platform = Some(drops);
+        self
     }
 
     fn uuid(&self) -> Uuid {
@@ -189,7 +207,18 @@ impl Journeys {
             journey
         };
         let (me, world, mine) = (self.clone(), target.world.clone(), stake.clone());
-        let journey = journey.last(move |go| me.board(id, &world, number, mine, go));
+        let platform = way.platform;
+        let journey = journey.last(move |go| {
+            let Some((there, drops)) = me.open_door(&world).zip(platform) else {
+                return me.board(id, &world, number, mine, go);
+            };
+            let built = platform::prepare(there, drops, move || {
+                me.board(id, &world, number, mine, go);
+            });
+            if let Err(error) = built {
+                trouble::note("building the platform of an End", &error);
+            }
+        });
         let (uuid, mine) = (way.uuid(), stake.clone());
         let journey = journey.over(move |to| {
             let carries = mine.lock().carries;
@@ -206,6 +235,14 @@ impl Journeys {
             me.ended(&way, &target, &name, end, done);
         });
         self.0.ways.go(journey);
+    }
+
+    /// A world that is open now.
+    fn open_door(&self, key: &Key) -> Option<World> {
+        match Self::door(&self.view(), key) {
+            Door::Open(world) => Some(world),
+            Door::Opening | Door::Shut => None,
+        }
     }
 
     /// The journey without what happens on the way.
@@ -360,7 +397,9 @@ impl Journeys {
             };
             Message::new("travel.arrived.by").arg(by).arg(name)
         };
-        self.tell(player, line);
+        if !way.is_quiet {
+            self.tell(player, line);
+        }
         let view = self.view();
         let price = view
             .get(&target.world)

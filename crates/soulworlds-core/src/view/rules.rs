@@ -54,6 +54,8 @@ pub enum Need {
     Beings,
     /// Teleports of other plugins and of the game.
     Teleports,
+    /// Nether and End portals the server alone would treat otherwise.
+    Links,
     /// Game modes that change, which ends the permission to fly.
     Flight,
 }

@@ -6,7 +6,7 @@ use soulkit::command::kind::{PAGE, Rest};
 use soulkit::command::{Caller, Fault, Kind, LongSetting, Offers, Optional};
 use soulkit::message::Message;
 
-use crate::{COMMANDS, Command, SoulWorlds, WORLDS};
+use crate::{Command, SoulWorlds, WORLDS, in_use};
 
 arguments! {
     struct Input for SoulWorlds {
@@ -20,7 +20,7 @@ pub const COMMAND: Command = Command::new(&["help"], "soulworlds.help", |given, 
     let input = Input::read(given)?;
     let page = input.page.or(input.number);
     let again = call.command().typed();
-    Ok(help::show(COMMANDS, input.command.as_ref(), page, &again, call.caller())?.into())
+    Ok(help::show(in_use(), input.command.as_ref(), page, &again, call.caller())?.into())
 })
 .within(&WORLDS)
 .text("admin.help")
@@ -30,7 +30,7 @@ pub const COMMAND: Command = Command::new(&["help"], "soulworlds.help", |given, 
 #[derive(Debug)]
 struct OneCommand;
 
-const TOPIC: OneTopic<SoulWorlds> = OneTopic(|| COMMANDS);
+const TOPIC: OneTopic<SoulWorlds> = OneTopic(in_use);
 
 impl Kind<SoulWorlds> for OneCommand {
     type Value = Topic<SoulWorlds>;
@@ -41,7 +41,7 @@ impl Kind<SoulWorlds> for OneCommand {
     }
 
     fn suggest(&self, caller: &dyn Caller<SoulWorlds>, offers: &mut Offers<'_>) {
-        let commands = COMMANDS.concat().into_iter();
+        let commands = in_use().concat().into_iter();
         for command in commands.filter(|one| one.is_shown(|node| caller.may(node))) {
             command.names.iter().for_each(|name| offers.add(name));
         }

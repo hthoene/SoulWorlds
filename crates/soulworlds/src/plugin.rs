@@ -8,7 +8,7 @@ use soulkit_server::sdk::abi::commands::permission_default;
 use soulkit_server::sdk::prelude::*;
 use soulkit_server::sdk::{Concurrent, data_dir, raw};
 use soulkit_server::{Kit, Wake};
-use soulworlds_commands::{COMMANDS, NODES, Seen};
+use soulworlds_commands::{NODES, Seen, commands};
 
 use crate::keep::Keeper;
 use crate::server::Around;
@@ -56,7 +56,8 @@ impl ConcurrentPlugin for SoulWorlds {
             server: Arc::clone(&doing) as _,
             travel: Arc::clone(&travel) as _,
         };
-        let kit = Kit::with("soulworlds", COMMANDS, seen, |effect, _| match effect {});
+        let commands = commands(&settings.parts);
+        let kit = Kit::with("soulworlds", commands, seen, |effect, _| match effect {});
         let kit = kit
             .familiar(short_names)
             .also("worlds", settings.commands.extra_names.clone());

@@ -571,16 +571,18 @@ Part `netherportals`. Vanilla's portals in extra worlds lead to the main world's
 
 ### 12.3 Travelling
 
-- Coordinates are multiplied by scale of the source over scale of the target [NB]; an existing portal nearby is used, otherwise one is built, as Vanilla does. `portal.use-custom-portal-search` with `custom-portal-search-radius` (128) changes how far it is looked for; *later* if Soulshale does not offer it **[A]**.
-- **Unloaded target:** loaded if it may (4.4). While that lasts, the player stands in the portal as during Vanilla's delay.
+- Coordinates are multiplied by scale of the source over scale of the target [NB]; an existing portal nearby is used, otherwise one is built, as Vanilla does. `portal.use-custom-portal-search` with `custom-portal-search-radius` (128) changes how far it is looked for. Without it the game's own numbers hold: 16 blocks in a Nether, 128 elsewhere.
+- **Unloaded target:** loaded if it may (4.4). While that lasts, the player stands in the portal as during Vanilla's delay. Until `load-on-visit` is there, one that nobody is loading refuses them.
 - No target or no right: nothing happens, the player is pushed out of a Nether portal (`bounceback`), and told so once per visit (`send-no-destination-message`, `send-disabled-portal-message`).
-- `teleport-entities` (on): mobs, boats, minecarts and items travel, too. They never load a world. **[ours]**
+- `teleport-entities` (on): mobs, boats, minecarts and items travel, too. They never load a world. A vehicle with a player on it stays where it is, and the player is told why, if they may not go there or would have to pay: nobody pays for being taken along. **[ours]**
 - The rules of section 9 hold, fee included.
 
 ### 12.4 The End
 
 - Leaving it through its portal leads to the spawn of the linked world (`handle-end-exit-respawn`, on), or to a bed or anchor if it is in that world or its Nether [RS]. Without a link the rules of 8.4 hold.
-- Arriving, the platform of obsidian is built; what it replaces drops as items (`end-platform-drop-blocks`).
+- Arriving, the platform of obsidian is built; what it replaces drops as items (`end-platform-drop-blocks`). In the main End the server builds it.
+- What is no player comes out at the spawn itself, players at a safe place near it.
+- Links to and from the main worlds that say what the server does anyway stay with the server, with its credits after the End.
 
 ## 13. Portals
 
@@ -976,6 +978,7 @@ Whether the goals can be met depends partly on Soulshale (18.1). They count for 
 | `spawn-limit` and `tick-rate` of `misc` do nothing | the game has no natural spawning for it |
 | `spawn` off for `misc` lets dropped items, arrows and the like pass | loss of items |
 | Beings of commands, plugins and buckets, and those that change their kind or world, may always appear | somebody wants them, or they were there before; refusing them would lose them |
+| A vehicle does not take a player through a portal who would have to pay | the fee can only be taken from somebody who goes themselves; otherwise it would be a way around it |
 | `portal-form` holds for portals that players or fire make, not for the one the game builds for a traveller on the other side | otherwise there would be no way back |
 | The first landing after losing flight does not hurt | a change by an operator should kill nobody |
 | Flight comes back after a new game mode in a world with `allow-flight` | the world's rule would otherwise end with the next `/gamemode` |

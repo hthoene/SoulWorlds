@@ -7,6 +7,7 @@ mod fighting;
 mod healing;
 mod hunger;
 mod lighting;
+mod links;
 mod teleports;
 mod weather;
 
@@ -30,6 +31,7 @@ const TOPICS: &[Register] = &[
     healing::register,
     hunger::register,
     lighting::register,
+    links::register,
     teleports::register,
     weather::register,
 ];

@@ -3,7 +3,8 @@
 //! | Module | For |
 //! |---|---|
 //! | `worlds` | `worlds.toml` as text: reading it, and bringing changes into it |
-//! | `anchors` | `anchors.toml` |
+//! | `anchors`, `links` | `anchors.toml`, `links.toml` |
+//! | `names` | what these two have in common |
 //! | `versions` | the last versions of a file |
 //! | `known` | [`Known`]: the state in force and the files behind it |
 //!
@@ -12,6 +13,8 @@
 
 mod anchors;
 mod known;
+mod links;
+mod names;
 mod versions;
 mod worlds;
 

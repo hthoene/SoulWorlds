@@ -1,10 +1,9 @@
 //! Places with names, for destinations such as `a:hub`.
 
-use std::sync::Arc;
-
 use soulkit::message::Message;
 
 use crate::destination::Place;
+use crate::named::{All, Named};
 use crate::view::View;
 use crate::world::Identity;
 
@@ -22,13 +21,13 @@ pub struct Anchor {
     pub identity: Option<Identity>,
 }
 
-/// All of them. Cheap to clone.
-#[derive(Clone, Debug, Default)]
-pub struct Anchors {
-    /// By name in small letters.
-    all: Arc<Vec<Arc<Anchor>>>,
-    /// Whether their file cannot be read. As long as it is so, none is set or deleted.
-    pub is_closed: bool,
+/// All of them.
+pub type Anchors = All<Anchor>;
+
+impl Named for Anchor {
+    fn name(&self) -> &str {
+        &self.name
+    }
 }
 
 impl Anchor {
@@ -49,49 +48,6 @@ impl Anchor {
         matches!((self.identity, now), (Some(own), Some(now)) if own != now)
             // Without an identity the world may be one SoulWorlds has never known.
             || (self.identity.is_some() && world.is_none())
-    }
-}
-
-impl Anchors {
-    /// These. Of several with the same name the last one counts.
-    pub fn new(anchors: impl IntoIterator<Item = Anchor>) -> Self {
-        let mut all = Self::default();
-        for anchor in anchors {
-            all.set(anchor);
-        }
-        all
-    }
-
-    /// All by name.
-    pub fn all(&self) -> &[Arc<Anchor>] {
-        &self.all
-    }
-
-    /// The one with this name, in any case.
-    pub fn find(&self, name: &str) -> Option<&Anchor> {
-        self.place(name).ok().map(|at| &*self.all[at])
-    }
-
-    /// Puts one in; one with the same name goes.
-    pub fn set(&mut self, anchor: Anchor) {
-        let at = self.place(&anchor.name);
-        let all = Arc::make_mut(&mut self.all);
-        match at {
-            Ok(at) => all[at] = Arc::new(anchor),
-            Err(at) => all.insert(at, Arc::new(anchor)),
-        }
-    }
-
-    /// Takes one out.
-    pub fn take(&mut self, name: &str) -> Option<Arc<Anchor>> {
-        let at = self.place(name).ok()?;
-        Some(Arc::make_mut(&mut self.all).remove(at))
-    }
-
-    fn place(&self, name: &str) -> Result<usize, usize> {
-        let name = name.to_lowercase();
-        self.all
-            .binary_search_by(|anchor| anchor.name.to_lowercase().cmp(&name))
     }
 }
 

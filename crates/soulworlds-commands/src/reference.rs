@@ -7,20 +7,26 @@ use soulworlds_core::settings::Settings;
 use soulworlds_core::world::property::{self, Property, Spawn};
 
 use crate::testing::english;
-use crate::{COMMANDS, Command, admin, being, list, modify, rule, travel, world};
+use crate::{COMMANDS, Command, admin, being, link, list, modify, rule, travel, world};
 
 /// The areas of [`COMMANDS`] in the order of the page.
-const AREAS: [(&str, &str, &[&Command]); 7] = [
+const AREAS: [(&str, &str, &[&Command]); 8] = [
     ("Worlds", "", world::COMMANDS),
     ("Travel", TRAVEL, travel::COMMANDS),
     ("Lists", "", list::COMMANDS),
     ("Properties", PROPERTIES, modify::COMMANDS),
+    ("Portals between worlds", LINKS, link::COMMANDS),
     ("Beings", BEINGS, being::COMMANDS),
     ("Rules of the game and border", RULES, rule::COMMANDS),
     ("Administration", "", admin::COMMANDS),
 ];
 
 const PROPERTIES: &str = "Each world has its own. [Below](#properties-of-worlds) is what there is.";
+
+const LINKS: &str = "\
+Worlds that nobody has linked belong together by their names, such as `arena`, `arena_nether` and
+`arena_the_end`. `np` is short for `netherportals`. Without `parts.netherportals` these commands do not
+exist. Links are in `plugins/soulworlds/links.toml`.";
 
 const BEINGS: &str = "Kinds are `monster`, `animal`, `water_animal`, `water_ambient`, \
 `water_underground_creature`, `ambient`, `axolotl` and `misc`, each with the properties [below](#properties-of-kinds-of-beings).";

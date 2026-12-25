@@ -81,7 +81,7 @@ def come(trial, *names):
 def rules(worlds, program):
     trial = begin(worlds, "-rules")
     server = trial.server
-    trial.do("debug", "All handlers rest")
+    trial.do("debug", "awake: Links$")
 
     # The world itself, at once and only there.
     trial.rules("overworld", difficulty=1)

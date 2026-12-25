@@ -5,7 +5,9 @@
 pub mod access;
 pub mod anchor;
 pub mod destination;
+pub mod link;
 pub mod name;
+pub mod named;
 pub mod rule;
 pub mod settings;
 pub mod store;

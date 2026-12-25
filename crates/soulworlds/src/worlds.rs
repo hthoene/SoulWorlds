@@ -69,7 +69,7 @@ impl Worlds {
         let saving = Soon::new(FILE, WAIT, move || {
             // The console has said so, and a repaired file is written after it has been read.
             if file.read().is_closed {
-                return file.save_anchors();
+                return file.save_names();
             }
             file.save()?;
             if file.read().settings.misc.global_debug > 2 {
@@ -192,7 +192,9 @@ impl Worlds {
     /// The topics of the handlers that are awake.
     pub fn awake(&self) -> Vec<String> {
         let awake = self.known.follow().0.awake();
-        awake.map(|need| format!("{need:?}")).collect()
+        let mut topics: Vec<_> = awake.map(|need| format!("{need:?}")).collect();
+        topics.dedup();
+        topics
     }
 
     /// Writes what has changed. When this returns, it is on the disk. Beside the tick only.

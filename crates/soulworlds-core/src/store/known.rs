@@ -13,9 +13,12 @@ use soulkit::folders::{Disk as _, RealDisk};
 use soulkit::message::Message;
 use soulkit::state::{Follow, State};
 
-use super::anchors::AnchorsFile;
+use super::names::{Kept, NamesFile};
 use super::worlds::{Change, FILE, Found, differences, read, told};
 use super::{versions, worlds};
+use crate::anchor::Anchor;
+use crate::link::Link;
+use crate::named::All;
 use crate::settings::{self, Settings};
 use crate::view::View;
 use crate::world::Entry;
@@ -45,7 +48,8 @@ pub struct Known<F> {
     /// The settings the plugin has started with.
     at_start: Arc<Settings>,
     file: Mutex<WorldsFile>,
-    anchors: Mutex<AnchorsFile>,
+    anchors: Mutex<NamesFile<Anchor>>,
+    links: Mutex<NamesFile<Link>>,
 }
 
 /// What commands do with the files. All of it touches files, so it belongs into the background.
@@ -63,7 +67,7 @@ pub trait Files: Send + Sync {
 pub struct Renewed {
     /// What is wrong with the settings.
     pub settings: Vec<Problem>,
-    /// What is wrong with the worlds and with the anchors.
+    /// What is wrong with the worlds, the anchors and the links.
     pub worlds: Vec<Problem>,
     /// What is different about worlds.
     pub changes: Vec<Change>,
@@ -94,13 +98,15 @@ impl<F: Follow<View>> Known<F> {
     /// [closed](View::is_closed) and the file stays as it is. Touches files.
     pub fn open(folder: PathBuf, follow: F) -> (Self, Vec<Problem>) {
         let (settings, mut problems) = Current::open(folder.join(settings::FILE));
-        let mut anchors = AnchorsFile::new(folder.clone());
+        let mut anchors = NamesFile::new(folder.clone());
+        let mut links = NamesFile::new(folder.clone());
         let mut file = WorldsFile {
             folder,
             saved: Vec::new(),
             is_damaged: false,
         };
         let mut view = View::new(settings.get(), Vec::new());
+        view.has_links = view.settings.parts.netherportals;
         match file.read() {
             Ok(found) => {
                 problems.extend(found.problems);
@@ -115,6 +121,9 @@ impl<F: Follow<View>> Known<F> {
         let (found, wrong) = anchors.read();
         view.anchors = found;
         problems.extend(wrong);
+        let (found, wrong) = links.read();
+        view.links = found;
+        problems.extend(wrong);
         let known = Self {
             state: State::new(view),
             follow,
@@ -122,6 +131,7 @@ impl<F: Follow<View>> Known<F> {
             settings,
             file: Mutex::new(file),
             anchors: Mutex::new(anchors),
+            links: Mutex::new(links),
         };
         (known, problems)
     }
@@ -156,43 +166,45 @@ impl<F: Follow<View>> Known<F> {
         &self.follow
     }
 
-    /// Writes what has changed about worlds into `worlds.toml` and about anchors into
-    /// `anchors.toml`, and nothing if nothing has. When
+    /// Writes what has changed into the files, and nothing if nothing has. When
     /// this returns, it is on the disk. A damaged file stays as it is, which is an error if there
     /// was something to write. Touches files.
     pub fn save(&self) -> io::Result<()> {
         let worlds = self.file().save(&self.view());
-        self.save_anchors()?;
+        self.save_names()?;
         worlds
     }
 
-    /// The same only for the anchors, as long as `worlds.toml` is damaged. Touches files.
-    pub fn save_anchors(&self) -> io::Result<()> {
-        self.anchors().save(&self.view().anchors)
+    /// The same without `worlds.toml`, as long as that is damaged. Touches files.
+    pub fn save_names(&self) -> io::Result<()> {
+        let view = self.view();
+        let anchors = lock(&self.anchors).save(&view.anchors);
+        lock(&self.links).save(&view.links)?;
+        anchors
     }
 
-    fn anchors(&self) -> MutexGuard<'_, AnchorsFile> {
-        self.anchors.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn renew_anchors(&self, renewed: &mut Renewed) {
-        let mut file = self.anchors();
+    /// Reads one of the files with names again.
+    fn renew<T: Kept>(
+        &self,
+        file: &Mutex<NamesFile<T>>,
+        of: impl Fn(&mut View) -> &mut All<T>,
+        renewed: &mut Renewed,
+    ) {
+        let mut file = lock(file);
         // As for the worlds: what the file does not know yet is not taken back.
-        if let Err(error) = file.save(&self.view().anchors)
+        let now = of(&mut View::clone(&self.view())).clone();
+        if let Err(error) = file.save(&now)
             && error.kind() != ErrorKind::InvalidData
         {
-            renewed
-                .worlds
-                .push(Problem::failed(super::anchors::FILE, &error));
+            renewed.worlds.push(Problem::failed(T::FILE, &error));
         }
-        let (anchors, problems) = file.read();
+        let (found, problems) = file.read();
         renewed.worlds.extend(problems);
-        self.change(|view| view.anchors = anchors);
+        self.change(|view| *of(view) = found);
     }
 
     fn file(&self) -> MutexGuard<'_, WorldsFile> {
-        // Every step leaves the file and what is known about it whole.
-        self.file.lock().unwrap_or_else(PoisonError::into_inner)
+        lock(&self.file)
     }
 
     fn renew_worlds(&self, renewed: &mut Renewed) {
@@ -239,7 +251,8 @@ impl<F: Follow<View> + Send + Sync> Files for Known<F> {
         renewed.at_start = settings::waiting(&self.at_start, &settings);
         self.change(|view| view.settings = settings);
         self.renew_worlds(&mut renewed);
-        self.renew_anchors(&mut renewed);
+        self.renew(&self.anchors, |view| &mut view.anchors, &mut renewed);
+        self.renew(&self.links, |view| &mut view.links, &mut renewed);
         renewed
     }
 
@@ -268,6 +281,11 @@ impl<F: Follow<View> + Send + Sync> Files for Known<F> {
             is_at_start,
         })
     }
+}
+
+fn lock<T>(file: &Mutex<T>) -> MutexGuard<'_, T> {
+    // Every step leaves the file and what is known about it whole.
+    file.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl WorldsFile {

@@ -10,6 +10,8 @@
 
 mod around;
 mod others;
+mod platform;
+mod portals;
 mod riders;
 mod spawn;
 mod way;
@@ -38,6 +40,7 @@ use soulworlds_core::store::FILE;
 use soulworlds_core::view::{Status, View, WorldNumber};
 
 use self::around::{Around, Point};
+use self::portals::Portals;
 use self::way::{Tally, Way};
 use crate::opened::find;
 use crate::plugin::SoulWorlds;
@@ -59,6 +62,7 @@ struct Shared {
     underway: Mutex<Underway>,
     /// Who was refused in a portal, and when: they stand in it and would hear it each tick.
     refused: Mutex<HashMap<u128, Instant>>,
+    portals: Portals,
     start: Instant,
 }
 
@@ -89,6 +93,7 @@ impl Journeys {
             till: OnceLock::new(),
             underway: Mutex::default(),
             refused: Mutex::default(),
+            portals: Portals::default(),
             start: Instant::now(),
         }))
     }
@@ -98,7 +103,9 @@ impl Journeys {
         let me = Arc::downgrade(&self.0);
         self.0.worlds.follow(move |view| {
             if let Some(me) = me.upgrade() {
-                Self(me).turn_back(view);
+                let me = Self(me);
+                me.turn_back(view);
+                me.look_up_spawns(view);
             }
         });
         self.0.ways.load(load)?;

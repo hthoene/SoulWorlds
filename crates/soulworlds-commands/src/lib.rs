@@ -9,6 +9,7 @@
 mod admin;
 mod being;
 mod kind;
+mod link;
 mod list;
 mod look;
 mod modify;
@@ -22,7 +23,10 @@ mod testing;
 mod travel;
 mod world;
 
+use std::sync::{PoisonError, RwLock};
+
 use soulkit::command::{self, App};
+use soulworlds_core::settings::Parts;
 
 pub use admin::question;
 pub use seen::{AtBorder, Person, Seen, Server, Travel, Trip};
@@ -58,10 +62,40 @@ pub const COMMANDS: command::Commands<SoulWorlds> = &[
     travel::COMMANDS,
     list::COMMANDS,
     modify::COMMANDS,
+    link::COMMANDS,
     being::COMMANDS,
     rule::COMMANDS,
     admin::COMMANDS,
 ];
+
+/// An area an operator can switch off, and whether it is on.
+type Part = (&'static [&'static Command], fn(&Parts) -> bool);
+
+const PARTS: &[Part] = &[(link::COMMANDS, |on| on.netherportals)];
+
+/// Those that are not switched off.
+static IN_USE: RwLock<command::Commands<SoulWorlds>> = RwLock::new(COMMANDS);
+
+/// The commands without those of parts that are off. Only when the plugin starts.
+pub fn commands(on: &Parts) -> command::Commands<SoulWorlds> {
+    let first = |area: &[&Command]| area.first().map(|command| command.names);
+    let off = PARTS.iter().filter(|(_, is_on)| !is_on(on));
+    let off: Vec<_> = off.map(|(area, _)| first(area)).collect();
+    let mut all = COMMANDS;
+    if !off.is_empty() {
+        let areas = COMMANDS.iter().copied();
+        let areas: Vec<_> = areas.filter(|area| !off.contains(&first(area))).collect();
+        // They live as long as the plugin.
+        all = areas.leak();
+    }
+    *IN_USE.write().unwrap_or_else(PoisonError::into_inner) = all;
+    all
+}
+
+/// What help tells of.
+fn in_use() -> command::Commands<SoulWorlds> {
+    *IN_USE.read().unwrap_or_else(PoisonError::into_inner)
+}
 
 #[cfg(test)]
 mod tests {
@@ -80,6 +114,18 @@ mod tests {
             &english(),
             source,
         );
+    }
+
+    #[test]
+    fn a_part_that_is_off_has_no_commands() {
+        let all = COMMANDS.concat().len();
+        let mut on = Parts::default();
+        assert_eq!(commands(&on).concat().len(), all);
+        on.netherportals = false;
+        let without = commands(&on).concat();
+        assert_eq!(without.len(), all - link::COMMANDS.len());
+        assert_eq!(in_use().concat().len(), without.len());
+        commands(&Parts::default());
     }
 
     #[test]
@@ -150,6 +196,11 @@ mod tests {
             "-5.5",
             "2d",
             "meta",
+            "np",
+            "link",
+            "unlink",
+            "nether",
+            "-b",
         ];
         let town = Town::new("random", &["arena", "overworld"]);
         check_random_lines(COMMANDS, &Somebody::player(town.seen()), &words);

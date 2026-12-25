@@ -477,8 +477,11 @@ Soulshale itself puts somebody whose world is not loaded at the main world's spa
 
 `ENTITY_PORTAL` tells who goes where and takes another world as target **[R]**. The link gives the world, `core/link` the coordinates; searching and building the other portal stays with the server.
 
-- **Target not loaded:** the event is refused, `rest` loads the world, and the portal's next attempt a moment later finds it.
-- **Leaving the End** is a respawn and goes through 8.4.
+- **May they:** access, limit and what they have are looked at before the way out is looked for, so nobody who may not go gets a portal built. Through a Nether portal the fee is taken as with every teleport of others: `PLAYER_TELEPORT` comes once the way out is known, and the rest is a journey.
+- **Through an End portal** the server sends no `PLAYER_TELEPORT` and builds no platform in other worlds. Whoever pays nothing goes with the server at once, or they would fall through the portal while the End is loaded, and the platform is built in the event of their arrival, before they fall. Whoever pays, and whoever arrives at a spawn or a bed, goes as a journey.
+- **Target opening:** the event is refused, and as soon as the world is open the portal cooldown of those inside is taken away, so that the server tries again. **Not loaded:** refused, until `rest` loads worlds (SW15).
+- **Beings and things** cannot wait for a world to name its spawn. So it is asked for when the world opens, and again after each of them.
+- **Leaving the End** without a link is a respawn and goes through 8.4.
 - **Nobody notices a server without a second Nether:** the handler rests while no loaded world has a link that differs from what the server does itself.
 
 ---
@@ -499,7 +502,7 @@ Soulshale itself puts somebody whose world is not loaded at the main world's spa
 | beings | PRE_CREATURE_SPAWN, ENTITY_SPAWN | a loaded world has exceptions or forbids a kind |
 | advancements | PLAYER_ADVANCEMENT_CRITERION | a loaded world forbids them |
 | lighting portals | PORTAL_CREATE | a loaded world limits `portal-form` |
-| links | ENTITY_PORTAL | 9.2 |
+| links | ENTITY_PORTAL, ENTITY_PORTAL_EXIT, PLAYER_CHANGE_WORLD | a loaded world has a portal the server alone would treat otherwise (9.2) |
 | portals | PLAYER_MOVE | a loaded world has a portal |
 | filling | buckets, fire, block updates in purple blocks | a loaded world has a portal that may be filled |
 | game modes | PLAYER_GAME_MODE_CHANGE | a loaded world has `allow-flight`; later also: game modes have sets of their own |
@@ -510,7 +513,7 @@ Soulshale itself puts somebody whose world is not loaded at the main world's spa
 
 ### 10.2 Parts
 
-`portals`, `netherportals`, `inventories`: a part that is off registers no command and no handler, reads no file and offers no functions. Each is one value in the plugin crate made at the start or not at all, so nothing asks "is this part on?" later. Switching one on or off takes a `reload` for its handlers and a restart for its commands **[A]**.
+`portals`, `netherportals`, `inventories`: a part that is off registers no command and no handler, reads no file and offers no functions. Each is one value in the plugin crate made at the start or not at all, so nothing asks "is this part on?" later. Without `netherportals` its handlers rest for good; `links.toml` is still read, so that a mistake in it shows. Switching one on or off takes a `reload` for its handlers and a restart for its commands **[A]**.
 
 **With `inventories` off** what players have in other sets stays in their record, untouched. The two identities `at` and `bed` belong to worlds, not to this part.
 
@@ -701,7 +704,7 @@ Each package is finished by one developer, with its tests, texts, suggestions, r
 | **SW8** Work on worlds 2 | clone, regenerate, delete, `deleted`, restore, exchange, `purge-deleted`, limits of `deleted/`, counting (5.4), crash loop | `core/{work,kept}`, `plugin/works`, `commands/kept` | SW5, SW6 |
 | **SW9** Rules of a world | game mode, flight, hunger, healing, weather, fighting, difficulty, distances, beings, purging, game rules, border, meta. **Done on 2026-12-25**, section 16.4 | `plugin/{opened,handler}`, `commands/{being,rule}` | M1 |
 | **SW10** The player's record | `at`, `bed`, beds set aside and given back; joining, first spawn, join destination, respawning | `core/{carried,respawn}`, `plugin/players` | M1; SW8 for its last test |
-| **SW11** Nether and End | links by name and command, journeys, leaving the End, beings | `core/link`, `plugin/handler/links`, `commands/link` | SW7 |
+| **SW11** Nether and End | links by name and command, journeys, leaving the End, beings. **Done on 2026-12-25**, section 16.5 | `core/link`, `plugin/{travel/portals,handler/links}`, `commands/link` | SW7 |
 | **SW12** Portals | boxes, table, wand, SoulEdit's selection, actions, filling, vehicles and beings, messages | `core/portal`, `plugin/handler/{portals,filling}`, `commands/portal` | SW7 |
 
 **M2:** everything but inventories, to try on a real server. T3, T4, T8 measured.
@@ -917,7 +920,22 @@ The two longest ticks are not alike: removing takes 2.5 s, the look before it ha
 
 `scripts/trial_works.py rules` tries each rule at once, after unloading and loading and after a restart; `beside` has a region of SoulGuard in the world.
 
-### 16.5 Still open
+### 16.5 SW11: Nether and End
+
+`scripts/trial_works.py links links-terms links-things links-off` tries, on 2026-12-25 with Soulshale `dev` at `e7ca334e7`:
+
+| Tried | Result |
+|---|---|
+| Nether there and back, by name and by command | the way back ends in the portal one came from |
+| End there and back | one stands on the platform; back at the spawn, or at the bed if it is in the linked world |
+| No link, switched off, target not loaded or removed | one stays, is told why, and the server sends the push out of a Nether portal; the scripted player does not follow it |
+| Target opening | one arrives |
+| Player limit, access, fee | hold on both ways; the fee is taken once |
+| An item through both portals, a being out of the End | arrive, on the platform and at the spawn |
+| A cart with a player, target full | both stay; with room both arrive |
+| Restart, `parts.netherportals` off | links are kept; no command, all handlers rest |
+
+### 16.6 Still open
 
 | Assumption | Matters for | Confirmed by |
 |---|---|---|

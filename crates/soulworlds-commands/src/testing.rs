@@ -85,6 +85,11 @@ impl Town {
         assert!(self.known.change(|view| view.edit(&key, edit)).is_some());
     }
 
+    pub fn forget(&self, name: &str) {
+        let key = Key::parse(name).unwrap();
+        assert!(self.known.change(|view| view.take(&key)).is_some());
+    }
+
     pub fn entry(&self, name: &str) -> Entry {
         let view = self.known.view();
         Entry::clone(&view.get(&Key::parse(name).unwrap()).unwrap().entry)

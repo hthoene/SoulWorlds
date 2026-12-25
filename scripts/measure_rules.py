@@ -58,7 +58,7 @@ def main():
     trial.do("tp @a e:arena:8,-60,8", "have arrived")
     threading.Thread(target=many.walk, daemon=True).start()
     trial.inside("time set midnight")
-    trial.ask("worlds debug", "All handlers rest")
+    trial.ask("worlds debug", "awake: Links$")
     without = share(server)
     for name, value in RULES.items():
         trial.modify(name, value)
