@@ -7,9 +7,10 @@ use soulkit::command::Sender;
 use soulkit_server::sdk::nbt::Compound;
 use soulkit_server::sdk::{OfflinePlayer, Player, Uuid};
 use soulworlds_core::destination::{self, Place};
+use soulworlds_core::name::Key;
 use soulworlds_core::view::View;
 
-use crate::players::saved_point;
+use crate::players::{Lasts, saved_point};
 use crate::server::place_of;
 
 /// What is known about the respawn point of a player in the game.
@@ -29,17 +30,19 @@ pub struct Around {
     asker: Sender,
     point: Point,
     wants: Cell<Option<Uuid>>,
+    lasts: Lasts,
 }
 
 impl Around {
     /// `point` is that of the player somebody has asked for.
-    pub fn new(view: Arc<View>, player: u128, asker: Sender, point: Point) -> Self {
+    pub fn new(view: Arc<View>, player: u128, asker: Sender, point: Point, lasts: Lasts) -> Self {
         Self {
             view,
             player,
             asker,
             point,
             wants: Cell::new(None),
+            lasts,
         }
     }
 
@@ -69,6 +72,10 @@ impl destination::Around for Around {
             }
         }
         place_of(&self.view, &player.position().ok()?)
+    }
+
+    fn last(&self, world: &Key) -> Option<Place> {
+        self.lasts.of(&self.view, self.player, None, world)
     }
 
     fn respawn(&self, name: Option<&str>) -> Option<Place> {

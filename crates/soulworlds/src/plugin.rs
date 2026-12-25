@@ -9,9 +9,10 @@ use soulkit_server::sdk::prelude::*;
 use soulkit_server::sdk::{Concurrent, data_dir, raw};
 use soulkit_server::{Kit, Wake};
 use soulworlds_commands::{NODES, Seen, commands};
+use soulworlds_core::group;
 
 use crate::keep::Keeper;
-use crate::players::Players;
+use crate::players::{Lasts, Players, notice};
 use crate::portals::Gates;
 use crate::rest::Rests;
 use crate::server::Around;
@@ -42,7 +43,9 @@ impl ConcurrentPlugin for SoulWorlds {
         let mut wake = Wake::default();
         opened::register(load)?;
         handler::register(load, &mut wake)?;
-        let (worlds, problems) = Worlds::open(data_dir()?, wake);
+        let folder = data_dir()?;
+        let is_first = !folder.join(group::FILE).exists();
+        let (worlds, problems) = Worlds::open(folder, wake);
         let settings = Arc::clone(&worlds.view().settings);
         let short_names = if settings.commands.short_names {
             Familiar::With
@@ -58,8 +61,9 @@ impl ConcurrentPlugin for SoulWorlds {
         });
         let files = Arc::new(works.clone());
         let spawns = Spawns::default();
-        let journeys = Journeys::new(worlds.clone(), spawns.clone(), rests.clone());
-        let players = Players::new(worlds.clone(), spawns.clone(), rests.clone());
+        let lasts = Lasts::default();
+        let journeys = Journeys::new(worlds.clone(), spawns.clone(), rests.clone(), lasts.clone());
+        let players = Players::new(worlds.clone(), spawns.clone(), rests.clone(), lasts);
         let travel = Arc::new(journeys.clone());
         let gates = Gates::new(load, worlds.clone(), journeys.clone())?;
         let portals = Arc::new(gates.clone());
@@ -77,6 +81,9 @@ impl ConcurrentPlugin for SoulWorlds {
             .also("worlds", settings.commands.extra_names.clone());
         worlds.speak_with(kit.texts());
         kit.log(&problems);
+        if is_first {
+            notice::first(&worlds);
+        }
         kit.load(load)?;
         journeys.load(load)?;
         keeper.load();
@@ -100,6 +107,8 @@ impl ConcurrentPlugin for SoulWorlds {
     fn enable(&self, ctx: &Ctx<'_>) -> Result<()> {
         self.journeys.enable()?;
         self.keeper.look_at_server();
+        notice::others(&self.worlds);
+        notice::conflicts(&self.worlds);
         self.works.start(ctx)?;
         for world in World::all()? {
             self.spawns.opened(ctx, world);

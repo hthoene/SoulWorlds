@@ -18,6 +18,7 @@ use soulworlds_core::store::{Configured, FILE, Files, Known, Renewed};
 use soulworlds_core::view::{Need, View};
 
 use crate::needs::Handlers;
+use crate::players::notice;
 
 /// A command that changes much is written once, and nothing is missing for long.
 const WAIT: Wait = Wait {
@@ -210,6 +211,7 @@ impl Files for Worlds {
         self.saving.ask();
         // Worlds somebody waits for may have gone from the file.
         self.settle();
+        notice::conflicts(self);
         renewed
     }
 

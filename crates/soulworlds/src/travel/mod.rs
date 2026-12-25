@@ -51,7 +51,7 @@ pub use self::way::{Toll, search};
 use self::portals::Portals;
 use self::way::{Tally, Way};
 use crate::opened::find;
-use crate::players::respawn_point;
+use crate::players::{Lasts, respawn_point};
 use crate::plugin::SoulWorlds;
 use crate::rest::Rests;
 use crate::server::{key_of, place_of};
@@ -76,6 +76,7 @@ struct Shared {
     portals: Portals,
     spawns: Spawns,
     rests: Rests,
+    lasts: Lasts,
     start: Instant,
 }
 
@@ -99,7 +100,7 @@ enum Door {
 
 impl Journeys {
     /// Nobody is on the way.
-    pub fn new(worlds: Worlds, spawns: Spawns, rests: Rests) -> Self {
+    pub fn new(worlds: Worlds, spawns: Spawns, rests: Rests, lasts: Lasts) -> Self {
         Self(Arc::new(Shared {
             worlds,
             ways: Ways::new(),
@@ -109,6 +110,7 @@ impl Journeys {
             portals: Portals::default(),
             spawns,
             rests,
+            lasts,
             start: Instant::now(),
         }))
     }
@@ -191,6 +193,16 @@ impl Journeys {
         self.0.start.elapsed()
     }
 
+    /// Where somebody goes who sets out for a world that leads them to where they were last.
+    fn last_place(&self, player: u128, to: &Key) -> Option<Place> {
+        let view = self.view();
+        if !view.leads_to_last() {
+            return None;
+        }
+        let from = here(&view, player).map(|here| here.world);
+        self.0.lasts.of(&view, player, from.as_ref(), to)
+    }
+
     fn tell(&self, to: Sender, line: Message) {
         if let Some(texts) = self.0.worlds.texts() {
             texts.send(to, vec![line]);
@@ -225,7 +237,8 @@ impl Journeys {
         to: Read,
         then: impl FnOnce(std::result::Result<Target, Message>) + Send + 'static,
     ) {
-        let around = Around::new(self.view(), player, asker, Point::Unknown);
+        let lasts = self.0.lasts.clone();
+        let around = Around::new(self.view(), player, asker, Point::Unknown, lasts.clone());
         let found = to.resolve(&around);
         let Some(other) = around.wants() else {
             return then(found);
@@ -235,7 +248,8 @@ impl Journeys {
         let asked = scheduler::run_on(Owner::of_entity(other), 0, move |ctx| {
             let point = respawn_point(ctx, other)?;
             scheduler::run_async(move || {
-                then(to.resolve(&Around::new(view, player, asker, Point::Found(point))));
+                let around = Around::new(view, player, asker, Point::Found(point), lasts);
+                then(to.resolve(&around));
             })?;
             Ok(())
         });

@@ -70,6 +70,10 @@ pub enum Need {
     Purple,
     /// Water and lava in portals that would run out.
     Fluids,
+    /// Game modes that change, if each has inventories of its own.
+    GameModes,
+    /// Where players leave a world, if it remembers that.
+    LastPlaces,
 }
 
 /// A rule, the handlers it takes, and when it holds.

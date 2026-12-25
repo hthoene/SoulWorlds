@@ -10,14 +10,14 @@ use soulkit::message::Message;
 use toml_edit::{Array, Item, TableLike};
 
 use super::names::Kept;
-use crate::group::{Group, Shares, Worlds};
+use crate::group::{self, Group, Shares, Worlds};
 use crate::named::Named as _;
 
 /// What a group may have, so that a slip of the pen does not go unseen.
 const KEYS: &[&str] = &["id", "worlds", "shares", "disabled-shares"];
 
 impl Kept for Group {
-    const FILE: &'static str = "groups.toml";
+    const FILE: &'static str = group::FILE;
     const TABLE: &'static str = "groups";
     const HEAD: &'static str = "\
 # Groups of worlds that share what a player carries. Everything else each world has for itself.

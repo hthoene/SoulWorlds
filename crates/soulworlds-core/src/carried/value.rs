@@ -260,13 +260,26 @@ fn read_forms(bytes: &[u8]) -> Result<(i32, Vec<Packed>), NotRead> {
     Ok((version, items))
 }
 
-/// Each stored item with the version of its form.
-pub(super) fn forms(bytes: &[u8]) -> Vec<(i32, Form)> {
-    let read = read_forms(bytes).map(|(version, items)| {
-        let forms = items.into_iter().map(|(.., form)| (version, form));
-        forms.collect()
+/// An item that is stored.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stored {
+    /// The version of its form.
+    pub version: i32,
+    /// How many.
+    pub count: u32,
+    /// Which one.
+    pub form: Form,
+}
+
+/// The items in it; none if it cannot be read.
+pub(super) fn stored(bytes: &[u8]) -> Vec<Stored> {
+    let (version, items) = read_forms(bytes).unwrap_or_default();
+    let stored = items.into_iter().map(|(_, count, form)| Stored {
+        version,
+        count,
+        form,
     });
-    read.unwrap_or_default()
+    stored.collect()
 }
 
 /// No inventory has nearly as many.

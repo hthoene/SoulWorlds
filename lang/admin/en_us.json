@@ -24,6 +24,7 @@
   "soulworlds.admin.usage.flag-page": "Another page of the list.",
   "soulworlds.admin.usage.help": "Shows for each loaded world players, chunks, beings and size, and how long SoulWorlds has held up a tick.",
   "soulworlds.admin.usage.longest": "The longest SoulWorlds has held up a tick since the start: %s ms, for %s.",
+  "soulworlds.admin.usage.mode": "a player whose game mode changed",
   "soulworlds.admin.usage.open": "taking in a world that was opened",
   "soulworlds.admin.usage.portal": "somebody in a Nether or End portal",
   "soulworlds.admin.usage.purge": "removing beings",

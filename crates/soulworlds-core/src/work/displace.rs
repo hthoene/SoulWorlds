@@ -106,7 +106,7 @@ impl Displace {
 
     /// Brings the tables to its end.
     pub(super) fn end(&self, view: &mut View) {
-        self.kept.belongings.leave(view);
+        self.kept.belongings.leave(view, &self.kept.entry);
         view.kept.add(self.kept.clone());
     }
 }

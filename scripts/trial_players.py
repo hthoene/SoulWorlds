@@ -13,8 +13,8 @@ FLOOR = -60
 
 
 class Players(Links):
-    def __init__(self, worlds, name, program):
-        super().__init__(worlds, name)
+    def __init__(self, worlds, name, program, files=None):
+        super().__init__(worlds, name, files)
         self.program = program
 
     def create(self, world, kind="normal"):

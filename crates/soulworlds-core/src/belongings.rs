@@ -1,5 +1,5 @@
-//! What belongs to a world and does not stand in its entry: where its portals lead and the portals in
-//! it. It leaves with a world that is deleted and comes back with it. What only names a world, such
+//! What belongs to a world and does not stand in its entry: where its portals lead, the portals in it,
+//! and its place in the groups that name it. It leaves with a world that is deleted and comes back with it. What only names a world, such
 //! as a link that leads there, stays.
 //!
 //! Something else that belongs to a world is a field here.
@@ -22,6 +22,8 @@ pub struct Belongings {
     pub link: Option<Arc<Link>>,
     /// The portals in it.
     pub portals: Vec<Arc<Portal>>,
+    /// The numbers of the groups that name it, not those with a pattern it fits.
+    pub groups: Vec<u64>,
 }
 
 impl Belongings {
@@ -32,13 +34,15 @@ impl Belongings {
         Self {
             link: view.links.all().iter().find(is_own).cloned(),
             portals: view.portals().all().iter().filter(own).cloned().collect(),
+            groups: view.groups().naming(&world.name, &world.key).collect(),
         }
     }
 
     /// Refuses to give something back that no file takes at the moment.
     pub(crate) fn check(&self, view: &View) -> Result<(), Message> {
         let is_closed = self.link.is_some() && view.links.is_closed
-            || !self.portals.is_empty() && view.portals().is_closed;
+            || !self.portals.is_empty() && view.portals().is_closed
+            || !self.groups.is_empty() && view.groups().is_closed;
         if is_closed {
             Err(Message::new("work.restore.closed"))
         } else {
@@ -48,7 +52,7 @@ impl Belongings {
 
     /// Takes it out of the tables. What stands in a file that cannot be read stays there, and belongs to
     /// no other world.
-    pub(crate) fn leave(&self, view: &mut View) {
+    pub(crate) fn leave(&self, view: &mut View, world: &Entry) {
         if let Some(link) = self.link.as_ref().filter(|_| !view.links.is_closed) {
             view.links.take(link.from().short());
         }
@@ -58,6 +62,9 @@ impl Belongings {
                     all.take(&portal.name);
                 }
             });
+        }
+        if !self.groups.is_empty() && !view.groups().is_closed {
+            view.change_groups(|all| all.leave(&world.name, &world.key));
         }
     }
 
@@ -70,6 +77,9 @@ impl Belongings {
                 link.set(portal, old.to(portal));
             }
             view.links.set(link);
+        }
+        if !self.groups.is_empty() && !view.groups().is_closed {
+            view.change_groups(|all| all.join(&self.groups, &world.name, &world.key));
         }
         if self.portals.is_empty() || view.portals().is_closed {
             return;
@@ -102,6 +112,10 @@ impl Belongings {
         if !self.portals.is_empty() {
             into.put("portals", &names_to_text(&self.portals));
         }
+        if !self.groups.is_empty() {
+            let numbers = self.groups.iter().map(|number| format!("{number:016x}"));
+            into.put("groups", &numbers.collect::<Vec<_>>().join(" "));
+        }
     }
 
     pub(crate) fn read(fields: &Fields) -> Result<Self, NotRead> {
@@ -109,7 +123,11 @@ impl Belongings {
         let links: Links = names_from_text(read("link")).ok_or(NotRead::Missing("link"))?;
         let portals: Portals =
             names_from_text(read("portals")).ok_or(NotRead::Missing("portals"))?;
+        let groups = read("groups").split_whitespace();
+        let groups = groups.map(|number| u64::from_str_radix(number, 16));
+        let groups: Result<_, _> = groups.collect();
         Ok(Self {
+            groups: groups.map_err(|_| NotRead::Missing("groups"))?,
             link: links.all().first().cloned(),
             portals: portals.all().to_vec(),
         })
@@ -121,6 +139,7 @@ mod tests {
     use soulkit::pos::{BlockBox, BlockPos};
 
     use super::*;
+    use crate::group::{Group, Groups, Worlds};
     use crate::name::Key;
     use crate::world::{Environment, Identity};
 
@@ -143,9 +162,19 @@ mod tests {
             let portal = Portal::new(name, world.key.clone(), area(x), &view);
             view.change_portals(|all| all.set(portal));
         }
+        let named = |names: &[&str]| -> Vec<_> {
+            let read = names.iter().map(|name| Worlds::read(name).unwrap());
+            read.collect()
+        };
+        let mut games = Group::new("games");
+        games.worlds = named(&["Arena", "other"]);
+        let mut all = Group::new("all");
+        all.worlds = named(&["*"]);
+        view.change_groups(|groups| *groups = Groups::new([games, all]));
         let before = view.clone();
         let own = Belongings::of(&view, &arena);
         assert_eq!((own.link.is_some(), own.portals.len()), (true, 2));
+        assert_eq!(own.groups, [Group::new("games").number]);
         let mut fields = Fields::default();
         own.write(&mut fields);
         let read = Fields::read(&fields.to_string()).unwrap();
@@ -155,13 +184,17 @@ mod tests {
             Ok(Belongings::default())
         );
 
-        own.leave(&mut view);
+        own.leave(&mut view, &arena);
         assert_eq!((view.links.all().len(), view.portals().all().len()), (0, 1));
+        let worlds_of = |view: &View, name| view.groups().find(name).unwrap().worlds.clone();
+        assert_eq!(worlds_of(&view, "games"), named(&["other"]));
+        assert_eq!(worlds_of(&view, "all"), named(&["*"]));
         let mut same = view.clone();
         own.come_back(&mut same, &arena);
         own.come_back(&mut same, &arena);
         assert_eq!(same.links.all(), before.links.all());
         assert_eq!(same.portals().all(), before.portals().all());
+        assert_eq!(worlds_of(&same, "games"), named(&["other", "arena"]));
 
         let taken = Portal::new("Exit", other.key.clone(), area(9), &view);
         view.change_portals(|all| all.set(taken));
@@ -185,6 +218,7 @@ mod tests {
             Some("Deep")
         );
 
+        assert_eq!(worlds_of(&view, "games"), named(&["other", "back"]));
         view.links.is_closed = true;
         assert!(own.check(&view).is_err() && Belongings::default().check(&view).is_ok());
     }

@@ -54,7 +54,7 @@
   "soulworlds.work.rest.held": "%s stays loaded although nobody is there: a plugin or an operator holds chunks in it, %s of them. It goes as soon as they are let go.",
   "soulworlds.work.rest.refused": "%s stays loaded although nobody is there: %s It is tried again later.",
   "soulworlds.work.rest.start": "%s worlds are not loaded, because `world.most-loaded` is %s. Each one opens when somebody goes there.",
-  "soulworlds.work.restore.closed": "Its links or portals have to be written, but that file cannot be read. Repair it, then type `/worlds reload`.",
+  "soulworlds.work.restore.closed": "Its links, portals or groups have to be written, but that file cannot be read. Repair it, then type `/worlds reload`.",
   "soulworlds.work.restore.done": "%s is back.",
   "soulworlds.work.restore.exchanged": "%s is back. %s brings back the one that was there.",
   "soulworlds.work.restore.failed": "%s could not be brought back: %s",

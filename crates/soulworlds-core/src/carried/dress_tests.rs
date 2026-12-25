@@ -110,13 +110,9 @@ impl Stacks for Doll {
 }
 
 impl Body for Doll {
-    fn close(&mut self) -> Result<(), ()> {
-        self.call()
-    }
-
-    fn hands(&mut self) -> Result<Vec<Item<Stack>>, ()> {
+    fn close(&mut self) -> Result<Vec<Item<Stack>>, ()> {
         self.call()?;
-        Ok(self.hands.clone())
+        Ok(std::mem::take(&mut self.hands))
     }
 
     fn read(&mut self, shares: Shares) -> Result<Worn<Stack>, ()> {
@@ -344,8 +340,10 @@ fn what_cannot_be_read_stays() {
     assert_eq!(at, None);
     let mut record = Record::read(&doll.noted).unwrap();
     let whose = record.sets().next().unwrap().whose;
-    record.take_share(whose, Share::InventoryContents).unwrap();
-    record.put_share(whose, Share::InventoryContents, vec![1, 2, 3]);
+    let mut sets = record.open_sets();
+    sets.take_share(whose, Share::InventoryContents).unwrap();
+    sets.put_share(whose, Share::InventoryContents, vec![1, 2, 3]);
+    record.close_sets(sets);
     doll.noted = record.to_bytes();
     let unread = go(&mut doll, &view, ("a", "overworld"), None).unwrap();
     assert_eq!(unread.shares, Shares::of(&[Share::InventoryContents]));

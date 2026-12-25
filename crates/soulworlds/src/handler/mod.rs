@@ -28,9 +28,10 @@ type Register = fn(&mut Load<SoulWorlds, Concurrent>, &mut Wake<Need>) -> Result
 /// All topics, by the function `register` of their file.
 const TOPICS: &[Register] = &[
     advancements::register,
+    // Before arriving: what somebody carries changes before their game mode.
+    coming::register,
     arriving::register,
     beings::register,
-    coming::register,
     fighting::register,
     filling::register,
     healing::register,

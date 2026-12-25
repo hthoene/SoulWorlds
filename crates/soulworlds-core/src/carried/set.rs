@@ -1,7 +1,9 @@
 //! What a player does not carry at the moment: a set for each world and group, and which ones they
 //! carry.
 
-use super::{Bytes, Field, LastPlace, NotRead, Now, Record, value};
+use std::sync::Arc;
+
+use super::{Bytes, Entry, Field, LastPlace, NotRead, Now, Record, value};
 use crate::group::{Mode, Owner, Share, Shares, Whose};
 use crate::world::Identity;
 
@@ -97,48 +99,95 @@ impl Record {
         self.all(Field::SET, Set::read)
     }
 
-    /// Each stored item with the version of its form, so that all can be made ready beforehand.
-    pub fn stored_items(&self) -> impl Iterator<Item = (i32, value::Form)> {
+    /// All items the player does not carry.
+    pub fn stored_items(&self) -> impl Iterator<Item = value::Stored> {
         let entries = self.sets().flat_map(|set| set.entries);
         let is_items = |code: u8| {
             code == LEFT || Share::numbered(code).is_some_and(|one| value::slots(one).is_some())
         };
         let entries = entries.filter(move |(code, _)| is_items(*code));
-        entries.flat_map(|(_, bytes)| value::forms(&bytes))
+        entries.flat_map(|(_, bytes)| value::stored(&bytes))
     }
 
+    /// Takes the sets out for a change, so that each is read and written only once.
+    pub(super) fn open_sets(&mut self) -> Sets {
+        let is_set = |(field, _): &mut Entry| *field == Field::SET;
+        let taken = self.fields.extract_if(.., is_set);
+        Sets(
+            taken
+                .map(|(_, bytes)| Set::read(&mut Bytes(&bytes)).map_err(|NotRead| bytes))
+                .collect(),
+        )
+    }
+
+    /// Puts them back.
+    pub(super) fn close_sets(&mut self, sets: Sets) {
+        let bytes = sets.0.into_iter().map(|set| match set {
+            Ok(set) => set.to_bytes().into(),
+            Err(bytes) => bytes,
+        });
+        self.fields.extend(bytes.map(|bytes| (Field::SET, bytes)));
+    }
+
+    /// Where the player was last in a world or group.
+    pub fn last_location(&self, owner: Owner) -> Option<LastPlace> {
+        let mut all = self.last_locations().into_iter();
+        all.find_map(|(own, place)| (own == owner).then_some(place))
+    }
+
+    /// All of them.
+    pub fn last_locations(&self) -> Vec<(Owner, LastPlace)> {
+        self.all(Field::LAST, read_last).collect()
+    }
+
+    /// Notes it, or forgets it.
+    pub fn set_last_location(&mut self, owner: Owner, place: Option<&LastPlace>) {
+        self.retain(Field::LAST, read_last, |(own, _)| *own != owner);
+        if let Some(place) = place {
+            let mut bytes = Vec::new();
+            put_owner(&mut bytes, owner);
+            bytes.extend(place.to_bytes());
+            self.add(Field::LAST, MOST_LAST, bytes);
+        }
+    }
+}
+
+/// The sets of a player while they are changed, the newest last. One that cannot be read stays as it is.
+#[derive(Debug)]
+pub(super) struct Sets(Vec<Result<Set, Arc<[u8]>>>);
+
+impl Sets {
     /// Puts something away. Nothing that is there already is replaced.
-    pub(super) fn put_away(&mut self, whose: Whose, code: u8, bytes: Vec<u8>) {
-        let bytes = bytes.into();
+    fn put(&mut self, whose: Whose, code: u8, bytes: Vec<u8>) {
+        let entry = (code, bytes.into());
         let is_left = matches!(code, LEFT | DAMAGED..);
-        let takes = |set: &Set| set.whose == whose && (is_left || !set.has_code(code));
-        if let Some((at, mut set)) = self.last_set(takes) {
-            set.entries.push((code, bytes));
-            self.fields[at].1 = set.to_bytes().into();
+        let mut sets = self.0.iter_mut().rev().flatten();
+        let set = sets.find(|set| set.whose == whose && (is_left || !set.has_code(code)));
+        if let Some(set) = set {
+            set.entries.push(entry);
         } else {
-            let entries = vec![(code, bytes)];
-            let set = Set { whose, entries };
-            self.fields.push((Field::SET, set.to_bytes().into()));
+            let entries = vec![entry];
+            self.0.push(Ok(Set { whose, entries }));
         }
     }
 
     pub(super) fn put_share(&mut self, whose: Whose, share: Share, bytes: Vec<u8>) {
-        self.put_away(whose, share as u8, bytes);
+        self.put(whose, share as u8, bytes);
     }
 
     pub(super) fn put_damaged(&mut self, whose: Whose, code: u8, bytes: Vec<u8>) {
-        self.put_away(whose, code | DAMAGED, bytes);
+        self.put(whose, code | DAMAGED, bytes);
     }
 
     pub(super) fn put_left(&mut self, whose: Whose, bytes: Vec<u8>) {
-        self.put_away(whose, LEFT, bytes);
+        self.put(whose, LEFT, bytes);
     }
 
     /// Whether any set of this owner has something of a share. Then one that is empty has to be there,
     /// or the other one would be taken for it.
     pub(super) fn has_other(&self, owner: Owner, share: Share) -> bool {
-        self.sets()
-            .any(|set| set.whose.owner == owner && set.has_code(share as u8))
+        let mut sets = self.0.iter().flatten();
+        sets.any(|set| set.whose.owner == owner && set.has_code(share as u8))
     }
 
     /// Takes out what belongs to a set. If game modes have had none of their own until now, or have none
@@ -157,43 +206,26 @@ impl Record {
     }
 
     fn take(&mut self, whose: Whose, code: u8) -> Option<Vec<u8>> {
-        let (at, mut set) = self.last_set(|set| set.whose == whose && set.has_code(code))?;
-        let entry = set.entries.iter().position(|(own, _)| *own == code)?;
-        let (_, bytes) = set.entries.remove(entry);
-        if set.entries.is_empty() {
-            self.fields.remove(at);
-        } else {
-            self.fields[at].1 = set.to_bytes().into();
-        }
-        Some(bytes.into())
-    }
-
-    fn last_set(&self, is_it: impl Fn(&Set) -> bool) -> Option<(usize, Set)> {
-        let sets = self.fields.iter().enumerate().rev();
-        let mut sets = sets.filter(|(_, (field, _))| *field == Field::SET);
-        sets.find_map(|(at, (_, bytes))| {
-            let set = Set::read(&mut Bytes(bytes)).ok()?;
-            is_it(&set).then_some((at, set))
+        let mut sets = self.0.iter_mut().rev().flatten();
+        sets.find_map(|set| {
+            let mut entries = set.entries.iter();
+            let at = entries.position(|(own, _)| *own == code && set.whose == whose)?;
+            Some(set.entries.remove(at).1.into())
         })
     }
 
-    /// Lets go of the oldest sets of worlds that are gone, if there are many. Never one with items.
-    pub(super) fn forget_gone(&mut self, now: &Now<'_>) {
-        let sets = self.fields.iter().filter(|(field, _)| *field == Field::SET);
-        let count = sets.count();
-        if count <= MOST_GONE {
-            return;
-        }
-        let mut more = count - MOST_GONE;
+    /// Lets go of those that are empty, and of the oldest of worlds that are gone, if there are many.
+    /// Never of one with items.
+    pub(super) fn tidy(&mut self, now: &Now<'_>) {
+        let is_empty = |set: &Set| set.entries.is_empty();
+        self.0.retain(|set| !set.as_ref().is_ok_and(is_empty));
+        let mut more = self.0.len().saturating_sub(MOST_GONE);
         let is_there = |identity: Identity| {
             let mut worlds = now.view.worlds().iter();
             worlds.any(|world| world.entry.identity == Some(identity))
         };
-        self.fields.retain(|(field, bytes)| {
-            if *field != Field::SET || more == 0 {
-                return true;
-            }
-            let Ok(set) = Set::read(&mut Bytes(bytes)) else {
+        self.0.retain(|set| {
+            let Some(set) = set.as_ref().ok().filter(|_| more > 0) else {
                 return true;
             };
             let is_gone = matches!(set.whose.owner, Owner::World(one) if !is_there(one));
@@ -201,23 +233,6 @@ impl Record {
             more -= usize::from(!stays);
             stays
         });
-    }
-
-    /// Where the player was last in a world or group.
-    pub fn last_location(&self, owner: Owner) -> Option<LastPlace> {
-        let mut all = self.all(Field::LAST, read_last);
-        all.find_map(|(own, place)| (own == owner).then_some(place))
-    }
-
-    /// Notes it, or forgets it.
-    pub fn set_last_location(&mut self, owner: Owner, place: Option<&LastPlace>) {
-        self.retain(Field::LAST, read_last, |(own, _)| *own != owner);
-        if let Some(place) = place {
-            let mut bytes = Vec::new();
-            put_owner(&mut bytes, owner);
-            bytes.extend(place.to_bytes());
-            self.add(Field::LAST, MOST_LAST, bytes);
-        }
     }
 }
 

@@ -20,7 +20,7 @@ use soulworlds_core::name::Key;
 use soulworlds_core::view::View;
 
 use super::seek::seek;
-use super::{Players, data, lock, now, respawn_point, saved_point};
+use super::{Lasts, Players, data, lock, now, respawn_point, saved_point};
 use crate::opened::{find, open};
 use crate::rest::Hold;
 use crate::travel::{Around, Point, may, search};
@@ -42,6 +42,8 @@ pub struct Plan {
     to: Option<Location>,
     /// Where they were in a world they cannot be in now.
     pub kept: Option<LastPlace>,
+    /// Where they were last, if they appear somewhere else.
+    pub was: Option<LastPlace>,
     since: Instant,
 }
 
@@ -98,6 +100,22 @@ impl Players {
                 Err(why) => return trouble::note("reading the data of a player", &why),
             }
         };
+        let saved = data.as_ref().and_then(data::saved_world);
+        let record = data.as_ref().map(data::saved_record);
+        if let Some(record) = record.as_ref().filter(|_| self.view().has_inventories) {
+            self.0.lasts.follow(&self.view(), player.to_u128(), record);
+            self.unpack(player, record);
+        }
+        let was = data.as_ref().and_then(data::saved_place).zip(record);
+        let was = was.and_then(|((at, [yaw, pitch]), record)| {
+            let world = record.at().filter(|at| Some(&at.key) == saved.as_ref())?;
+            Some(LastPlace {
+                world,
+                at,
+                yaw,
+                pitch,
+            })
+        });
         let who = Arriving {
             player,
             data: data.as_ref(),
@@ -110,11 +128,11 @@ impl Players {
             self.come_back(&who)
         };
         lock(&self.0.coming).insert(player.to_u128(), who.holds.take());
-        let saved = data.as_ref().and_then(data::saved_world);
         let plan = Plan {
             saved: (!is_here).then(|| saved.map_or_else(Box::default, |key| key.as_str().into())),
             to,
             kept,
+            was: was.filter(|_| to.is_some()),
             since: began,
         };
         let mut plans = lock(&self.0.plans);
@@ -229,7 +247,7 @@ impl Players {
     /// Where a destination is for somebody who logs in.
     fn reach(&self, who: &Arriving<'_>, to: Destination<'_>) -> Result<Location, Message> {
         let view = self.view();
-        let target = resolve(&view, who, to.text)?;
+        let target = resolve(&view, who, &self.0.lasts, to.text)?;
         let key = &target.world;
         let may = |node: &str| who.may(node);
         access::has_access(&view, key, &may).map_err(|why| why.message())?;
@@ -319,7 +337,12 @@ fn last_visit(player: Uuid) -> Option<u64> {
 }
 
 /// Reads a destination and finds out where it is.
-fn resolve(view: &Arc<View>, who: &Arriving<'_>, text: &str) -> Result<Target, Message> {
+fn resolve(
+    view: &Arc<View>,
+    who: &Arriving<'_>,
+    lasts: &Lasts,
+    text: &str,
+) -> Result<Target, Message> {
     let loaded = |text: &str| {
         let key = Key::parse(text)?;
         matches!(find(&key), Ok(Some(_))).then_some(key)
@@ -330,7 +353,7 @@ fn resolve(view: &Arc<View>, who: &Arriving<'_>, text: &str) -> Result<Target, M
     };
     let to = reader.read(text)?;
     let id = who.player.to_u128();
-    let around = |point| Around::new(Arc::clone(view), id, Sender::Console, point);
+    let around = |point| Around::new(Arc::clone(view), id, Sender::Console, point, lasts.clone());
     let first = around(Point::Unknown);
     let found = to.resolve(&first);
     let point = match first.wants() {

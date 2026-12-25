@@ -705,6 +705,8 @@ Operators have all of them, nobody else has any.
 | `soulworlds.core.worldborder` | operators | `/worlds worldborder add`, `/worlds worldborder center`, `/worlds worldborder damage`, `/worlds worldborder get`, `/worlds worldborder set`, `/worlds worldborder warning` |
 | `soulworlds.exempt` | operators | With `.<world>` behind: paying no entry fee |
 | `soulworlds.help` | operators | `/worlds help` |
+| `soulworlds.inventories.bypass.group` | operators | With `.<group>` behind: keeping what one carries in the worlds of the group, if `inventories.share-handling.enable-bypass-permissions` is on |
+| `soulworlds.inventories.bypass.world` | operators | With `.<world>` behind: the same for one world |
 | `soulworlds.netherportals.link` | operators | `/worlds netherportals link` |
 | `soulworlds.netherportals.show` | operators | `/worlds netherportals list` |
 | `soulworlds.netherportals.unlink` | operators | `/worlds netherportals unlink` |

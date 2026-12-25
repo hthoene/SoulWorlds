@@ -30,6 +30,7 @@ import threading
 import time
 
 import tester
+import trial_groups
 import trial_kept
 import trial_links
 import trial_players
@@ -339,7 +340,7 @@ def main():
     trials = {"build": trial_build, "start": trial_start, "people": trial_people, "travel": trial_travel}
     trials["rules"] = lambda: trial_rules.rules(Worlds, PLAYER)
     others = trial_links.TRIALS | trial_portals.TRIALS | trial_kept.TRIALS | trial_players.TRIALS
-    others |= trial_rest.TRIALS
+    others |= trial_groups.TRIALS | trial_rest.TRIALS
     for name, trial in others.items():
         trials[name] = lambda trial=trial: trial(Worlds, PLAYER)
     trials["beside"] = lambda: trial_rules.beside(Worlds, PLAYER, os.environ["SOULGUARD"])

@@ -18,8 +18,10 @@ pub use bed::{Bed, Change, Point, settle};
 pub use dress::{Body, Going, Outfit, Unread, Worn, dress};
 pub use join::{Destination, Stand, first_place, stand};
 pub use set::Set;
-pub use value::{Effect, Form, Item, Stacks, Value, default, slots};
+pub use value::{Effect, Form, Item, Stacks, Stored, Value, default, slots};
 
+use crate::destination::Place;
+use crate::group::{Owner, Share, Wants};
 use crate::name::Key;
 use crate::view::View;
 use crate::world::Identity;
@@ -329,6 +331,52 @@ impl Now<'_> {
             identity: self.identity(&key),
             key,
         }
+    }
+
+    /// Whose sets belong into the world with this name.
+    pub fn wants(&self, key: &Key) -> Wants {
+        let Some(world) = self.view.get(key) else {
+            return self.view.wants_of(key.short(), key, (self.others)(key));
+        };
+        let entry = &world.entry;
+        let known = world
+            .status
+            .number()
+            .and_then(|world| self.view.wants(world));
+        known
+            .cloned()
+            .unwrap_or_else(|| self.view.wants_of(&entry.name, &entry.key, entry.identity))
+    }
+
+    /// The same for a world of earlier, which need not be there any more.
+    pub fn wants_then(&self, world: &Then) -> Wants {
+        let identity = world.identity;
+        self.name_of(world).map_or_else(
+            || self.view.wants_of(world.key.short(), &world.key, identity),
+            |key| self.wants(&key),
+        )
+    }
+
+    /// Where somebody goes who sets out for a world: the last location there, if there is one and they
+    /// come from elsewhere. `places` are those of the player.
+    pub fn last_location(
+        &self,
+        places: &[(Owner, LastPlace)],
+        from: Option<&Key>,
+        to: &Key,
+    ) -> Option<Place> {
+        let own = self.wants(to).owner(Share::LastLocation)?;
+        let is_there = from.is_some_and(|from| {
+            from == to || self.wants(from).owner(Share::LastLocation) == Some(own)
+        });
+        let (_, last) = places.iter().find(|(owner, _)| *owner == own)?;
+        let world = self.name_of(&last.world).filter(|_| !is_there)?;
+        Some(Place {
+            world,
+            at: last.at,
+            pitch: last.pitch,
+            yaw: last.yaw,
+        })
     }
 
     /// What a world is called now: as it was if it still is, else what it was brought back as.

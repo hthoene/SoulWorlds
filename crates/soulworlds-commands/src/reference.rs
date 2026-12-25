@@ -77,6 +77,15 @@ const EXTRA: &[(&str, &str)] = &[
         "With `.<world>` behind: coming in although the world is full",
     ),
     (
+        "soulworlds.inventories.bypass.group",
+        "With `.<group>` behind: keeping what one carries in the worlds of the group, if \
+         `inventories.share-handling.enable-bypass-permissions` is on",
+    ),
+    (
+        "soulworlds.inventories.bypass.world",
+        "With `.<world>` behind: the same for one world",
+    ),
+    (
         "soulworlds.exempt",
         "With `.<world>` behind: paying no entry fee",
     ),
