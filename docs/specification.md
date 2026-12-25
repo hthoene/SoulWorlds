@@ -835,13 +835,13 @@ After the rules all our plugins share: list and data of worlds, properties, crea
 
 ### 18.1 Operations
 
-"In the tick" is what has to run there because it changes what the server's threads share. The goal is SoulWorlds and the server together. "Today" is what Soulshale's development version of 2026-12-25 does, planned as beta.40; read in its code and documentation, not measured.
+"In the tick" is what has to run there because it changes what the server's threads share. The goal is SoulWorlds and the server together. "Today" is what Soulshale's development version of 2026-12-25 does, planned as beta.40; read in its code and documentation. Creating, loading and unloading were measured on that day; the figures are in section 16 of the architecture plan.
 
 | Operation | Beside the tick | In the tick | Goal per tick | Soulshale today |
 |---|---|---|---|---|
-| **Create** | search of the spawn, first chunks, files | registering the world | 2 ms | preparing runs on its own thread; the few files of a new world and starting the generator do not |
-| **Import, load** | look at the folder, read spawn and settings | registering | 2 ms | as above. **A conversion of the format would run in the tick;** 4.2 excludes it |
-| **Unload** | writing the chunks | taking the world out | 5 ms | the world is written while the ticks go on; what has changed since is saved in the tick that takes it out |
+| **Create** | search of the spawn, first chunks, files | registering the world | 2 ms | preparing runs on its own thread; starting the generator does not and takes 50 to 170 ms |
+| **Import, load** | look at the folder, read spawn and settings | registering | 2 ms | as above, 40 to 130 ms. **A conversion of the format would run in the tick;** 4.2 excludes it |
+| **Unload** | writing the chunks | taking the world out | 5 ms | the world is written while the ticks go on; the tick that takes it out saves once more and waits for the disk: tens of ms, on a slow disk seconds |
 | **Clone** | copying | hand-out of a consistent state | 2 ms | **no way to get one from a loaded world:** 5.2 |
 | **Regenerate** | the same as unload and create | renaming the folder; registering | as these | |
 | **Delete, restore** | deleting files, hours later | renaming the folder; unload and load | as these | deleting for good is a call of the server; keeping and restoring a plugin does with the files itself. The name is free at once (5.4) |
@@ -894,7 +894,7 @@ Seen on 2026-12-24 (Paper 26.1.2, two processor cores, no players or one), as th
 | regenerate it | **11.5 s** | 5 ms |
 | delete a small world | 0.05 s | 1 ms |
 
-Whether the goals can be met depends partly on Soulshale (18.1). They count for SoulWorlds' own part in any case.
+Whether the goals can be met depends partly on Soulshale (18.1). They count for SoulWorlds' own part in any case. On 2026-12-25 it does not allow those for creating, loading and unloading with a save, nor T2 for a normal world.
 
 ### 19.2 Targets
 
