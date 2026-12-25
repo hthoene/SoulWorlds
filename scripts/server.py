@@ -186,7 +186,7 @@ def test():
             trial()
 
     # Each on servers of its own.
-    kinds = {trial.__name__: {trial.__name__: trial} for trial in (test_build, test_settings)}
+    kinds = {trial.__name__: {trial.__name__: trial} for trial in (test_build, test_settings, test_files)}
     failed = share_out(kinds, one, TARGET / "server/took-test.json")
     for kind, _, error in failed:
         report("FAILED", f"{kind}:", error)
@@ -220,6 +220,28 @@ def test_settings():
     report("ok ", server.wait_for(r"config\.toml:\d+: colors\.value", 10))
     report("ok ", server.ask("wo version", "Unknown or incomplete command"))
     report("ok ", server.ask("worlds version", "Version "))
+    server.stop()
+
+
+def test_files():
+    """Changes by hand and by commands, a damaged file of worlds, and another name for the command."""
+    arena = "[worlds.arena]\nenvironment = 'normal'\n"
+    files = {"worlds.toml": "[worlds.arena\n", "config.toml": 'commands.extra-names = ["welten"]\n'}
+    server = Server(trial="-files", files=files)
+    own = server.folder / "plugins" / ID
+    report("ok ", server.wait_for(r"worlds\.toml:1: ", 10))
+    report("ok ", server.ask("welten version", "Version "))
+    if (own / "worlds.toml").read_text() != files["worlds.toml"]:
+        sys.exit("a damaged file was written over")
+    (own / "worlds.toml").write_text(arena + "pvp = false\n")
+    report("ok ", server.ask("worlds reload", "arena is new"))
+    report("ok ", server.ask("worlds config messages.prefix", "messages.prefix is"))
+    report("ok ", server.ask("worlds config messages.prefix My Worlds", 'is now "My Worlds"'))
+    report("ok ", server.ask("worlds config commands.short-names false", "Only after a restart"))
+    server.stop()
+    server.start()
+    report("ok ", server.ask("worlds config messages.prefix", '"My Worlds"'))
+    report("ok ", server.ask("wo version", "Unknown or incomplete command"))
     server.stop()
 
 

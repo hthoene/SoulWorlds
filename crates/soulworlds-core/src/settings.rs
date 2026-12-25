@@ -68,16 +68,34 @@ impl Rule for CommandName {
     }
 }
 
-/// Every setting with its whole key and its value as it stands in the file, in the order of the
-/// file.
-pub fn values(settings: &Settings) -> Vec<(String, String)> {
+/// A setting as it stands in the file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Setting {
+    /// Its whole key, such as `messages.prefix`.
+    pub key: String,
+    /// Its value with the signs of the file.
+    pub value: String,
+    /// What it does, on one line.
+    pub about: String,
+}
+
+/// Every setting, in the order of the file.
+pub fn all(settings: &Settings) -> Vec<Setting> {
     let parts = settings.parts("").into_iter();
     let entries = parts.flat_map(|part| {
         let path = part.path;
         let entries = part.entries.into_iter();
-        entries.map(move |entry| (format!("{path}.{}", entry.name), entry.value))
+        entries.map(move |entry| Setting {
+            key: format!("{path}.{}", entry.name),
+            value: entry.value,
+            about: one_line(entry.about),
+        })
     });
     entries.collect()
+}
+
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The settings with another value for one of them, typed with or without the quotes and brackets
@@ -111,9 +129,9 @@ pub(crate) fn with(settings: &Settings, key: &str, typed: &str) -> Result<Settin
 
 /// The settings that differ and count only from the next start on.
 pub(crate) fn waiting(at_start: &Settings, now: &Settings) -> Vec<String> {
-    let both = values(at_start).into_iter().zip(values(now));
+    let both = all(at_start).into_iter().zip(all(now));
     let differ = both.filter(|(before, now)| before != now);
-    let keys = differ.map(|(_, (key, _))| key);
+    let keys = differ.map(|(_, now)| now.key);
     keys.filter(|key| {
         let table = key.split_once('.').map(|(table, _)| table);
         table.is_some_and(|table| AT_START.contains(&table))

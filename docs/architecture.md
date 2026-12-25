@@ -146,7 +146,8 @@ The shared protection (`soulkit-protect`) and SoulEdit's engine are **not** need
 A change (a command, an event, a finished operation) computes a new `View` beside the tick or, for a single property, at once; unchanged parts are shared. The files follow through `Soon` within a second.
 
 - **Reading:** one load of the pointer, one look into a table by number. No lock, no memory from the heap.
-- **Memory [A]:** about 600 bytes for an entry, so 1,000 known worlds below 1 MB; the rest of T9 is for portals and the names of players' groups.
+- **Cost [measured]** with 1,000 worlds, 500 of them loaded, in counted instructions: whether a rule counts 101, a property of a loaded world 108, both by a look into a table, however many worlds there are; a world by its name 2,200, by its alias 650,000 (about the middle of the list; only commands and destinations ask); changing a property 110,000, nearly all of it for copying the list of worlds.
+- **Memory [measured]:** 765 bytes for a world with alias and one text of `meta`, so 1,000 known worlds take 0.77 MB. Worlds share the values of `spawning` until one changes. The rest of T9 is for portals and the names of players' groups.
 
 ### 3.2 Identity
 
@@ -515,8 +516,10 @@ Soulshale itself puts somebody whose world is not loaded at the main world's spa
 
 As in section 16.1 of the specification, and besides `deleted/last`, `work/removed.toml`, `inventories/changes.toml`, `versions/` with the last five of each file.
 
-- **Changes** of one property go to the file as one value, so comments and order stay (SoulKit's `Current::change`). Changes come together through `Soon`: a file is written once a second at most.
-- **`worlds.toml` is damaged:** the state "closed" of section 2.7 of the specification. Loaded worlds go on with what the server knows; no operation starts, no intent is continued.
+- **Changes** of one property go to the file as one value, so comments and order stay (SoulKit's `Current::change`; `worlds.toml` through `toml_edit`, since SoulKit writes settings with a fixed set of keys). Changes come together through `Soon`: a file is written once a second at most.
+- **By hand and by commands at once:** `/worlds reload` compares the file with what was last written and takes over only the difference, so what commands have changed meanwhile stays. If both have changed the same value, the last one to write it counts.
+- **What is not understood** stays in the file: a wrong value or an unknown key is named with its line and has no effect. If the file is of a later version, one line says so and unknown keys are not named one by one.
+- **`worlds.toml` is damaged** if nobody can say for sure which worlds there are: no TOML, a key that is none, two tables for one world, no environment. That is the state "closed" of section 2.7 of the specification. Loaded worlds go on with what the server knows; no operation starts, no intent is continued.
 - **Order of writing:** tables first, then the intent goes. Everything the tables need stands in the intent, so a crash between two files loses nothing.
 
 ### 11.2 Settings

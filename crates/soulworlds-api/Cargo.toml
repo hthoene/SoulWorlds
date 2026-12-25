@@ -9,6 +9,9 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[lib]
+bench = false
+
 [dependencies]
 soulkit-api.workspace = true
 
