@@ -91,6 +91,10 @@ impl Operation for Unload {
         true
     }
 
+    fn is_for_rest(&self) -> bool {
+        self.why == Why::Empty
+    }
+
     fn next(&self, found: &Found) -> Step {
         if found.loaded == Loaded::Gone {
             return Step::End(Ending::Done);
@@ -107,6 +111,8 @@ impl Operation for Unload {
         } else if self.people == People::Stay && !found.people.is_empty() {
             let refused = Message::new("work.unload.people").arg(self.name());
             Step::End(Ending::Failed(refused.arg(names())))
+        } else if found.is_needed {
+            Step::End(Ending::Failed(Message::new("work.unload.needed")))
         } else if !past.has(Did::Close) {
             Step::Close
         } else if found.people.is_empty() {

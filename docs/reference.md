@@ -577,6 +577,13 @@ Reads settings, worlds and texts again after changes by hand, and names what is 
 
 - Permission: `soulworlds.core.reload`
 
+### `/worlds usage [--page <page>]`
+
+Shows for each loaded world players, chunks, beings and size, and how long SoulWorlds has held up a tick.
+
+- `--page`, `-p` – Another page of the list. (a whole number from 1 to 100000)
+- Permission: `soulworlds.core.info`
+
 ### `/worlds version`
 
 Shows version and origin of SoulWorlds.
@@ -675,7 +682,7 @@ Operators have all of them, nobody else has any.
 | `soulworlds.core.gamerule.set` | operators | `/worlds gamerule reset`, `/worlds gamerule set` |
 | `soulworlds.core.generator` | operators | `/worlds generators` |
 | `soulworlds.core.import` | operators | `/worlds import` |
-| `soulworlds.core.info` | operators | `/worlds info` |
+| `soulworlds.core.info` | operators | `/worlds info`, `/worlds usage` |
 | `soulworlds.core.list.who` | operators | `/worlds who` |
 | `soulworlds.core.list.worlds` | operators | `/worlds list` |
 | `soulworlds.core.load` | operators | `/worlds load` |
@@ -792,6 +799,7 @@ How worlds become known and are worked on, and who may go there.
 | `auto-import-3rd-party-worlds` | `true` | Whether worlds other plugins or the server's own settings load become known by themselves. |
 | `auto-import-ignore` | `[]` | Worlds of other plugins that never become known by themselves, by name or key. \* stands for anything, such as ["plot_\*"]. |
 | `create-limit-at-once` | `1` | How many worlds are made beside each other. Further ones wait. |
+| `most-loaded` | `0` | How many worlds are loaded at most besides the main one, its Nether and its End. If somebody wants to go to a further one, the world goes that is empty the longest. 0: any number. |
 | `wait-for-worlds` | `false` | Whether nobody can join until all worlds are loaded that are loaded at the start. Without it the server opens as soon as the main world is there, and the others follow. |
 | `enforce-gamemode` | `true` | Whether players get the game mode of the world they come to. |
 | `enforce-flight` | `true` | Whether players can fly in a world only if its property allow-flight says so. Creative and spectator mode always can. |

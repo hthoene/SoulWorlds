@@ -3,6 +3,7 @@
 
 mod away;
 mod clean;
+mod resting;
 mod server;
 
 use std::collections::HashMap;
@@ -31,10 +32,13 @@ use soulworlds_core::work::{
 
 use crate::folders;
 use crate::opened::{self, About};
+use crate::rest::Link;
+use crate::usage::timed;
 use crate::worlds::Worlds;
 use away::Away;
 use clean::Cleaning;
 
+pub use resting::Refused;
 pub use server::now;
 
 /// The operations on worlds. Clones share them.
@@ -60,6 +64,10 @@ struct Shared {
     /// The players who were sent out of a world.
     away: Away,
     cleaning: Cleaning,
+    /// Who looks after worlds that come and go by themselves.
+    rest: OnceLock<Link>,
+    /// Loaded worlds that somebody else has opened.
+    foreign: Mutex<Vec<Key>>,
 }
 
 impl fmt::Debug for Works {
@@ -86,6 +94,10 @@ enum Asker {
     Sender(Sender),
     /// The start loads it, so only what goes wrong is worth a line.
     Start,
+    /// A visitor waits for the world, and the same holds.
+    Visitor,
+    /// The world goes because nobody is in it. Whoever looks after that knows what is worth a line.
+    Rest,
 }
 
 /// An operation on its way.
@@ -127,6 +139,8 @@ impl Works {
             began: Instant::now(),
             away: Away::default(),
             cleaning: Cleaning::default(),
+            rest: OnceLock::new(),
+            foreign: Mutex::default(),
         }))
     }
 
@@ -204,8 +218,9 @@ impl Works {
     /// start they are open when this returns.
     fn look_around(&self, ctx: Option<&Ctx<'_>>) {
         for world in World::all().unwrap_or_default() {
-            self.opened(world);
+            self.take_in(world, true);
         }
+        self.leave_unloaded();
         let due = loads(&self.0.worlds.view());
         for load in due {
             let what = Waiting {
@@ -288,14 +303,16 @@ impl Works {
             Ok(run) => self.carry_on(Job { run, asker }, ctx),
             Err(why) => {
                 lock(&self.0.queue).over(&key);
+                let refused = why.clone();
                 let why = match asker {
-                    Asker::Sender(_) => why,
-                    Asker::Start => {
+                    Asker::Sender(_) | Asker::Rest => why,
+                    Asker::Start | Asker::Visitor => {
                         let worlds = &self.0.worlds;
                         worlds.change(|view| cannot_load(view, &key, why))
                     }
                 };
                 self.tell(asker, why, true);
+                self.has_ended(&keys, Some(&refused));
             }
         }
     }
@@ -319,7 +336,9 @@ impl Works {
                 Turn::OnTick => {
                     let works = self.clone();
                     self.later(Owner::Global, &key.clone(), 0, move || {
-                        works.with(None, |around| job.run.shift(around));
+                        timed("admin.usage.shift", || {
+                            works.with(None, |around| job.run.shift(around));
+                        });
                         let again = works.clone();
                         again.beside(&key, 0, move || {
                             works.carry_on(job, None);
@@ -343,7 +362,15 @@ impl Works {
                     let after = self.with(ctx, |around| job.run.after(around, &ending));
                     lock(&self.0.queue).over(&key);
                     self.tell(job.asker, answer, ending != Ending::Done);
-                    self.come_after(after, &job.run.operation().keys());
+                    let keys = job.run.operation().keys();
+                    self.come_after(after, &keys);
+                    self.has_ended(
+                        &keys,
+                        match &ending {
+                            Ending::Done => None,
+                            Ending::Failed(why) | Ending::Unopened(why) => Some(why),
+                        },
+                    );
                     if ending == Ending::Done {
                         self.look_at_kept();
                     }
@@ -400,8 +427,8 @@ impl Works {
                 Sender::Console
             }
             Asker::Sender(sender) => sender,
-            Asker::Start if is_problem => Sender::Console,
-            Asker::Start => return,
+            Asker::Start | Asker::Visitor if is_problem => Sender::Console,
+            Asker::Start | Asker::Visitor | Asker::Rest => return,
         };
         self.0.worlds.tell(to, what);
     }
@@ -431,6 +458,11 @@ impl Works {
 
     /// A world is open. Also for one that has been for a while.
     pub fn opened(&self, world: World) {
+        self.take_in(world, false);
+    }
+
+    /// `was_there`: it may have been open before anybody looked.
+    fn take_in(&self, world: World, was_there: bool) {
         let (Ok(about), Ok(dimension)) = (About::of(world), world.dimension()) else {
             return;
         };
@@ -450,6 +482,8 @@ impl Works {
         {
             return;
         }
+        let is_known = was_there && known.get(&key).is_some() && !about.is_configured;
+        self.note_opener(&key, is_known);
         let arrival = about.arrival(world, key);
         let wrong = self.0.worlds.change(|view| arrive(view, &arrival));
         if let Some(wrong) = wrong {

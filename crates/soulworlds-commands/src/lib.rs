@@ -32,7 +32,9 @@ use soulworlds_core::settings::Parts;
 
 pub use admin::question;
 pub use portal::does as portal_does;
-pub use seen::{AtBorder, Counted, Person, Portals, Seen, Server, Travel, Trip, Weighed};
+pub use seen::{
+    AtBorder, Counted, Person, Portals, Seen, Server, ShowUsage, Travel, Trip, Usage, Use, Weighed,
+};
 pub use travel::{NODES, coordinates};
 
 /// The plugin, as its commands and their argument types see it.

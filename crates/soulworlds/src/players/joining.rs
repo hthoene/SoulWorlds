@@ -1,6 +1,7 @@
 //! Where somebody appears. All of it is found out while they log in, on the login's own thread: the
 //! game itself only takes the answer.
 
+use std::cell::RefCell;
 use std::sync::Arc;
 use std::sync::mpsc::{Sender as Tell, channel};
 use std::time::{Duration, Instant};
@@ -21,10 +22,13 @@ use soulworlds_core::view::View;
 use super::seek::seek;
 use super::{Players, data, lock, now, respawn_point, saved_point};
 use crate::opened::{find, open};
+use crate::rest::Hold;
 use crate::travel::{Around, Point, may, search};
 
 /// A login takes no longer, not even with resource packs to load.
 const LOGIN: Duration = Duration::from_secs(3600);
+/// Until somebody who logs in is in the game, or is not coming.
+const ARRIVING: Duration = Duration::from_secs(300);
 /// So many can log in at the same time. The oldest plan goes if there are more.
 const AT_MOST: usize = 4096;
 
@@ -48,6 +52,8 @@ struct Arriving<'a> {
     data: Option<&'a Compound>,
     /// Until when the login may wait.
     until: Instant,
+    /// The worlds they may appear in, which do not go meanwhile.
+    holds: RefCell<Vec<Hold>>,
 }
 
 impl Arriving<'_> {
@@ -96,12 +102,14 @@ impl Players {
             player,
             data: data.as_ref(),
             until,
+            holds: RefCell::default(),
         };
         let (to, kept) = if is_here || data.is_none() {
             (self.begin_at(&who, !is_here, false), None)
         } else {
             self.come_back(&who)
         };
+        lock(&self.0.coming).insert(player.to_u128(), who.holds.take());
         let saved = data.as_ref().and_then(data::saved_world);
         let plan = Plan {
             saved: (!is_here).then(|| saved.map_or_else(Box::default, |key| key.as_str().into())),
@@ -139,15 +147,10 @@ impl Players {
             let may = |node: &str| who.may(node);
             stand(&record, &saved, since.flatten(), &now(view), &may)
         };
+        self.hold(who, saved.clone());
         let mut found = stand_now(&self.view());
         if let Stand::Opening(world) = &found {
-            let world = world.clone();
-            who.wait(|tell| {
-                self.0.worlds.when_settled(world, move |is_open| {
-                    // The login may have gone on without it.
-                    let _ = tell.send(is_open);
-                });
-            });
+            self.wait_for_world(who, world);
             found = stand_now(&self.view());
         }
         let away = match &found {
@@ -203,6 +206,26 @@ impl Players {
         })
     }
 
+    /// Keeps a world from going until they have joined, which nobody tells if they never do.
+    fn hold(&self, who: &Arriving<'_>, world: Key) {
+        let hold = self.0.rests.hold_for(world, ARRIVING);
+        who.holds.borrow_mut().push(hold);
+    }
+
+    /// Waits until a world is open that is not, but will be for them.
+    fn wait_for_world(&self, who: &Arriving<'_>, world: &Key) {
+        self.hold(who, world.clone());
+        if !self.view().will_come(world) {
+            return;
+        }
+        who.wait(|tell| {
+            self.0.rests.visit(world.clone(), move |opened| {
+                // The login may have gone on without it.
+                let _ = tell.send(opened);
+            });
+        });
+    }
+
     /// Where a destination is for somebody who logs in.
     fn reach(&self, who: &Arriving<'_>, to: Destination<'_>) -> Result<Location, Message> {
         let view = self.view();
@@ -210,14 +233,7 @@ impl Players {
         let key = &target.world;
         let may = |node: &str| who.may(node);
         access::has_access(&view, key, &may).map_err(|why| why.message())?;
-        if view.is_coming(key) {
-            who.wait(|tell| {
-                self.0.worlds.when_settled(key.clone(), move |is_open| {
-                    // The login may have gone on without it.
-                    let _ = tell.send(is_open);
-                });
-            });
-        }
+        self.wait_for_world(who, key);
         let view = self.view();
         let not_loaded = || Message::new("travel.not-loaded").arg(access::name(&view, key));
         let world = open(&view, key).ok_or_else(not_loaded)?;

@@ -22,6 +22,7 @@ use soulworlds_core::view::Status;
 use super::Gates;
 use crate::opened::number;
 use crate::travel::{handle, may};
+use crate::usage::timed;
 
 /// Blocks a filling takes the place of. A frame or anything built stays.
 const GIVES_WAY: [&str; 8] = [
@@ -259,7 +260,10 @@ impl Work {
             self.set(ctx, piece)?;
         }
         let world = Owner::World(self.world);
-        scheduler::run_on(world, 1, move |ctx| self.step(ctx)).map(drop)
+        scheduler::run_on(world, 1, move |ctx| {
+            timed("admin.usage.fill", || self.step(ctx))
+        })
+        .map(drop)
     }
 
     fn set(&self, ctx: &Ctx<'_>, piece: BlockBox) -> Result<()> {

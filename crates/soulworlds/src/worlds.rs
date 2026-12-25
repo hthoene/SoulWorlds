@@ -4,7 +4,7 @@ use std::fmt;
 use std::io;
 use std::ops::Deref;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
+use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 use std::time::Duration;
 
 use soulkit::command::Sender;
@@ -14,9 +14,8 @@ use soulkit::state::Follow as _;
 use soulkit_server::sdk::info;
 use soulkit_server::texts::Markup;
 use soulkit_server::{Soon, Texts, Wait, Wake, who};
-use soulworlds_core::name::Key;
 use soulworlds_core::store::{Configured, FILE, Files, Known, Renewed};
-use soulworlds_core::view::{Need, Status, View};
+use soulworlds_core::view::{Need, View};
 
 use crate::needs::Handlers;
 
@@ -34,7 +33,6 @@ pub struct Worlds {
     /// They take their colours and the name from the settings. The commands bring them, which need
     /// the worlds themselves.
     texts: Arc<OnceLock<Arc<Texts>>>,
-    waiting: Arc<Waiting>,
     followers: Arc<RwLock<Vec<Follower>>>,
 }
 
@@ -44,19 +42,6 @@ struct Follower(Box<dyn Fn(&View) + Send + Sync>);
 impl fmt::Debug for Follower {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Follower").finish_non_exhaustive()
-    }
-}
-
-/// Who waits until it is decided whether a world opens.
-#[derive(Default)]
-struct Waiting(Mutex<Vec<(Key, Settled)>>);
-
-/// Told whether it is open now.
-type Settled = Box<dyn FnOnce(bool) + Send>;
-
-impl fmt::Debug for Waiting {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Waiting").finish_non_exhaustive()
     }
 }
 
@@ -82,7 +67,6 @@ impl Worlds {
             known,
             saving,
             texts: Arc::default(),
-            waiting: Arc::default(),
             followers: Arc::default(),
         };
         (worlds, problems)
@@ -118,16 +102,6 @@ impl Worlds {
         result
     }
 
-    /// Goes on as soon as a world is not opening any more, perhaps at once: from any thread, with
-    /// whether it is open.
-    pub fn when_settled(&self, world: Key, then: impl FnOnce(bool) + Send + 'static) {
-        let waiting = self.waiting.0.lock();
-        let mut waiting = waiting.unwrap_or_else(PoisonError::into_inner);
-        waiting.push((world, Box::new(then)));
-        drop(waiting);
-        self.settle();
-    }
-
     /// Lets this look at the worlds after each change. It holds nothing that holds the worlds.
     /// Only while the plugin loads.
     pub fn follow(&self, look: impl Fn(&View) + Send + Sync + 'static) {
@@ -141,22 +115,6 @@ impl Worlds {
         let followers = self.followers.read();
         for Follower(look) in followers.unwrap_or_else(PoisonError::into_inner).iter() {
             look(&self.view());
-        }
-        let status = |view: &View, key: &Key| view.get(key).map(|world| world.status.clone());
-        let mut waiting = self
-            .waiting
-            .0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if waiting.is_empty() {
-            return;
-        }
-        let view = self.view();
-        let is_settled = |(key, _): &mut (Key, Settled)| !view.is_coming(key);
-        let settled: Vec<_> = waiting.extract_if(.., is_settled).collect();
-        drop(waiting);
-        for (key, then) in settled {
-            then(matches!(status(&view, &key), Some(Status::Open(_))));
         }
     }
 

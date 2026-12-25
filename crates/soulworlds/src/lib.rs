@@ -10,11 +10,13 @@ mod opened;
 mod players;
 mod plugin;
 mod portals;
+mod rest;
 mod server;
 mod spawns;
 mod travel;
 #[cfg(feature = "trial")]
 mod trial;
+mod usage;
 mod works;
 mod worlds;
 

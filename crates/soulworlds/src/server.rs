@@ -8,7 +8,7 @@ use soulkit::message::Message;
 use soulkit_server::sdk::abi::players::PlayerPosition;
 use soulkit_server::sdk::nbt::Compound;
 use soulkit_server::sdk::{OfflinePlayer, Player, Uuid, World, WorldHandle};
-use soulworlds_commands::{AtBorder, Counted, Person, Server, Weighed};
+use soulworlds_commands::{AtBorder, Counted, Person, Server, ShowUsage, Weighed};
 use soulworlds_core::destination::Place;
 use soulworlds_core::name::Key;
 use soulworlds_core::rule::Purge;
@@ -18,6 +18,7 @@ use soulworlds_core::work::Operation;
 
 use crate::keep::{Keeper, game};
 use crate::opened::{find, number};
+use crate::usage;
 use crate::works::{self, Works};
 
 /// How long the size of a world is looked up, and until when players are counted behind it.
@@ -123,6 +124,10 @@ impl Server for Around {
             bytes: Counted { number, is_all },
             players: players_of(world, &|| began.elapsed() > COUNTING),
         }
+    }
+
+    fn usage(&self, show: ShowUsage, asker: Sender) {
+        usage::gather(&self.works, show, asker);
     }
 
     fn now(&self) -> u64 {

@@ -17,6 +17,7 @@ use soulworlds_core::world::{Environment, Identity};
 
 use crate::plugin::SoulWorlds;
 use crate::travel::handle;
+use crate::usage::timed;
 
 /// Subscribes to everything that tells of worlds. Other plugins have had their say by then.
 pub fn register(load: &mut Load<SoulWorlds, Concurrent>) -> Result<()> {
@@ -24,9 +25,11 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>) -> Result<()> {
         .priority(Priority::MONITOR)
         .handle(|plugin, ctx, event| {
             let world = World(event.world());
-            plugin.works.loaded(ctx, world);
-            plugin.spawns.opened(ctx, world);
-            plugin.players.opened(world);
+            timed("admin.usage.open", || {
+                plugin.works.loaded(ctx, world);
+                plugin.spawns.opened(ctx, world);
+                plugin.players.opened(world);
+            });
             Ok(())
         })?;
     load.on::<WorldUnload>()

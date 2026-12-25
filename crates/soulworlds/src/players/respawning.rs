@@ -4,9 +4,11 @@
 use soulkit_server::sdk::abi::events::respawn_reason;
 use soulkit_server::sdk::abi::game_mode;
 use soulkit_server::sdk::event::RespawnLocationEvent;
-use soulkit_server::sdk::{Ctx, Location, Player, Result, Uuid, Vec3, World};
+use soulkit_server::sdk::{Ctx, Location, Player, Result, Uuid, Vec3, World as Level};
 use soulkit_server::{trouble, worlds};
+use soulworlds_core::name::Key;
 use soulworlds_core::respawn::{Answer, Found, decide, spread, world_after};
+use soulworlds_core::view::World;
 use soulworlds_core::world::Environment;
 
 use super::seek::seek;
@@ -26,16 +28,74 @@ impl Players {
 
     fn make_ready(&self, ctx: &Ctx<'_>, player: Uuid) -> Result<()> {
         lock(&self.0.ready).remove(&player.to_u128());
+        self.let_go(player);
         let view = self.view();
         let from = ctx.entity(player).location()?.world;
         let Some(from) = view.at(number(from)) else {
             return Ok(());
         };
+        self.wake_bed(ctx, player, from)?;
+        let can_be = |world: &World| world.is_open() || view.will_come(&world.entry.key);
         // Whoever has to know hears it when they come back.
-        let Ok(Some(to)) = world_after(&view, from, false) else {
+        let Ok(Some(to)) = world_after(&view, from, false, can_be) else {
             return Ok(());
         };
-        let Some(world) = open(&view, &to.entry.key) else {
+        let to = to.entry.key.clone();
+        self.keep_for(player, to.clone());
+        let me = self.clone();
+        self.0.rests.visit(to.clone(), move |opened| {
+            // If it does not open, the next rule counts, and the console hears of it then.
+            if opened.is_ok() {
+                me.look_there(player, &to);
+            }
+        });
+        Ok(())
+    }
+
+    /// Keeps a world loaded until somebody who is dead comes back.
+    fn keep_for(&self, player: Uuid, world: Key) {
+        let hold = self.0.rests.hold(world);
+        lock(&self.0.dead)
+            .entry(player.to_u128())
+            .or_default()
+            .push(hold);
+    }
+
+    /// Has the world of their bed or anchor opened if it rests: the server finds the bed only there.
+    fn wake_bed(&self, ctx: &Ctx<'_>, player: Uuid, from: &World) -> Result<()> {
+        let rules = &from.entry.properties.respawn;
+        if !rules.bed_respawn && !rules.anchor_respawn {
+            return Ok(());
+        }
+        let view = self.view();
+        let (record, _) = data::record(ctx, player)?;
+        let Some(world) = record.bed().and_then(|bed| now(&view).name_of(&bed.world)) else {
+            return Ok(());
+        };
+        if view.will_come(&world) {
+            self.keep_for(player, world.clone());
+            self.0.rests.visit(world, |_| ());
+        }
+        Ok(())
+    }
+
+    /// Looks for a place in a world that is open now, on the player's owner.
+    fn look_there(&self, player: Uuid, to: &Key) {
+        let to = to.clone();
+        self.soon(player, move |me, _| {
+            if let Err(why) = me.look_for_place(player, &to) {
+                trouble::note("looking for a place to come back", &why);
+            }
+        });
+    }
+
+    fn look_for_place(&self, player: Uuid, to: &Key) -> Result<()> {
+        // They may have come back already.
+        if !lock(&self.0.dead).contains_key(&player.to_u128()) {
+            return Ok(());
+        }
+        let view = self.view();
+        let (Some(to), Some(world)) = (view.get(to), open(&view, to)) else {
             return Ok(());
         };
         let Some(spawn) = self.0.spawns.of(world) else {
@@ -113,7 +173,7 @@ impl Players {
         let Some(world) = open(&view, &to) else {
             return Ok(());
         };
-        let ready = ready.filter(|ready| World(ready.world) == world);
+        let ready = ready.filter(|ready| Level(ready.world) == world);
         if let Some(place) = ready.or_else(|| self.0.spawns.of(world)) {
             event.set_location(place);
         }
@@ -122,7 +182,7 @@ impl Players {
 }
 
 /// How far from the spawn of a world the game puts players.
-fn radius(world: World) -> u32 {
+fn radius(world: Level) -> u32 {
     let rule = world.game_rule("respawn_radius");
     let radius = rule.ok().and_then(|rule| rule.parse().ok());
     radius.unwrap_or_default()

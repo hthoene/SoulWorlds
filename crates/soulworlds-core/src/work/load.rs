@@ -60,7 +60,9 @@ impl Operation for Load {
             None => Err(unknown(self.name())),
             Some(Status::Unloaded(_)) => Ok(()),
             // Another plugin does that.
-            Some(Status::Closing(_)) => Err(Message::new("work.load.closing").arg(self.name())),
+            Some(Status::Closing(_) | Status::Leaving(_)) => {
+                Err(Message::new("work.load.closing").arg(self.name()))
+            }
             Some(Status::Opening | Status::Open(_)) => {
                 Err(Message::new("work.load.loaded").arg(self.name()))
             }

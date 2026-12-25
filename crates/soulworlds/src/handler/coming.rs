@@ -10,6 +10,7 @@ use soulkit_server::sdk::{Concurrent, Load, Priority, Result, World};
 use soulworlds_core::view::Need;
 
 use crate::plugin::SoulWorlds;
+use crate::usage::timed;
 
 pub fn register(load: &mut Load<SoulWorlds, Concurrent>, _: &mut Wake<Need>) -> Result<()> {
     // Last, for nobody who is refused.
@@ -30,7 +31,9 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>, _: &mut Wake<Need>) -> 
     load.on::<PlayerJoin>()
         .priority(Priority::LOWEST)
         .handle(|plugin, ctx, event| {
-            plugin.players.joined(ctx, event.player());
+            timed("admin.usage.arrive", || {
+                plugin.players.joined(ctx, event.player());
+            });
             Ok(())
         })?;
     load.on::<PlayerChangeWorld>()
@@ -38,10 +41,16 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>, _: &mut Wake<Need>) -> 
         .nested()
         .handle(|plugin, ctx, event| {
             let to = ctx.entity(event.player()).location()?.world;
-            plugin.players.came(ctx, event.player(), World(to));
+            plugin.rests.left(event.from());
+            timed("admin.usage.arrive", || {
+                plugin.players.came(ctx, event.player(), World(to));
+            });
             Ok(())
         })?;
     load.on::<PlayerLeave>().handle(|plugin, ctx, event| {
+        plugin
+            .rests
+            .left(ctx.entity(event.player()).location()?.world);
         plugin.players.leaves(ctx, event.player());
         Ok(())
     })?;
@@ -57,7 +66,9 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>, _: &mut Wake<Need>) -> 
         .priority(Priority::MONITOR)
         .ignore_cancelled()
         .handle(|plugin, ctx, event| {
-            plugin.players.died(ctx, event.player());
+            timed("admin.usage.arrive", || {
+                plugin.players.died(ctx, event.player());
+            });
             Ok(())
         })?;
     load.on::<PlayerRespawnLocation>()
@@ -67,7 +78,9 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>, _: &mut Wake<Need>) -> 
         .priority(Priority::LOWEST)
         .handle(|plugin, ctx, event| {
             let to = event.to().world;
+            plugin.players.let_go(event.player());
             if event.from() != to {
+                plugin.rests.left(event.from());
                 plugin.players.came(ctx, event.player(), World(to));
             }
             Ok(())

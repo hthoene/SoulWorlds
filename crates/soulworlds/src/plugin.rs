@@ -13,6 +13,7 @@ use soulworlds_commands::{NODES, Seen, commands};
 use crate::keep::Keeper;
 use crate::players::Players;
 use crate::portals::Gates;
+use crate::rest::Rests;
 use crate::server::Around;
 use crate::spawns::Spawns;
 use crate::travel::Journeys;
@@ -25,6 +26,7 @@ use crate::{handler, opened};
 pub struct SoulWorlds {
     pub(crate) worlds: Worlds,
     pub(crate) works: Works,
+    pub(crate) rests: Rests,
     pub(crate) journeys: Journeys,
     pub(crate) keeper: Keeper,
     pub(crate) gates: Gates,
@@ -48,6 +50,7 @@ impl ConcurrentPlugin for SoulWorlds {
             Familiar::Without
         };
         let works = Works::new(worlds.clone());
+        let rests = Rests::new(&works);
         let keeper = Keeper::new(worlds.clone(), Normal::new(load)?);
         let doing = Arc::new(Around {
             works: works.clone(),
@@ -55,8 +58,8 @@ impl ConcurrentPlugin for SoulWorlds {
         });
         let files = Arc::new(works.clone());
         let spawns = Spawns::default();
-        let journeys = Journeys::new(worlds.clone(), spawns.clone());
-        let players = Players::new(worlds.clone(), spawns.clone());
+        let journeys = Journeys::new(worlds.clone(), spawns.clone(), rests.clone());
+        let players = Players::new(worlds.clone(), spawns.clone(), rests.clone());
         let travel = Arc::new(journeys.clone());
         let gates = Gates::new(load, worlds.clone(), journeys.clone())?;
         let portals = Arc::new(gates.clone());
@@ -85,6 +88,7 @@ impl ConcurrentPlugin for SoulWorlds {
         Ok(Self {
             worlds,
             works,
+            rests,
             journeys,
             keeper,
             gates,

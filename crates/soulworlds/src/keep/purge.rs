@@ -18,6 +18,7 @@ use soulworlds_core::world::property::Beings;
 
 use super::{Keeper, kinds, lock};
 use crate::travel::handle;
+use crate::usage::timed;
 
 /// What the data of a being has in it if it carries something.
 const CARRIED: [&str; 3] = ["Items:[{", "Item:{", "equipment:{"];
@@ -74,8 +75,10 @@ impl Keeper {
             is_over: false,
         };
         let begun = scheduler::run_on(Owner::World(handle(number)), 0, move |ctx| {
-            job.find(ctx)?;
-            job.step(ctx)
+            timed("admin.usage.purge", || {
+                job.find(ctx)?;
+                job.step(ctx)
+            })
         });
         if let Err(why) = begun {
             trouble::note("removing beings", &why);
@@ -133,7 +136,9 @@ impl Job {
             }
         }
         let world = Owner::World(handle(self.world));
-        scheduler::run_on(world, 1, move |ctx| self.step(ctx))?;
+        scheduler::run_on(world, 1, move |ctx| {
+            timed("admin.usage.purge", || self.step(ctx))
+        })?;
         Ok(())
     }
 

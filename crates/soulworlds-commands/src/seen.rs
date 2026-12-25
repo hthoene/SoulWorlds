@@ -2,6 +2,7 @@
 
 use std::fmt;
 use std::sync::Arc;
+use std::time::Duration;
 
 use soulkit::command::{OnlinePlayer, Sender};
 use soulkit::message::Message;
@@ -58,6 +59,10 @@ pub trait Server: Send + Sync {
     /// What there is to lose with a world. Reads files for up to two seconds, so only beside the tick.
     fn weigh(&self, world: &Key) -> Weighed;
 
+    /// Finds out what the loaded worlds take, on the owner of each and then beside the tick. The asker
+    /// gets the answer.
+    fn usage(&self, show: ShowUsage, asker: Sender);
+
     /// The seconds since 1970.
     fn now(&self) -> u64;
 
@@ -88,6 +93,34 @@ pub struct Counted {
     /// Whether these are all.
     pub is_all: bool,
 }
+
+/// What the loaded worlds take.
+#[derive(Clone, Debug, Default)]
+pub struct Usage {
+    /// Each of them, in any order.
+    pub worlds: Vec<Use>,
+    /// The longest time SoulWorlds has held up a tick since the start, and the text that says what
+    /// for.
+    pub longest: Option<(Duration, &'static str)>,
+}
+
+/// What a loaded world takes.
+#[derive(Clone, Debug)]
+pub struct Use {
+    /// The world.
+    pub world: Key,
+    /// The players in it.
+    pub players: u32,
+    /// Its loaded chunks.
+    pub chunks: u32,
+    /// The beings in it, players among them.
+    pub beings: u32,
+    /// The bytes of its files.
+    pub bytes: Counted,
+}
+
+/// Says in words what the loaded worlds take.
+pub type ShowUsage = Box<dyn FnOnce(Usage) -> Vec<Message> + Send>;
 
 /// Gets a border as it is and says how it shall be, or `None` to leave it, and what the asker is
 /// told once it is so.

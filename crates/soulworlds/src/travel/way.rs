@@ -17,10 +17,10 @@ use soulworlds_core::access::{self, Number};
 use soulworlds_core::destination::{Spot, Target};
 use soulworlds_core::name::Key;
 use soulworlds_core::settings::{PassengerMode, Teleport};
-use soulworlds_core::view::View;
+use soulworlds_core::view::{Status, View};
 
 use super::boxes::place;
-use super::{Door, Journeys, here, may, platform, riders, unpaid};
+use super::{Door, Journeys, handle, here, may, platform, riders, unpaid};
 
 /// The server takes no faster motion, in blocks per tick on each axis.
 const FASTEST: f64 = 10.0;
@@ -216,9 +216,11 @@ impl Journeys {
     }
 
     fn begin(&self, way: Way, target: Target, is_unsafe: bool) {
-        let view = self.view();
         let id = way.player.id;
         let to = target.world.clone();
+        // Before the look at the door, so that the world does not go right after it.
+        let hold = self.0.rests.hold(to.clone());
+        let view = self.view();
         let name = access::name(&view, &to);
         let door = Self::door(&view, &to);
         let limit = here(&view, id).and_then(|here| {
@@ -244,15 +246,14 @@ impl Journeys {
         let stake = Shared::default();
         let journey = self.journey(&way, &target, is_unsafe, &view);
         let journey = if matches!(door, Door::Opening) {
-            let (worlds, stake) = (self.0.worlds.clone(), stake.clone());
-            let closed = Message::new("travel.not-loaded").arg(&*name);
+            self.tell_opening(id, &name);
+            let (rests, stake) = (self.0.rests.clone(), stake.clone());
             journey.first(move |go| {
-                worlds.when_settled(to, move |is_open| {
-                    if is_open {
+                rests.visit(to, move |opened| match opened {
+                    Ok(()) => {
                         go.on();
-                    } else {
-                        stake.stop(closed, go);
                     }
+                    Err(why) => stake.stop(why, go),
                 });
             })
         } else {
@@ -282,6 +283,7 @@ impl Journeys {
         });
         let me = self.clone();
         let journey = journey.then(move |end| {
+            drop(hold);
             me.underway().end(id, number);
             let done = std::mem::take(&mut *stake.lock());
             me.ended(&way, &target, &name, end, done);
@@ -291,7 +293,12 @@ impl Journeys {
 
     /// A world that is open now.
     fn open_door(&self, key: &Key) -> Option<World> {
-        match Self::door(&self.view(), key) {
+        let view = self.view();
+        if let Some(Status::Leaving(number)) = view.get(key).map(|world| &world.status) {
+            // It stays, since they are on the way.
+            return Some(World(handle(*number)));
+        }
+        match Self::door(&view, key) {
             Door::Open(world) => Some(world),
             Door::Opening | Door::Shut => None,
         }

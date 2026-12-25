@@ -53,6 +53,7 @@ use self::way::{Tally, Way};
 use crate::opened::find;
 use crate::players::respawn_point;
 use crate::plugin::SoulWorlds;
+use crate::rest::Rests;
 use crate::server::{key_of, place_of};
 use crate::spawns::Spawns;
 use crate::worlds::Worlds;
@@ -74,6 +75,7 @@ struct Shared {
     refused: Mutex<HashMap<u128, Instant>>,
     portals: Portals,
     spawns: Spawns,
+    rests: Rests,
     start: Instant,
 }
 
@@ -90,14 +92,14 @@ impl fmt::Debug for Journeys {
 #[derive(Clone, Copy, Debug)]
 enum Door {
     Open(World),
-    /// It is being loaded.
+    /// It is being loaded, or is as soon as somebody wants to go there.
     Opening,
     Shut,
 }
 
 impl Journeys {
     /// Nobody is on the way.
-    pub fn new(worlds: Worlds, spawns: Spawns) -> Self {
+    pub fn new(worlds: Worlds, spawns: Spawns, rests: Rests) -> Self {
         Self(Arc::new(Shared {
             worlds,
             ways: Ways::new(),
@@ -106,6 +108,7 @@ impl Journeys {
             refused: Mutex::default(),
             portals: Portals::default(),
             spawns,
+            rests,
             start: Instant::now(),
         }))
     }
@@ -194,12 +197,22 @@ impl Journeys {
         }
     }
 
+    /// Tells a player at once that a world is being opened for them.
+    fn tell_opening(&self, player: u128, name: &str) {
+        if let Some(texts) = self.0.worlds.texts() {
+            let (uuid, line) = (Uuid::from_u128(player), Message::new("travel.opening"));
+            // They have just left.
+            let _ = Player::new(uuid).action_bar(texts.text(&line.arg(name), Some(uuid)));
+        }
+    }
+
     /// Whether one can go to a world. One that SoulWorlds does not know is asked for.
     fn door(view: &View, key: &Key) -> Door {
         match view.get(key).map(|world| &world.status) {
             Some(Status::Open(number)) => Door::Open(World(handle(*number))),
             Some(Status::Opening) => Door::Opening,
-            Some(Status::Closing(_) | Status::Unloaded(_)) => Door::Shut,
+            Some(_) if view.will_come(key) => Door::Opening,
+            Some(_) => Door::Shut,
             None => find(key).ok().flatten().map_or(Door::Shut, Door::Open),
         }
     }

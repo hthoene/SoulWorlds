@@ -15,6 +15,7 @@ pub mod name;
 pub mod named;
 pub mod portal;
 pub mod respawn;
+pub mod rest;
 pub mod rule;
 pub mod settings;
 pub mod store;

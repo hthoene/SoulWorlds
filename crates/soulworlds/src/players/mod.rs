@@ -33,6 +33,7 @@ use soulworlds_core::world::Identity;
 
 use self::joining::Plan;
 use crate::opened::{About, find};
+use crate::rest::{Hold, Rests};
 use crate::server::key_of;
 use crate::spawns::Spawns;
 use crate::worlds::Worlds;
@@ -49,6 +50,11 @@ struct Shared {
     spawns: Spawns,
     /// Where those appear who are about to join, unless the server has it right.
     plans: Mutex<HashMap<u128, Plan>>,
+    rests: Rests,
+    /// The worlds of those who are about to join.
+    coming: Mutex<HashMap<u128, Vec<Hold>>>,
+    /// The worlds those may come back in who have died.
+    dead: Mutex<HashMap<u128, Vec<Hold>>>,
     /// Where those can come back who have died.
     ready: Mutex<HashMap<u128, Location>>,
     /// What the console was told last about each setting and world.
@@ -99,11 +105,14 @@ pub fn saved_point(view: &View, saved: &Compound) -> Option<Place> {
 
 impl Players {
     /// Nobody is there yet.
-    pub fn new(worlds: Worlds, spawns: Spawns) -> Self {
+    pub fn new(worlds: Worlds, spawns: Spawns, rests: Rests) -> Self {
         Self(Arc::new(Shared {
             worlds,
             spawns,
             plans: Mutex::default(),
+            rests,
+            coming: Mutex::default(),
+            dead: Mutex::default(),
             ready: Mutex::default(),
             told: Mutex::default(),
         }))
@@ -116,6 +125,7 @@ impl Players {
     /// Somebody is in the game now. On their owner.
     pub fn joined(&self, ctx: &Ctx<'_>, player: Uuid) {
         let plan = lock(&self.0.plans).remove(&player.to_u128());
+        self.let_go(player);
         let kept = plan.and_then(|plan| plan.kept);
         self.change(ctx, player, |record, view| {
             let here = ctx.entity(player).location()?.world;
@@ -131,6 +141,15 @@ impl Players {
         });
     }
 
+    /// They are in a world again, or gone: no other one waits for them.
+    pub fn let_go(&self, player: Uuid) {
+        for held in [&self.0.coming, &self.0.dead] {
+            let holds = lock(held).remove(&player.to_u128());
+            // Not under the lock.
+            drop(holds);
+        }
+    }
+
     /// Somebody has come to another world. On their owner.
     pub fn came(&self, ctx: &Ctx<'_>, player: Uuid, to: World) {
         self.change(ctx, player, |record, view| {
@@ -144,6 +163,7 @@ impl Players {
     /// Somebody leaves the game. A plugin may have given them another respawn point without a word.
     pub fn leaves(&self, ctx: &Ctx<'_>, player: Uuid) {
         lock(&self.0.ready).remove(&player.to_u128());
+        self.let_go(player);
         self.change(ctx, player, |record, view| {
             settle_point(ctx, player, record, view)
         });

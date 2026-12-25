@@ -92,6 +92,14 @@ impl Server for Here<'_> {
         there.map(Into::into).collect()
     }
 
+    fn is_needed(&self, key: &Key) -> bool {
+        self.works
+            .0
+            .rest
+            .get()
+            .is_some_and(|rest| rest.is_needed(key))
+    }
+
     fn send_away(&self, key: &Key) {
         self.works.0.away.note(key);
         if let Err(why) = send_to_main(key.clone()) {

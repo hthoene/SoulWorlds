@@ -23,6 +23,7 @@ use crate::link::{self, Links};
 use crate::name::{Key, without_colors};
 use crate::portal::{Filling, Portal, Portals, Table};
 use crate::settings::Settings;
+use crate::world::property::Visit;
 use crate::world::{Entry, Identity};
 
 /// The server's number for a loaded world. The index of an unloaded world is used again, with
@@ -92,6 +93,8 @@ pub enum Status {
     Open(WorldNumber),
     /// It is still loaded, but about to go: nobody comes in any more.
     Closing(WorldNumber),
+    /// The same, but only because nobody is in it: whoever wants to go there waits and gets it back.
+    Leaving(WorldNumber),
 }
 
 /// Why a world is not loaded.
@@ -135,7 +138,7 @@ impl Status {
     /// The server's number, as long as the world is loaded.
     pub const fn number(&self) -> Option<WorldNumber> {
         match self {
-            Self::Open(number) | Self::Closing(number) => Some(*number),
+            Self::Open(number) | Self::Closing(number) | Self::Leaving(number) => Some(*number),
             Self::Unloaded(_) | Self::Opening => None,
         }
     }
@@ -276,6 +279,27 @@ impl View {
             _ => false,
         };
         self.get(key).is_some_and(is_due)
+    }
+
+    /// Whether a world is not loaded, but will be for whoever wants to go there.
+    pub fn is_resting(&self, key: &Key) -> bool {
+        let Some(world) = self.get(key).filter(|_| !self.is_closed) else {
+            return false;
+        };
+        let visit = world.entry.properties.loading.load_on_visit;
+        match &world.status {
+            Status::Unloaded(Why::Empty) => visit != Visit::No,
+            Status::Unloaded(Why::NotYet | Why::ByHand) => {
+                visit == Visit::Yes && !self.is_coming(key)
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether whoever wants to go to a world that is not open now only has to wait.
+    pub fn will_come(&self, key: &Key) -> bool {
+        let is_leaving = |world: &World| matches!(world.status, Status::Leaving(_));
+        self.is_coming(key) || self.is_resting(key) || self.get(key).is_some_and(is_leaving)
     }
 
     /// The world a text means: its name, its key with or without `minecraft:`, or its alias, in

@@ -8,7 +8,9 @@ usage: trial_works.py [<trial>...]       build | start | people | travel | rules
                                          portals-things | portals-fill | kept | kept-people |
                                          kept-refused | players-join |
                                          players-gone | players-beds | players-kept |
-                                         players-crash | players-respawn | beside | editor |
+                                         players-crash | players-respawn | rest | rest-clock |
+                                         rest-ways | rest-join | rest-most | rest-crowd |
+                                         beside | editor |
                                          cut-<operation>; all but beside and editor without
 
 Servers run side by side. Builds the package with `/worldstrial` first, which tells what no
@@ -32,6 +34,7 @@ import trial_kept
 import trial_links
 import trial_players
 import trial_portals
+import trial_rest
 import trial_rules
 from project import ID, ROOT, TARGET
 from server import CACHE, Server, report, server_program
@@ -336,6 +339,7 @@ def main():
     trials = {"build": trial_build, "start": trial_start, "people": trial_people, "travel": trial_travel}
     trials["rules"] = lambda: trial_rules.rules(Worlds, PLAYER)
     others = trial_links.TRIALS | trial_portals.TRIALS | trial_kept.TRIALS | trial_players.TRIALS
+    others |= trial_rest.TRIALS
     for name, trial in others.items():
         trials[name] = lambda trial=trial: trial(Worlds, PLAYER)
     trials["beside"] = lambda: trial_rules.beside(Worlds, PLAYER, os.environ["SOULGUARD"])

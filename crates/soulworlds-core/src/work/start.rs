@@ -4,10 +4,11 @@
 use soulkit::message::Message;
 
 use super::import::Check;
-use super::{Load, cannot_open};
+use super::{Load, Operation as _, cannot_open};
 use crate::name::{Key, fits};
 use crate::settings::Settings;
-use crate::view::{Status, View, Why, WorldNumber};
+use crate::view::{Status, View, Why, World, WorldNumber};
+use crate::world::property::Visit;
 use crate::world::{Entry, Environment, Identity};
 
 /// A world the server has loaded.
@@ -85,6 +86,29 @@ pub fn loads(view: &View) -> Vec<Load> {
     });
     due.map(|world| Load::new(world.entry.key.clone(), &world.entry.name, Check::Folder))
         .collect()
+}
+
+/// Lets the worlds rest that the start would load beyond `world.most-loaded`, so that a visitor loads
+/// them; answers how many. Those that no visitor loads are loaded in any case.
+pub fn let_rest(view: &mut View) -> usize {
+    let most = usize::try_from(view.settings.world.most_loaded).unwrap_or(usize::MAX);
+    if most == 0 {
+        return 0;
+    }
+    let is_loaded = |world: &&World| world.status.number().is_some() && !world.entry.key.is_main();
+    let there = view.worlds().iter().filter(is_loaded).count();
+    let due = loads(view).into_iter().map(|load| load.key().clone());
+    let is_visited = |key: &Key| {
+        let world = view.get(key).map(|world| &world.entry.properties.loading);
+        world.is_none_or(|loading| loading.load_on_visit != Visit::No)
+    };
+    let (visited, first): (Vec<_>, Vec<_>) = due.partition(is_visited);
+    let left = most.saturating_sub(there + first.len());
+    let beyond = visited.get(left..).unwrap_or_default();
+    for key in beyond {
+        view.set_status(key, Status::Unloaded(Why::Empty));
+    }
+    beyond.len()
 }
 
 /// One of them cannot even be tried. Answers what an operator has to know.
@@ -176,6 +200,27 @@ mod tests {
         ] {
             assert_eq!(fits(pattern, text), fit, "{pattern} {text}");
         }
+    }
+
+    #[test]
+    fn worlds_beyond_the_limit_rest_until_somebody_comes() {
+        let key = |name| Key::parse(name).unwrap();
+        let mut settings = Settings::default();
+        settings.world.most_loaded = 2;
+        let mut view = View::new(Arc::new(settings), Vec::new());
+        for name in ["a", "b", "c", "the_end"] {
+            view.put(Entry::new(name, key(name), Environment::Normal));
+        }
+        view.edit(&key("c"), |entry| {
+            entry.properties.loading.load_on_visit = Visit::No
+        });
+        assert_eq!(let_rest(&mut view), 1);
+        let due: Vec<_> = loads(&view)
+            .iter()
+            .map(|load| load.key().short().to_owned())
+            .collect();
+        assert_eq!(due, ["a", "c"]);
+        assert!(view.is_resting(&key("b")) && let_rest(&mut view) == 0);
     }
 
     #[test]

@@ -120,17 +120,11 @@ impl Journeys {
             Door::Open(world) => world,
             Door::Opening => {
                 event.set_cancelled(true);
-                if portal == Portal::Nether {
-                    return self.wait_for(one, is_player, &to.key, &to.name, None);
+                if is_player {
+                    return self.player_waits(ctx, &view, one, (portal, from, to));
                 }
-                if !is_player {
-                    return self.wait_for(one, false, &to.key, &to.name, Some(event.from()));
-                }
-                // Beside the portal they are not asked again, but a journey waits for the world.
-                return match self.may_pass(ctx, one.to_u128(), &to.key) {
-                    Ok(_) => self.leave_through(&view, one, from, to),
-                    Err(why) => self.refuse_at_portal(one.to_u128(), why),
-                };
+                let back = (portal == Portal::End).then(|| event.from());
+                return self.thing_waits(ctx, &view, one, to, back);
             }
             Door::Shut => {
                 event.set_cancelled(true);
@@ -143,6 +137,8 @@ impl Journeys {
                 return;
             }
         };
+        // Nobody says when they are there.
+        self.0.rests.expect(&to.key);
         let beyond = Beyond {
             portal,
             from,
@@ -154,6 +150,49 @@ impl Journeys {
         } else {
             self.thing_through(ctx, event, &view, &beyond);
         }
+    }
+
+    /// A player waits in front of a world that opens, or that is opened for them.
+    fn player_waits(
+        &self,
+        ctx: &Ctx<'_>,
+        view: &View,
+        one: Uuid,
+        (portal, from, to): (Portal, &Entry, &Entry),
+    ) {
+        if let Err(why) = self.may_pass(ctx, one.to_u128(), &to.key) {
+            return self.turn_away(ctx, one, portal, Some(why));
+        }
+        if portal == Portal::End {
+            // Beside the portal they are not asked again, but a journey waits for the world.
+            return self.leave_through(view, one, from, to);
+        }
+        self.tell_opening(one.to_u128(), &to.name);
+        self.wait_for(one, vec![one.to_u128()], &to.key, None);
+    }
+
+    /// Something waits. It has a world opened only for the players on it.
+    fn thing_waits(
+        &self,
+        ctx: &Ctx<'_>,
+        view: &View,
+        one: Uuid,
+        to: &Entry,
+        back: Option<Location>,
+    ) {
+        let riders = riders(ctx, one);
+        if riders.is_empty() && !view.is_coming(&to.key) {
+            return;
+        }
+        for rider in &riders {
+            if let Err(why) = self.could_go(*rider, &to.key) {
+                return self.refuse_at_portal(*rider, why);
+            }
+        }
+        for rider in &riders {
+            self.tell_opening(*rider, &to.name);
+        }
+        self.wait_for(one, riders, &to.key, back);
     }
 
     fn player_through(
@@ -316,16 +355,16 @@ impl Journeys {
         });
     }
 
-    /// Lets somebody or something try again once it is decided whether the world opens.
-    /// `back` is where they were in the portal if they wait beside it.
-    fn wait_for(&self, one: Uuid, is_player: bool, to: &Key, name: &str, back: Option<Location>) {
-        let closed = Message::new("travel.not-loaded").arg(name);
+    /// Lets somebody or something try again once the world is open; if it does not open, these players
+    /// hear why. `back` is where they were in the portal if they wait beside it.
+    fn wait_for(&self, one: Uuid, players: Vec<u128>, to: &Key, back: Option<Location>) {
         let me = self.clone();
-        self.0.worlds.when_settled(to.clone(), move |is_open| {
-            if is_open {
-                try_again(one, back);
-            } else if is_player {
-                me.refuse_at_portal(one.to_u128(), closed);
+        self.0.rests.visit(to.clone(), move |opened| match opened {
+            Ok(()) => try_again(one, back),
+            Err(why) => {
+                for player in players {
+                    me.refuse_at_portal(player, why.clone());
+                }
             }
         });
     }

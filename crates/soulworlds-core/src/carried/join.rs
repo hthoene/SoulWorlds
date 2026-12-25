@@ -10,7 +10,7 @@ use crate::settings::Joining;
 pub enum Stand {
     /// They can appear where they were.
     There,
-    /// It is about to be loaded.
+    /// It is about to be loaded, or would be for them.
     Opening(Key),
     /// It has this name now.
     Renamed(Key),
@@ -47,7 +47,7 @@ pub fn stand(
             .view
             .get(saved)
             .is_some_and(|world| world.entry.identity.is_none());
-        return if is_unseen && now.view.is_coming(saved) {
+        return if is_unseen && now.view.will_come(saved) {
             Stand::Opening(saved.clone())
         } else {
             Stand::Away(own)
@@ -58,7 +58,7 @@ pub fn stand(
         return Stand::Away(own);
     }
     let known = now.view.get(&name);
-    if now.view.is_coming(&name) {
+    if now.view.will_come(&name) {
         Stand::Opening(name)
     } else if known.is_some_and(|world| !world.is_open()) {
         Stand::Away(own)

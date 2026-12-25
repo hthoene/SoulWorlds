@@ -170,6 +170,7 @@ struct Fake {
     leaving: RefCell<Option<Key>>,
     people: RefCell<Vec<Box<str>>>,
     are_stuck: Cell<bool>,
+    is_needed: Cell<bool>,
     is_backing_up: Cell<bool>,
     refusal: Cell<Refusal>,
     tables: Tables,
@@ -197,6 +198,7 @@ impl Fake {
             leaving: RefCell::default(),
             people: RefCell::default(),
             are_stuck: Cell::new(false),
+            is_needed: Cell::new(false),
             is_backing_up: Cell::new(false),
             refusal: Cell::new(refusal),
             tables,
@@ -482,6 +484,13 @@ impl Server for Fake {
         }
     }
 
+    fn is_needed(&self, key: &Key) -> bool {
+        // Somebody has set out right after it was closed.
+        let view = self.view();
+        let status = view.get(key).map(|world| &world.status);
+        self.is_needed.get() && matches!(status, Some(Status::Leaving(_)))
+    }
+
     fn send_away(&self, _key: &Key) {}
 
     fn is_configured(&self, _key: &Key) -> bool {
@@ -683,6 +692,26 @@ fn people_leave_first_and_the_world_stays_if_somebody_cannot() {
     // Nobody is told the same every tick.
     assert_eq!(said.len(), 1);
     assert!(there.view().get(&key("lobby")).unwrap().is_open());
+}
+
+#[test]
+fn a_world_nobody_is_in_goes_unless_somebody_is_on_the_way() {
+    let rest = || Unload::new(key("lobby"), "lobby", People::Stay).because(Why::Empty);
+    let status = |fake: &Fake| fake.view().get(&key("lobby")).unwrap().status.clone();
+    let fake = Fake::running(tree(), Refusal::Nothing, Tables::AtTheEnd);
+    fake.is_needed.set(true);
+    let (ending, _) = fake.run(Box::new(rest())).unwrap();
+    let needed = Message::new("work.unload.needed");
+    assert_eq!(ending, Ending::Failed(needed));
+    assert!(matches!(status(&fake), Status::Open(_)));
+    fake.is_needed.set(false);
+    let (ending, _) = fake.run(Box::new(rest())).unwrap();
+    assert_eq!(ending, Ending::Done);
+    assert_eq!(status(&fake), Status::Unloaded(Why::Empty));
+
+    let refused = Fake::running(tree(), Refusal::UnloadLater, Tables::AtTheEnd);
+    let (ending, _) = refused.run(Box::new(rest())).unwrap();
+    assert!(matches!(ending, Ending::Failed(_)) && matches!(status(&refused), Status::Open(_)));
 }
 
 #[test]

@@ -61,6 +61,8 @@ pub trait Server {
     fn delete(&self, key: &Key) -> Result<(), String>;
     /// The names of the players in one.
     fn people(&self, key: &Key) -> Vec<Box<str>>;
+    /// Whether somebody is on the way to one.
+    fn is_needed(&self, key: &Key) -> bool;
     /// Sends them away. They leave one by one.
     fn send_away(&self, key: &Key);
     /// Whether the server's own settings name this world, so that it is loaded at every start.
@@ -320,10 +322,15 @@ impl Run {
         let is_gone = loaded == Loaded::Gone && self.unloaded.contains(key);
         let mut view = around.server.view();
         let status = |view: &View| view.get(key).map(|world| world.status.clone());
-        if is_gone && matches!(status(&view), Some(Status::Closing(_))) {
+        let why = match status(&view) {
+            Some(Status::Closing(_)) => Some(Why::ByHand),
+            Some(Status::Leaving(_)) => Some(Why::Empty),
+            _ => None,
+        };
+        if let Some(why) = why.filter(|_| is_gone) {
             // It may stay away for a while.
             around.server.change(&mut |view| {
-                view.set_status(key, Status::Unloaded(Why::ByHand));
+                view.set_status(key, Status::Unloaded(why.clone()));
             });
             view = around.server.view();
         }
@@ -333,6 +340,7 @@ impl Run {
             place: self.place.clone(),
             spots: self.spots.clone(),
             people,
+            is_needed: self.operation.is_for_rest() && around.server.is_needed(key),
             is_late: self.sent.is_some_and(|sent| now >= sent + PATIENCE),
             past: self.past,
             is_resumed: self.is_resumed,
@@ -609,8 +617,13 @@ impl Run {
             Step::Begin => server.change(&mut |view| self.operation.begin(view)),
             Step::Close => {
                 if let Loaded::Open(number) = loaded {
+                    let status = if self.operation.is_for_rest() {
+                        Status::Leaving(number)
+                    } else {
+                        Status::Closing(number)
+                    };
                     server.change(&mut |view| {
-                        view.set_status(key, Status::Closing(number));
+                        view.set_status(key, status.clone());
                     });
                 }
             }
@@ -667,7 +680,10 @@ impl Run {
                 around.server.change(&mut |view| {
                     let status = view.get(&key).map(|world| &world.status);
                     let real = match (loaded, status) {
-                        (Loaded::Open(number), Some(Status::Closing(_))) => Status::Open(number),
+                        (Loaded::Open(number), Some(Status::Closing(_) | Status::Leaving(_))) => {
+                            Status::Open(number)
+                        }
+                        (Loaded::Gone, Some(Status::Leaving(_))) => Status::Unloaded(Why::Empty),
                         (Loaded::Gone, Some(Status::Closing(_) | Status::Opening)) => {
                             Status::Unloaded(Why::ByHand)
                         }

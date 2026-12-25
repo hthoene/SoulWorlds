@@ -151,6 +151,11 @@ pub trait Operation: Debug + Send {
         false
     }
 
+    /// Whether a world it closes goes only because nobody is in it: whoever wants to go there waits.
+    fn is_for_rest(&self) -> bool {
+        false
+    }
+
     /// Writes files of its own at the end, before the tables. Done again after a crash.
     fn files(&self, _around: &Around<'_>, _view: &View) -> io::Result<()> {
         Ok(())
@@ -194,6 +199,9 @@ pub struct Found {
     pub spots: Vec<Place>,
     /// The names of the players in it.
     pub people: Vec<Box<str>>,
+    /// Whether somebody is on the way to it, which counts for a world that goes only because it is
+    /// empty.
+    pub is_needed: bool,
     /// Whether the players have been waited for long enough.
     pub is_late: bool,
     /// What has been done since the server started.

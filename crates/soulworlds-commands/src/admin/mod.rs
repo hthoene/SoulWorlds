@@ -4,7 +4,7 @@ use soulkit::message::{Message, Tone};
 
 use crate::Command;
 
-soulkit::area! { Command: config, confirm, debug, help, reload, version }
+soulkit::area! { Command: config, confirm, debug, help, reload, usage, version }
 
 pub use config::{SettingOf, configure};
 pub use confirm::question;

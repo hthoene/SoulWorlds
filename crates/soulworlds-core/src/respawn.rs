@@ -31,16 +31,18 @@ pub enum Answer {
 }
 
 /// The world somebody comes back in who has died in this one, or leaves it through the portal of an
-/// End; `None` if the server decides.
+/// End; `None` if the server decides. `can_be` says of a world whether it can be that one: it is
+/// open, or will be by then.
 pub fn world_after<'a>(
     view: &'a View,
     from: &World,
     is_leaving: bool,
+    can_be: impl Fn(&World) -> bool,
 ) -> Result<Option<&'a World>, Message> {
     let set = &view.settings.spawn;
     let named = &*from.entry.properties.respawn.respawn_world;
     if !named.is_empty() {
-        let world = view.find_named(named).filter(|world| world.is_open());
+        let world = view.find_named(named).filter(|world| can_be(world));
         return world.map(Some).ok_or_else(|| {
             Message::new("players.no-respawn-world")
                 .arg(Message::text(named))
@@ -54,11 +56,11 @@ pub fn world_after<'a>(
     };
     // The Nether of a Nether is none it belongs to.
     let above = above.filter(|world| world.entry.environment == Environment::Normal);
-    let above = above.filter(|world| set.default_respawn_in_overworld && world.is_open());
+    let above = above.filter(|world| set.default_respawn_in_overworld && can_be(world));
     // Nobody would get out of an End otherwise.
     let is_same = set.default_respawn_within_same_world && !is_leaving;
     let same = || is_same.then(|| view.get(&from.entry.key));
-    Ok(above.or_else(|| same().flatten().filter(|world| world.is_open())))
+    Ok(above.or_else(|| same().flatten().filter(|world| can_be(world))))
 }
 
 /// Whether the server's place is a respawn point of theirs that counts for somebody who has died
@@ -94,7 +96,7 @@ pub fn decide(
         return (Answer::Server, None);
     }
     let set = &view.settings.spawn;
-    let (to, wrong) = match world_after(view, from, found.is_leaving) {
+    let (to, wrong) = match world_after(view, from, found.is_leaving, World::is_open) {
         Ok(to) => (to, None),
         Err(why) => (None, Some(why)),
     };

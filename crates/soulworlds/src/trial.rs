@@ -1,8 +1,9 @@
 //! `/worldstrial`, which tells `scripts/trial_works.py` and `scripts/measure_works.py` what no
 //! command does: `list`, the state and the identity of each world, `ticks`, the longest one since the
 //! last time this was asked, `now`, the number of this tick, `rules`, what the server has for each
-//! loaded world, `fly <player>`, which has somebody fly, and `record <player>`, what is kept with them. Whoever is sent
-//! somewhere is written down with where they shall look, and whoever changes the world with the tick.
+//! loaded world, `fly <player>`, which has somebody fly, `record <player>`, what is kept with them, and
+//! `skip <seconds>`, after which worlds have been empty for so much longer. Whoever is sent somewhere
+//! is written down with where they shall look, and whoever changes the world with the tick.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -40,6 +41,9 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>) -> Result<()> {
             "now" => info!("this is tick {}", TICKS.load(Ordering::Relaxed)),
             "list" => list(plugin),
             "rules" => rules()?,
+            _ if line.starts_with("skip ") => {
+                plugin.rests.skip(line[5..].parse().unwrap_or(0));
+            }
             // Nobody types what lets a scripted player fly.
             _ if line.starts_with("fly ") => {
                 for player in Player::online()? {
@@ -111,7 +115,7 @@ fn list(plugin: &SoulWorlds) {
             Status::Unloaded(_) => "Unloaded",
             Status::Opening => "Opening",
             Status::Open(_) => "Open",
-            Status::Closing(_) => "Closing",
+            Status::Closing(_) | Status::Leaving(_) => "Closing",
         };
         info!("world {} {status} {identity:032x}", entry.key.short());
     }

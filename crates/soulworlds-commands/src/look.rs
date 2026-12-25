@@ -94,7 +94,7 @@ pub fn status(status: &Status) -> Message {
     match status {
         Status::Open(_) => Message::new("list.status.loaded"),
         Status::Opening => Message::new("list.status.opening"),
-        Status::Closing(_) => Message::new("list.status.closing"),
+        Status::Closing(_) | Status::Leaving(_) => Message::new("list.status.closing"),
         Status::Unloaded(Why::Failed(why)) => {
             let why = Message::clone(why).tone(Tone::Quiet);
             Message::new("list.status.failed")

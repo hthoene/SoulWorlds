@@ -6,6 +6,7 @@ use soulkit_server::sdk::{Concurrent, Ctx, Load, Priority, Result, Uuid, World};
 use soulworlds_core::view::Need;
 
 use crate::plugin::SoulWorlds;
+use crate::usage::timed;
 
 /// Without the part `netherportals` they never wake.
 pub fn register(load: &mut Load<SoulWorlds, Concurrent>, wake: &mut Wake<Need>) -> Result<()> {
@@ -15,7 +16,9 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>, wake: &mut Wake<Need>) 
         .priority(Priority::LOW)
         .ignore_cancelled()
         .handle(|plugin, ctx, event| {
-            plugin.journeys.through_portal(ctx, event);
+            timed("admin.usage.portal", || {
+                plugin.journeys.through_portal(ctx, event);
+            });
             Ok(())
         })?;
     wake.add(Need::Links, portals);

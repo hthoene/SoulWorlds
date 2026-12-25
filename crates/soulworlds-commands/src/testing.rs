@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use soulkit::command::Sender;
 use soulkit::message::Message;
@@ -21,7 +22,9 @@ use soulworlds_core::view::{Status, View, WorldNumber};
 use soulworlds_core::work::{Operation, check};
 use soulworlds_core::world::{Entry, Environment};
 
-use crate::{AtBorder, Counted, Person, Portals, Seen, Server, Travel, Trip, Weighed};
+use crate::{
+    AtBorder, Counted, Person, Portals, Seen, Server, ShowUsage, Travel, Trip, Usage, Use, Weighed,
+};
 
 /// The seed that is drawn.
 pub const SEED: i64 = 7;
@@ -252,6 +255,26 @@ impl Server for Town {
                 is_all: false,
             },
         }
+    }
+
+    fn usage(&self, show: ShowUsage, _: Sender) {
+        let view = self.known.view();
+        let open = view.worlds().iter().filter(|world| world.is_open());
+        let worlds = (1..).zip(open).map(|(number, world)| Use {
+            world: world.entry.key.clone(),
+            players: number,
+            chunks: number * 100,
+            beings: number * 10,
+            bytes: Counted {
+                number: 12_000_000,
+                is_all: number != 1,
+            },
+        });
+        let answer = show(Usage {
+            worlds: worlds.collect(),
+            longest: Some((Duration::from_micros(1_340), "admin.usage.purge")),
+        });
+        self.told.lock().unwrap().extend(answer);
     }
 
     fn now(&self) -> u64 {

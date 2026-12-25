@@ -401,6 +401,9 @@ settings! {
         auto_import_ignore: Vec<String> = Vec::new() => List(Text, 1000),
         /// How many worlds are made beside each other. Further ones wait.
         create_limit_at_once: u32 = 1 => Whole(1, 16),
+        /// How many worlds are loaded at most besides the main one, its Nether and its End. If somebody
+        /// wants to go to a further one, the world goes that is empty the longest. 0: any number.
+        most_loaded: u32 = 0 => Whole(0, 100_000),
         /// Whether nobody can join until all worlds are loaded that are loaded at the start. Without it
         /// the server opens as soon as the main world is there, and the others follow.
         wait_for_worlds: bool = false => Switch,

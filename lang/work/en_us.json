@@ -51,6 +51,9 @@
   "soulworlds.work.remove.done": "%s is not known any more. Its folder is still there; `/worlds import` brings the world back.",
   "soulworlds.work.remove.failed": "%s could not be removed: %s",
   "soulworlds.work.remove.main": "The main world, its Nether and its End cannot be removed.",
+  "soulworlds.work.rest.held": "%s stays loaded although nobody is there: a plugin or an operator holds chunks in it, %s of them. It goes as soon as they are let go.",
+  "soulworlds.work.rest.refused": "%s stays loaded although nobody is there: %s It is tried again later.",
+  "soulworlds.work.rest.start": "%s worlds are not loaded, because `world.most-loaded` is %s. Each one opens when somebody goes there.",
   "soulworlds.work.restore.closed": "Its links or portals have to be written, but that file cannot be read. Repair it, then type `/worlds reload`.",
   "soulworlds.work.restore.done": "%s is back.",
   "soulworlds.work.restore.exchanged": "%s is back. %s brings back the one that was there.",
@@ -63,6 +66,7 @@
   "soulworlds.work.unload.failed": "%s stays loaded: %s",
   "soulworlds.work.unload.gone": "%s is not loaded.",
   "soulworlds.work.unload.main": "The main world, its Nether and its End cannot be unloaded.",
+  "soulworlds.work.unload.needed": "somebody is on the way there.",
   "soulworlds.work.unload.people": "There are players in %s: %s. `--remove-players` sends them away first.",
   "soulworlds.work.unload.stuck": "some players could not leave: %s."
 }
