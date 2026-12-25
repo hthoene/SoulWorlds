@@ -203,13 +203,16 @@ flowchart LR
 | **Load** | **B** folder is there and fits (`--skip-folder-check` skips it) · **G** `NewWorld::create`, "must exist" · **E** `WORLD_LOAD` |
 | **Unload** | **G** closed for arrivals; players sent on their way · **E** the last one has left · **G** `unload(true)`: the server writes the world while the ticks go on · **E** `World::find` no longer knows it |
 | **Remove** | unload; intent · the entry goes to `work/removed/<key>.toml` for a later import; tables |
-| **Clone** | source: unload if loaded (specification 5.2) · **B** space on the disk; intent; copy into `work/`, without the four files of 4.4; flush; rename to its place · **G** source loaded again as soon as copying has ended · load the copy, naming its generator |
-| **Regenerate** | properties, rules, border and spawn read; players out · intent · unload · **G** folder renamed to `deleted/<n>/world` · **B** new folder with the identity alone · create with the seed · players back · tables. If the world does not come: **B** `World::delete` for the attempt, or our own folder removed if it holds no world yet · **G** the old folder renamed back; load |
-| **Delete** | players out; intent · unload · **B** `kept.toml` written · **G** folder renamed to `deleted/<n>/world` · tables. With `--now` or no time to keep: `unload(false)`, then **B** `World::delete`, which takes the folder away in one step and removes the files beside the tick |
-| **Restore** | **G** name free · intent · **B** identity left out if it is in use · **G** folder renamed to its place · load if it was loaded · tables from `kept.toml` |
+| **Clone** | source: players out; intent · unload if loaded (specification 5.2) · **B** space on the disk; copy into `work/`, without the files of 4.4 and those a switch resets; flush · **G** renamed to its place · load the copy, naming its generator · source loaded again if it was, players back |
+| **Regenerate** | players out · intent · unload · **B** `kept.toml` · **G** folder renamed to `deleted/<n>/world` · **B** new folder with identity, rules and border alone, taken from the old one · create with the seed, and with the old spawn if the seed is the same · tables · players back. If the world does not come: **G** the attempt renamed to `work/going-<k>`, the old folder renamed back; load |
+| **Delete** | players out; intent · unload · **B** `kept.toml` written · **G** folder renamed to `deleted/<n>/world` · tables. With `--now` or no time to keep: unload, saving as always, so that a refusal loses nothing; then **B** `World::delete`, which takes the folder away in one step and removes the files beside the tick |
+| **Restore** | **G** name free · intent · **B** another identity written if its own is in use · **G** folder renamed to its place · tables from `kept.toml` · load if it was loaded · **B** `deleted/<n>` renamed to `work/going-<k>` |
 | **Exchange** | as delete and restore in one intent: unload · both folders renamed, one after the other · load · tables |
-| **Purge kept ones** | **B** `deleted/<n>` renamed to `work/going-<n>`, so it is gone from the list in one step; deleted from there |
+| **Purge kept ones** | **G** `deleted/<n>` renamed to `work/going-<k>`, so it is gone from the list in one step; one operation for each |
 
+- **No operation deletes files.** What is not needed any more is renamed to `work/going-<k>`, with a `<k>` nobody else gets, and a sweeper deletes it piece by piece beside the tick, after a restart too. A disk without room for a copy waits for it first.
+- **Every folder is moved in one place:** `Step::Shift` in `core/work`, `Run::shift` for the server. If Soulshale gets `World::move_to`, it goes in there (limit 15).
+- **Players sent out come back** to where they were after a clone and an exchange, to the spawn after a regeneration (`plugin/works/away.rs`), if they are still where they were sent.
 - **Progress and end** go to the sender, or to the console if they have left; to other plugins as events (12).
 - **Everything that can be refused is checked before the intent is written,** with other plugins asked last. After that an operation ends or is taken back; it does not stop halfway.
 - **A world that does not come.** After `create` the server opens it later. If that fails, `WORLD_LOAD_FAILED` names the key and the reason (events 1.80), and `World::find` no longer knows the world **[R]**. Then the attempt is taken back at once, and the answer gives the reason.
@@ -243,10 +246,10 @@ flowchart LR
 |---|---|---|
 | before the intent was there | nothing | nothing was begun |
 | creating | intent, folder none, partly or whole | made again with the noted seed; if the generator is missing, the folder is removed and named |
-| cloning, while copying | intent, `work/` with part of a copy | the copy goes; the console offers the command |
+| cloning, while copying | intent, `work/` with part of a copy | the copy goes; the console says that it has to be asked for again |
 | cloning, after the rename | intent, copy in its place | tables are completed |
 | regenerating, before the rename | old folder in its place | the intent goes, nothing has happened |
-| regenerating, after it | old one in `deleted/<n>`, place empty or new | goes on; if it fails, the old one goes back |
+| regenerating, after it | old one in `deleted/<n>`, place empty or new | goes on; if it cannot be made, the old one goes back. A new one that is whole but does not open stays, unloaded, and so does the old one |
 | deleting | folder in one of the two places | goes on from there |
 | restoring, exchanging | each folder in exactly one of two places; its identity tells which it is. In an exchange after a regeneration both have the same, and the order of the renames tells it | goes on from there |
 | after the folders, before the tables | intent with everything the tables need | tables are completed; doing it twice changes nothing |
@@ -279,7 +282,7 @@ plugins/soulworlds/deleted/
     world/             the world's folder, as it was
 ```
 
-`kept.toml` holds the number, the reason (`deleted`, `regenerated`, `exchanged`), former name and key, identity, environment, time, size, whether it was loaded, the entry with all properties, game rules, border, time and weather, portals in it, links from it, and the groups that named it. A folder without `kept.toml`, or one that cannot be read, is listed with what is known and never deleted by time; `restore` brings the folder back with default properties, `purge-deleted` removes it.
+`kept.toml` holds the number, the reason (`deleted`, `regenerated`, `exchanged`), former name and key, identity, environment, time, size, whether it was loaded, the entry with all properties, game rules, border, time and weather, and what belongs to it: portals in it and its link (`core/belongings.rs`; groups come with theirs). A folder without `kept.toml`, or one that cannot be read, is listed with what is known and never deleted by time; `restore` brings the folder back with default properties, `purge-deleted` removes it.
 
 - **Limits** (`keep-for`, `at-most`) are looked at after each deletion and by one task for the next end, not regularly.
 - **`last` only grows,** also when `deleted/` is empty, so an old click in the chat can never mean another world.
@@ -660,11 +663,11 @@ A target counts as missed only if a quiet machine or counted instructions show i
 | | Limit | Until then | Blocks? |
 |---|---|---|---|
 | **3** | No consistent state of a loaded world | cloning unloads it; refused with players inside | no |
-| **4** | No call to move or copy a world (deleting one: `World::delete`) | the plugin does it, at the moment the documentation names **[M3]** | the WASM package only |
+| **4** | No call to copy a world, and none to move one in a released server (deleting one: `World::delete`) | the plugin does it, at the moment the documentation names **[M3]** | the WASM package only |
 | **6** | An idle world costs 16 to 26 µs per tick **[M2]**. From beta.40 on, one without players, loaded chunks and waiting work does a whole tick only every 20 ticks **[R]** | `unload-empty-after`; SW19 measures again | no |
 | **7** | The generator of an existing world cannot be changed; no "only if it is new" when creating | the folder is looked at before. Both are welcome as changes of ours to Soulshale | no |
 | **10** | No bonus chest, layers, single biome when creating. Soulshale builds the first, the others would be changes of ours | later | no |
-| **15** | **New:** what `/trim` keeps for undoing stays under the name when a plugin moves the folder. In a new world of this name `/trim undo` could put chunks of the old one where none are yet | said in the documentation | no |
+| **15** | What `/trim` keeps for undoing stays under the name when a plugin moves the folder. In a new world of this name `/trim undo` could put chunks of the old one where none are yet. `World::move_to`, proposed to Soulshale by us, takes it along | said in the documentation; waits for `move_to` in `Run::shift` (4.2) | no |
 | **21** | **New:** a request for a chunk cannot be taken back, also when its `ChunkHold` is dropped, and as long as one is open the server refuses to unload the world | journeys to a world that is about to go end at once; the unloading is refused with the server's reason until the chunk is there, mostly for less than a second | no |
 | **22** | **New:** `World::all` also lists worlds that were unloaded, with a handle that nothing answers to | we go by our own table, which knows better | no |
 
@@ -708,7 +711,7 @@ Each package is finished by one developer, with its tests, texts, suggestions, r
 
 | Package | Goal | Files | Needs |
 |---|---|---|---|
-| **SW8** Work on worlds 2 | clone, regenerate, delete, `deleted`, restore, exchange, `purge-deleted`, limits of `deleted/`, counting (5.4), crash loop | `core/{work,kept}`, `plugin/works`, `commands/kept` | SW5, SW6 |
+| **SW8** Work on worlds 2 | clone, regenerate, delete, `deleted`, restore, exchange, `purge-deleted`, limits of `deleted/`, counting (5.4), crash loop. **Done on 2026-12-25**, section 16.7 | `core/{work,kept}`, `plugin/works`, `commands/kept` | SW5, SW6 |
 | **SW9** Rules of a world | game mode, flight, hunger, healing, weather, fighting, difficulty, distances, beings, purging, game rules, border, meta. **Done on 2026-12-25**, section 16.4 | `plugin/{opened,handler}`, `commands/{being,rule}` | M1 |
 | **SW10** The player's record | `at`, `bed`, beds set aside and given back; joining, first spawn, join destination, respawning | `core/{carried,respawn}`, `plugin/players` | M1; SW8 for its last test |
 | **SW11** Nether and End | links by name and command, journeys, leaving the End, beings. **Done on 2026-12-25**, section 16.5 | `core/link`, `plugin/{travel/portals,handler/links}`, `commands/link` | SW7 |
@@ -810,7 +813,7 @@ The repository names the SDK of beta.39 until SW5 lands. If beta.40 is not out b
 | **Setting** | one entry of `settings!` |
 | **Handler** | one file, its topic, one line in `needs` |
 | **Part** | one value made at the start, a section in the settings, a folder in each crate |
-| **Something else that belongs to a world** | a field in `kept.toml` and a row in 5.5 of the specification |
+| **Something else that belongs to a world** | a field in `core/belongings.rs`, which stands in `kept.toml`, leaves and comes back with the world; a row in 5.5 of the specification |
 
 ---
 
@@ -966,7 +969,40 @@ The two longest ticks are not alike: removing takes 2.5 s, the look before it ha
 - **Without a portal** in a loaded world all handlers of portals rest, so the server does not build the events for us.
 - Soulshale `dev` at `fae5b6ce0` still lets players off a vehicle that a plugin moves within a world; `e7ca334e7` does not.
 
-### 16.7 Still open
+### 16.7 SW8: copied, made anew, deleted, brought back
+
+`scripts/trial_works.py kept kept-people kept-refused cut-clone cut-regen cut-delete cut-restore cut-exchange cut-purge-deleted` tries, on 2026-12-25 with Soulshale `dev` at `12956dafd` and `e7ca334e7`. A mark in the folder of each world tells where it is:
+
+| Tried | Result |
+|---|---|
+| The same name deleted and created nine times in one run, also as another environment | each new world is empty and another one; each old one is kept under its number |
+| Restore by name, by number, under another name, in exchange; several of one name, a name that is taken | as the specification says; identity, rules and border as before |
+| Regenerate with the same and with another seed | the same identity; rules, border and spawn stay unless reset |
+| Clone of a loaded and of an unloaded world; restart | another identity; the source is loaded again if it was |
+| `keep-for` set to 0, a damaged `kept.toml` | kept ones go at once; the damaged one stays and comes back by its number |
+| Somebody inside | refused with the hint, or sent out and back |
+| A generator that is missing, a folder that cannot be renamed | the state before, with the reason |
+| The server killed eight times in each operation, at other moments each time | each folder in exactly one place, nothing kept is lost, no old chunk in a new world |
+
+`cut_tests.rs` goes through every state between two steps in memory, with a full disk and worlds on another disk as well. A disk that is really full and a loss of power were not tried on a server.
+
+- **Our own part of a tick** is the rename: 0.11 to 0.27 ms, once 2.1 ms in twelve.
+- **Longest whole tick,** `scripts/measure_works.py` at `e7ca334e7`, five rounds at a load of 44, which is the machine and the server's own opening and closing of worlds:
+
+| | Median | Longest |
+|---|---|---|
+| nothing, for comparison | 4.8 ms | 11 ms |
+| create, load, unload, as before | 6.1 to 6.4 ms | 21 ms |
+| clone | 9.7 ms | 20 ms |
+| regenerate | 10.0 ms | 23 ms |
+| exchange | 8.1 ms | 12 ms |
+| delete, restore | 8.8 and 5.5 ms | 12 and 34 ms |
+| delete at once, purge | 8.8 and 9.5 ms | 55 and 19 ms |
+
+- **T3, T4 in small:** `scripts/measure_files.py 512 4` at a load of 65. Copying 512 MB takes 3.1 s, which is the 200 MB/s of `files.copy-speed` with everything around it; 5 GB would be about 26 s. Its longest tick, 12.5 ms in the median and 69 ms at most, comes when the copy opens; while files are copied ticks are as without. At a load of 94 it was 48 ms, 108 at most. Deleting takes 0.2 s until the answer, purging as long until the last file is gone, both with ticks as without. The full sizes wait for a machine with room for them.
+- **A server at `12956dafd`** needs 100 to 280 ms in a tick for each world it opens, with this work and without it; `e7ca334e7` does not.
+
+### 16.8 Still open
 
 | Assumption | Matters for | Confirmed by |
 |---|---|---|

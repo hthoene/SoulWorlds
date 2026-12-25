@@ -47,4 +47,8 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
   right of their own, messages, and a filling of water, lava or purple blocks; vehicles and beings go
   through if `portals.portal-usage` allows it. `p:<portal>` is a destination as well. They are kept in
   `portals.toml`, and `parts.portals` switches them off.
+- `/worlds clone`, `regen` and `delete` copy a world, make it anew and delete it while the server runs.
+  Deleted worlds and old states are kept for 24 hours, at most 20 GB of them, as `[deleted-worlds]`
+  says, and their name is free at once. `/worlds deleted` lists them, `restore` brings one back, also
+  under another name or in exchange for the present world, and `purge-deleted` lets it go.
 - Whoever comes to a world on a vehicle gets its game mode as everybody else.

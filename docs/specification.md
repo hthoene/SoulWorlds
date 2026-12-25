@@ -236,32 +236,34 @@ Before copying, the free space on the disk is compared with the world's size.
 
 ### 5.2 Clone
 
-> **`/worlds clone <world> <new name> [--reset-world-config] [--reset-gamerules] [--reset-world-border]`** · `soulworlds.core.clone` · common · any
+> **`/worlds clone <world> <new name> [--reset-world-config] [--reset-gamerules] [--reset-world-border] [--remove-players]`** · `soulworlds.core.clone` · common · any
 
-- Copies the world with entry, game rules and border [C]. The copy gets an identity of its own; last positions and beds of players belong to the original alone.
+- Copies the world with entry, game rules and border [C]. The copy gets an identity of its own; last positions and beds of players, portals and links belong to the original alone.
+- **The main world cannot be cloned** for now, because it cannot be unloaded. That ends with the first way below.
 - **A world that is not loaded** is copied beside the tick, whatever its size.
 - **A loaded world** changes while it is copied, and files that belong together would not fit. The original writes the whole world and copies it inside one tick **[O1]**. Here:
   - *Goal:* the server hands out a consistent state while the world runs on. **This waits for Soulshale:** plugins cannot ask for it yet.
-  - *Until then:* without players inside, the world is unloaded, copied and loaded again; the answer says so before. With players inside it is refused with a hint at `--remove-players`, which sends them out and brings them back.
+  - *Until then:* without players inside, the world is unloaded, copied and loaded again; the answer says so before. With players inside it is refused with a hint at `--remove-players`, which sends them out to the main world's spawn and brings them back to where they were.
 
 ### 5.3 Regen
 
-> **`/worlds regen <world> [--seed [seed]] [--reset-world-config] [--reset-gamerules] [--reset-world-border] [--remove-players [destination]]`** · `soulworlds.core.regen` · common · any
+> **`/worlds regen <world> [--seed [seed]] [--reset-world-config] [--reset-gamerules] [--reset-world-border] [--remove-players]`** · `soulworlds.core.regen` · common · any
 
 - Makes the world anew: with the same seed, with a new random one (`--seed` alone) or a given one. Properties, game rules and border stay unless a switch says otherwise [C].
-- With `--remove-players` the players inside go out and come back when the new world is ready [C]. They come back to its spawn; the documentation does not say where **[A]**.
+- With `--remove-players` the players inside go to the main world's spawn and come back when the new world is ready [C]. They come back to its spawn; the documentation does not say where **[A]**.
 - **The world stays the same one for everybody:** it keeps its identity, and with it beds, last positions, inventories, portals, links, groups, anchors and regions.
-- **The old state is kept** (5.4) until the new one runs, and after that as long as a deleted one. If the new one cannot be made, for example because the generator is missing, the old one is put back.
+- **The old state is kept** (5.4) until the new one runs, and after that as long as a deleted one. If the new one cannot be made, for example because the generator is missing, the old one is put back. If the server died in between and the new one is whole but does not open at the next start, nothing is deleted: the new one stays unloaded, the old one stays kept, and the console says so.
 - Where the spawn is: with the same seed the old one stays, checked for safety; with a new seed the server searches one **[A]**.
-- The answer names what remains and may surprise: beds that are no longer there, last positions that may lie in rock, portals that lead there, and inventories of players (14.6). It offers the command that empties them. **[ours]**
+- The answer names what remains and may surprise: beds that are no longer there, last positions that may lie in rock, portals that lead there, and inventories of players (14.6). It offers the command that empties them. **[ours]** *Until inventories, beds and last positions are there,* it names the number of the old state only.
 
 ### 5.4 Delete, bring back, get rid of
 
-> **`/worlds delete <world> [--remove-players [destination]] [--now]`** · `soulworlds.core.delete` · common · any
+> **`/worlds delete <world> [--remove-players] [--now]`** · `soulworlds.core.delete` · common · any
 
 - Works for loaded and unloaded worlds [WN]. The main world cannot be deleted; the original at least asks for it **[O3]**.
 - **The world is gone for players at once, but it is kept for 24 hours** in SoulWorlds' folder `deleted/`, then it is deleted beside the tick. `deleted-worlds.keep-for` changes the time, 0 deletes at once as the original does; `--now` does it for one world. The answer says under which number and until when it can be brought back, and how much disk space it takes.
-- `deleted-worlds.at-most` (20 GB) limits the space; the oldest goes first. The newest is never removed for it before one hour has passed.
+- The world is saved before it goes, with `--now` as well.
+- `deleted-worlds.at-most` (20 GB) limits the space, 0 lifts the limit; the oldest goes first. The newest is never removed for it before one hour has passed.
 - **A kept world never blocks its name.** Its folder has left the place of the world, and nothing of it is listed under the name any more except by `deleted`. As soon as `delete` has answered, `create`, `clone` and `import` take the same name, without a restart, also for a world of another environment. The new world is another one: section 5.5.
 
 > **`/worlds deleted`** · `soulworlds.core.restore` · common · any **[ours]**
@@ -269,11 +271,13 @@ Before copying, the free space on the disk is compared with the world's size.
 - Lists the kept worlds, newest first: number, former name, environment, whether it was deleted or regenerated and when, until when it stays, size. A click on a line fills in `restore`.
 - **Each has a number,** `#1`, `#2` and so on, counted up and never used twice. So several worlds with the same former name can be told apart.
 
-> **`/worlds restore <world | #number> [as <new name>]`** · `soulworlds.core.restore` · common · any **[ours]**
+> **`/worlds restore <world | #number> [as <new name> | exchange] [--remove-players]`** · `soulworlds.core.restore` · common · any **[ours]**
 
 - Brings a world back with everything 5.5 lists. It is loaded if it was loaded before.
 - **A name** means the kept world that was called so. If there are several, nothing happens; the answer lists them with number, date and size, and a click chooses one.
-- **If the name is taken again,** nothing happens at first either. The answer names both ways, each with a click: `as <new name>`, or an exchange, in which the present world is kept in its place and gets a number of its own. The exchange needs the confirmation of 2.5. That is also the way back after a `regen`.
+- **If the name is taken again,** nothing happens at first either. The answer names both ways, each with a click: `as <new name>`, or `exchange`, in which the present world is kept in its place and gets a number of its own. The exchange needs the confirmation of 2.5, and `--remove-players` if somebody is inside. That is also the way back after a `regen`; portals and links then stay with the place, because both states are the same world.
+- **If one of its portals has a name that is taken meanwhile,** it gets the name with `-2` behind it.
+- **A kept world whose record cannot be read** is listed with its number, never goes by itself, and comes back by number `as <new name>` with default properties.
 
 > **`/worlds purge-deleted <world | #number | *>`** · `soulworlds.core.purgedeleted` · common · any **[ours]**
 
