@@ -1,0 +1,51 @@
+//! What a world needs before its first chunk, and what somebody gets who comes to one.
+
+use soulkit_server::Wake;
+use soulkit_server::sdk::event::{
+    PlayerChangeWorld, PlayerGameModeChange, PlayerJoin, PlayerRespawn, WorldInit,
+};
+use soulkit_server::sdk::{Concurrent, Load, Priority, Result, World};
+use soulworlds_core::view::{Need, Rule};
+
+use crate::plugin::SoulWorlds;
+
+/// All but the last are always awake: nearly every world has a game mode, and nobody arrives often.
+pub fn register(load: &mut Load<SoulWorlds, Concurrent>, wake: &mut Wake<Need>) -> Result<()> {
+    load.on::<WorldInit>().handle(|plugin, ctx, event| {
+        plugin.keeper.begins(ctx, World(event.world()));
+        Ok(())
+    })?;
+    // Early, so that others can still give something else.
+    load.on::<PlayerJoin>()
+        .priority(Priority::LOWEST)
+        .handle(|plugin, ctx, event| {
+            plugin.keeper.arrives(ctx, event.player());
+            Ok(())
+        })?;
+    load.on::<PlayerChangeWorld>()
+        .priority(Priority::LOWEST)
+        .handle(|plugin, ctx, event| {
+            plugin.keeper.arrives(ctx, event.player());
+            Ok(())
+        })?;
+    load.on::<PlayerRespawn>()
+        .priority(Priority::LOWEST)
+        .handle(|plugin, ctx, event| {
+            if event.from() != event.to().world {
+                plugin.keeper.arrives(ctx, event.player());
+            }
+            Ok(())
+        })?;
+    let modes = load
+        .on::<PlayerGameModeChange>()
+        .priority(Priority::MONITOR)
+        .ignore_cancelled()
+        .handle(|plugin, ctx, event| {
+            if plugin.has_at(ctx, event.player(), Rule::LetsFly) {
+                plugin.keeper.lets_fly(event.player());
+            }
+            Ok(())
+        })?;
+    wake.add(Need::Flight, modes);
+    Ok(())
+}

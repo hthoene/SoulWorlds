@@ -1,6 +1,7 @@
 //! `/worldstrial`, which tells `scripts/trial_works.py` and `scripts/measure_works.py` what no
 //! command does: `list`, the state and the identity of each world, `ticks`, the longest one since the
-//! last time this was asked, and `now`, the number of this tick. Whoever is sent
+//! last time this was asked, `now`, the number of this tick, `rules`, what the server has for each
+//! loaded world, and `fly <player>`, which has somebody fly. Whoever is sent
 //! somewhere is written down with where they shall look, and whoever changes the world with the tick.
 
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -8,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use soulkit_server::sdk::prelude::*;
-use soulkit_server::sdk::{Concurrent, info};
+use soulkit_server::sdk::{Concurrent, Owner, info, raw, scheduler};
 use soulworlds_core::view::{Status, Why};
 
 use crate::plugin::SoulWorlds;
@@ -37,6 +38,17 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>) -> Result<()> {
             }
             "now" => info!("this is tick {}", TICKS.load(Ordering::Relaxed)),
             "list" => list(plugin),
+            "rules" => rules()?,
+            // Nobody types what lets a scripted player fly.
+            _ if line.starts_with("fly ") => {
+                for player in Player::online()? {
+                    if line.ends_with(&player.name()?) {
+                        scheduler::run_on(Owner::of_entity(player.uuid()), 0, move |ctx| {
+                            ctx.player(player.uuid()).set_flying(true)
+                        })?;
+                    }
+                }
+            }
             _ => return Ok(0),
         }
         Ok(1)
@@ -89,4 +101,26 @@ fn list(plugin: &SoulWorlds) {
         info!("world {} {status} {identity:032x}", entry.key.short());
     }
     info!("world end");
+}
+
+/// Each world says it on its own owner, so in any order.
+fn rules() -> Result<()> {
+    for world in World::all()? {
+        scheduler::run_on(Owner::World(world.0), 0, move |ctx| {
+            let (there, border) = (ctx.world(world.0), ctx.world(world.0).border()?);
+            info!(
+                "rules of {}: view {} simulation {} difficulty {} weather {} border {} {} {}",
+                world.dimension()?,
+                raw::worlds::view_distance(world.0)?,
+                raw::worlds::simulation_distance(world.0)?,
+                there.difficulty()?,
+                world.weather()?.weather,
+                border.diameter,
+                border.center_x,
+                border.warning_time,
+            );
+            Ok(())
+        })?;
+    }
+    Ok(())
 }

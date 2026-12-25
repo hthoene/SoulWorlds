@@ -10,6 +10,9 @@ use std::sync::Arc;
 
 use soulkit::message::Message;
 
+/// The setting of the server that gives each world its own game rules, weather and difficulty.
+pub const SEPARATE: &str = "separate-values = true";
+
 pub use rules::{Need, Needs, Rule, Rules};
 
 use crate::anchor::Anchors;
@@ -41,6 +44,8 @@ pub struct View {
     /// Whether `worlds.toml` cannot be read. As long as it is so, no world is loaded, unloaded,
     /// changed or deleted.
     pub is_closed: bool,
+    /// Whether all worlds share game rules, weather and difficulty: those of the main one.
+    pub shares_values: bool,
 }
 
 /// A world and whether it is loaded.
@@ -145,6 +150,11 @@ impl View {
             .unwrap_or(FREE)
     }
 
+    /// Whether game rules, weather and difficulty of this world are its own to set.
+    pub fn has_values(&self, key: &Key) -> bool {
+        !self.shares_values || key.is_main()
+    }
+
     /// All worlds by key.
     pub fn worlds(&self) -> &[World] {
         &self.worlds
@@ -188,7 +198,10 @@ impl View {
     /// Which handlers it takes for the loaded worlds.
     pub fn needs(&self) -> Needs {
         let rules = self.loaded.iter().map(|slot| slot.rules);
-        let needs = rules.fold(Needs::default(), Needs::with);
+        let mut needs = rules.fold(Needs::default(), Needs::with);
+        if !self.settings.world.enforce_flight {
+            needs = needs.without(Need::Flight);
+        }
         match (
             self.settings.teleport.teleport_intercept,
             self.settings.world.enforce_access,

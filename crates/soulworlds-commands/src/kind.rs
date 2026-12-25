@@ -88,6 +88,44 @@ pub fn offer_values(
     }
 }
 
+/// Several worlds with commas between them, or `*` for all loaded ones.
+#[derive(Clone, Copy, Debug)]
+pub struct SomeWorlds;
+
+impl Kind<SoulWorlds> for SomeWorlds {
+    type Value = Vec<Key>;
+
+    fn parse(&self, text: &str, caller: &dyn Caller<SoulWorlds>) -> Result<Vec<Key>, Fault> {
+        if text == "*" {
+            let worlds = caller.own().view.worlds().iter();
+            let loaded = worlds.filter(|world| world.is_open());
+            return Ok(loaded.map(|world| world.entry.key.clone()).collect());
+        }
+        let mut keys = Vec::new();
+        let mut start = 0;
+        for part in text.split(',') {
+            let end = start + part.len();
+            let key = KnownWorld.parse(part, caller);
+            let key = key.map_err(|fault| Fault::new(start..end, fault.what))?;
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+            start = end + 1;
+        }
+        Ok(keys)
+    }
+
+    fn suggest(&self, caller: &dyn Caller<SoulWorlds>, offers: &mut Offers<'_>) {
+        offers.from(offers.typed.rfind(',').map_or(0, |comma| comma + 1));
+        offers.add("*");
+        offer_worlds(World::is_open, caller, offers);
+    }
+
+    fn explain(&self) -> Message {
+        Message::new("kind.worlds")
+    }
+}
+
 /// The same, or a loaded one SoulWorlds does not know.
 #[derive(Clone, Copy, Debug)]
 pub struct AnyWorld;
@@ -124,6 +162,16 @@ impl AnyWorld {
                 name(&world.usual(&worlds));
             }
         }
+    }
+}
+
+/// The same for a command that needs a loaded one.
+pub fn open_world_of(call: &Call<'_, SoulWorlds>, named: Option<Key>) -> Result<World, Message> {
+    let world = world_of(call, named)?;
+    if world.is_open() {
+        Ok(world)
+    } else {
+        Err(Message::new("travel.not-loaded").arg(&*world.entry.name))
     }
 }
 

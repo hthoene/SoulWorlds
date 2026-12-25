@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Work on worlds on real servers: each operation, and each cut off by killing the server.
 
-usage: trial_works.py [<trial>...]       build | start | people | travel | cut-<operation>; all without
+usage: trial_works.py [<trial>...]       build | start | people | travel | rules | beside | cut-<operation>; all
+                                         but beside without
 
 Servers run side by side. Builds the package with `/worldstrial` first, which tells what no
 command does; SKIP_BUILD=1 takes the one in dist/, and SERVER names the program of the server.
+`beside` has SoulGuard on the server as well, whose package SOULGUARD=<path> names.
 ROUNDS=<n> kills each operation so often, 8 times without.
 """
 
@@ -18,6 +20,7 @@ import threading
 import time
 
 import tester
+import trial_rules
 from project import ID, ROOT, TARGET
 from server import CACHE, Server, report, server_program
 from side_by_side import share_out
@@ -319,9 +322,11 @@ def cut(operation):
 
 def main():
     trials = {"build": trial_build, "start": trial_start, "people": trial_people, "travel": trial_travel}
+    trials["rules"] = lambda: trial_rules.rules(Worlds, PLAYER)
+    trials["beside"] = lambda: trial_rules.beside(Worlds, PLAYER, os.environ["SOULGUARD"])
     for operation in ("create", "import", "load", "unload", "remove"):
         trials[f"cut-{operation}"] = lambda operation=operation: cut(operation)
-    wanted = sys.argv[1:] or list(trials)
+    wanted = sys.argv[1:] or [name for name in trials if name != "beside"]
     if set(wanted) - set(trials):
         sys.exit(__doc__)
     server_program()

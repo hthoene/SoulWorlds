@@ -48,6 +48,41 @@ properties! {
     }
 }
 
+/// What is `misc` for the game and still may always appear unless it is named: what somebody loses
+/// or throws, and what is only there for a moment.
+const PASSING: &[&str] = &[
+    "area_effect_cloud",
+    "arrow",
+    "breeze_wind_charge",
+    "dragon_fireball",
+    "egg",
+    "ender_pearl",
+    "evoker_fangs",
+    "experience_bottle",
+    "experience_orb",
+    "eye_of_ender",
+    "falling_block",
+    "fireball",
+    "firework_rocket",
+    "fishing_bobber",
+    "item",
+    "leash_knot",
+    "lightning_bolt",
+    "lingering_potion",
+    "llama_spit",
+    "ominous_item_spawner",
+    "shulker_bullet",
+    "small_fireball",
+    "snowball",
+    "spectral_arrow",
+    "splash_potion",
+    "tnt",
+    "trident",
+    "wind_charge",
+    "wither_skull",
+    "player",
+];
+
 impl Beings {
     /// All of them, by the word commands and files use.
     pub const ALL: [(&'static str, Self); 8] = [
@@ -82,6 +117,23 @@ impl Default for Spawning {
 }
 
 impl Spawning {
+    /// Whether a being, such as `minecraft:zombie`, may appear.
+    pub fn lets(&self, beings: Beings, being: &str) -> bool {
+        let kind = &self[beings];
+        let is_named = kind.exceptions.iter().any(|one| **one == *being);
+        let passes = || {
+            let name = being.strip_prefix("minecraft:");
+            beings == Beings::Misc && name.is_some_and(|name| PASSING.contains(&name))
+        };
+        kind.spawn != is_named || (!kind.spawn && passes())
+    }
+
+    /// Whether everything may appear.
+    pub fn lets_all(&self) -> bool {
+        let is_open = |kind: &Spawn| kind.spawn && kind.exceptions.is_empty();
+        self.0.iter().all(is_open)
+    }
+
     /// All kinds with what holds for them.
     pub fn iter(&self) -> impl Iterator<Item = (Beings, &Spawn)> {
         Beings::ALL
@@ -107,6 +159,29 @@ impl IndexMut<Beings> for Spawning {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exceptions_turn_the_answer_round() {
+        let mut spawning = Spawning::default();
+        assert!(spawning.lets_all() && spawning.lets(Beings::Monster, "minecraft:zombie"));
+        spawning[Beings::Monster].exceptions = ["minecraft:zombie".into()].into();
+        assert!(!spawning.lets(Beings::Monster, "minecraft:zombie"));
+        assert!(spawning.lets(Beings::Monster, "minecraft:husk") && !spawning.lets_all());
+        spawning[Beings::Monster].spawn = false;
+        assert!(spawning.lets(Beings::Monster, "minecraft:zombie"));
+        assert!(!spawning.lets(Beings::Monster, "minecraft:husk"));
+    }
+
+    #[test]
+    fn nobody_loses_items_unless_they_are_named() {
+        let mut spawning = Spawning::default();
+        spawning[Beings::Misc].spawn = false;
+        assert!(!spawning.lets(Beings::Misc, "minecraft:armor_stand"));
+        assert!(spawning.lets(Beings::Misc, "minecraft:item"));
+        spawning[Beings::Misc].spawn = true;
+        spawning[Beings::Misc].exceptions = ["minecraft:item".into()].into();
+        assert!(!spawning.lets(Beings::Misc, "minecraft:item"));
+    }
 
     #[test]
     fn each_kind_has_its_own_word_and_values() {

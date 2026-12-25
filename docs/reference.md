@@ -197,6 +197,153 @@ Shows what is known about a world, and its properties.
 - `--filter` – Only lines with this in them. (a part of the text, or a regular expression)
 - Permission: `soulworlds.core.info`
 
+### `/worlds meta info [world] [--page <page>] [--filter <filter>]`
+
+Shows texts other plugins find at a world.
+
+- `world` – the name, key or alias of a world
+- `--page`, `-p` – Another page of the list. (a whole number from 1 to 100000)
+- `--filter` – Only lines with this in them. (a part of the text, or a regular expression)
+- Permission: `soulworlds.core.meta.info`
+
+### `/worlds meta modify [world] <action> <key> [value]`
+
+Changes a text other plugins find at a world.
+
+- `world` – the name, key or alias of a world
+- `action` – one of: set, remove
+- `key` – a text; put it in quotes if it contains spaces
+- `value` – the text
+- Permission: `soulworlds.core.meta.modify`
+
+## Beings
+
+Kinds are `monster`, `animal`, `water_animal`, `water_ambient`, `water_underground_creature`, `ambient`, `axolotl` and `misc`, each with the properties [below](#properties-of-kinds-of-beings).
+
+`/worlds` can also be typed as `/soulworlds`, `/wo`.
+
+### `/worlds purge-entities [world] [--also-named]`
+
+Removes beings that may not appear in a world.
+
+- `world` – the name, key or alias of a world
+- `--also-named` – Also those with a name, tamed ones, and those that carry something of a player.
+- Permission: `soulworlds.core.purge`
+
+### `/worlds purge-all-entities [world] [kinds] [--also-named]`
+
+Removes beings of some kinds, or of all.
+
+- `world` – the name, key or alias of a world
+- `kinds` – kinds of beings with commas between them
+- `--also-named` – Also those with a name, tamed ones, and those that carry something of a player.
+- Permission: `soulworlds.core.purgeall`
+
+### `/worlds entity-spawn-config info [world] [--page <page>] [--filter <filter>]`
+
+Shows which beings appear in a world.
+
+- `world` – the name, key or alias of a world
+- `--page`, `-p` – Another page of the list. (a whole number from 1 to 100000)
+- `--filter` – Only lines with this in them. (a part of the text, or a regular expression)
+- Permission: `soulworlds.core.entityspawnconfig.info`
+
+### `/worlds entity-spawn-config modify [world] <kind> <action> <property> [value]`
+
+Changes which beings appear in a world.
+
+- `world` – the name, key or alias of a world
+- `kind` – a kind of beings, such as monster
+- `action` – one of: set, add, remove, reset
+- `property` – the name of a property
+- `value` – what it shall be; for a list values with commas between them
+- Permission: `soulworlds.core.entityspawnconfig.modify`
+
+## Rules of the game and border
+
+The server keeps both itself, so they are not in `worlds.toml`. Rules of the game may be typed by the
+names they had before, such as `keepInventory`. A time is a number of ticks, `10s` or `2d`.
+
+`/worlds` can also be typed as `/soulworlds`, `/wo`.
+
+### `/worlds worldborder add <size> [time] [world]`
+
+Makes the border of a world wider, or narrower with a negative number.
+
+- `size` – a number from -59999968 to 59999968
+- `time` – a number of ticks, or 10s, or 2d for days of the game
+- `world` – the name, key or alias of a world
+- Permission: `soulworlds.core.worldborder`
+
+### `/worlds worldborder center <x> <z> [world]`
+
+Moves the centre of the border of a world.
+
+- `x` – a number from -29999984 to 29999984
+- `z` – a number from -29999984 to 29999984
+- `world` – the name, key or alias of a world
+- Permission: `soulworlds.core.worldborder`
+
+### `/worlds worldborder damage <what> <value> [world]`
+
+Changes what it costs to be outside the border, or how many blocks outside do not hurt.
+
+- `what` – one of: amount, buffer
+- `value` – a number from 0 to 1000000000
+- `world` – the name, key or alias of a world
+- Permission: `soulworlds.core.worldborder`
+
+### `/worlds worldborder get [world]`
+
+Shows the border of a world.
+
+- `world` – the name, key or alias of a world
+- Permission: `soulworlds.core.worldborder`
+
+### `/worlds worldborder set <size> [time] [world]`
+
+Sets how wide the border of a world is, at once or within a time.
+
+- `size` – a number from 1 to 59999968
+- `time` – a number of ticks, or 10s, or 2d for days of the game
+- `world` – the name, key or alias of a world
+- Permission: `soulworlds.core.worldborder`
+
+### `/worlds worldborder warning <what> <value> [world]`
+
+Changes when players are warned of the border.
+
+- `what` – one of: distance, time
+- `value` – a number of ticks, or 10s, or 2d for days of the game
+- `world` – the name, key or alias of a world
+- Permission: `soulworlds.core.worldborder`
+
+### `/worlds gamerule list [world] [--page <page>] [--filter <filter>]`
+
+Shows the rules of the game in a world.
+
+- `world` – the name, key or alias of a world
+- `--page`, `-p` – Another page of the list. (a whole number from 1 to 100000)
+- `--filter` – Only lines with this in them. (a part of the text, or a regular expression)
+- Permission: `soulworlds.core.gamerule.list`
+
+### `/worlds gamerule reset <rule> [worlds]`
+
+Sets a rule of the game to what it is in a new world.
+
+- `rule` – the name of a game rule
+- `worlds` – worlds with commas between them, or \* for all that are loaded
+- Permission: `soulworlds.core.gamerule.set`
+
+### `/worlds gamerule set <rule> <value> [worlds]`
+
+Changes a rule of the game in one world or several.
+
+- `rule` – the name of a game rule
+- `value` – what it shall be
+- `worlds` – worlds with commas between them, or \* for all that are loaded
+- Permission: `soulworlds.core.gamerule.set`
+
 ## Administration
 
 `/worlds` can also be typed as `/soulworlds`, `/wo`.
@@ -280,6 +427,18 @@ Shows version and origin of SoulWorlds.
 | `simulation-distance` | `0` | How many chunks around players are alive. 0: as the server says. |
 
 
+## Properties of kinds of beings
+
+`/worlds entity-spawn-config modify [world] <kind> set <property> <value>` changes one.
+
+| Property | Default | What it does |
+|---|---|---|
+| `spawn` | `true` | Whether beings of this kind may appear. |
+| `exceptions` |  | Beings for which the opposite holds, such as minecraft:zombie. |
+| `tick-rate` | `@unset` | Ticks from one round in which the game lets some appear to the next. @unset: not touched, @bukkit: the server's number. Without effect for misc. |
+| `spawn-limit` | `@unset` | How many of the kind there may be. @unset: not touched, @bukkit: the server's number. Without effect for misc. |
+
+
 ## Permissions
 
 Operators have all of them, nobody else has any.
@@ -287,6 +446,7 @@ Operators have all of them, nobody else has any.
 | Permission | Default | Allows |
 |---|---|---|
 | `soulworlds.access` | operators | With `.<world>` behind: going to this world, if `world.enforce-access` is on |
+| `soulworlds.bypass.gamemode` | operators | With `.<world>` behind: keeping the own game mode there |
 | `soulworlds.bypass.playerlimit` | operators | With `.<world>` behind: coming in although the world is full |
 | `soulworlds.core.anchor.create` | operators | `/worlds anchor set` |
 | `soulworlds.core.anchor.delete` | operators | `/worlds anchor delete` |
@@ -296,13 +456,21 @@ Operators have all of them, nobody else has any.
 | `soulworlds.core.confirm` | operators | `/worlds confirm` |
 | `soulworlds.core.create` | operators | `/worlds create` |
 | `soulworlds.core.debug` | operators | `/worlds debug` |
+| `soulworlds.core.entityspawnconfig.info` | operators | `/worlds entity-spawn-config info` |
+| `soulworlds.core.entityspawnconfig.modify` | operators | `/worlds entity-spawn-config modify` |
+| `soulworlds.core.gamerule.list` | operators | `/worlds gamerule list` |
+| `soulworlds.core.gamerule.set` | operators | `/worlds gamerule reset`, `/worlds gamerule set` |
 | `soulworlds.core.generator` | operators | `/worlds generators` |
 | `soulworlds.core.import` | operators | `/worlds import` |
 | `soulworlds.core.info` | operators | `/worlds info` |
 | `soulworlds.core.list.who` | operators | `/worlds who` |
 | `soulworlds.core.list.worlds` | operators | `/worlds list` |
 | `soulworlds.core.load` | operators | `/worlds load` |
+| `soulworlds.core.meta.info` | operators | `/worlds meta info` |
+| `soulworlds.core.meta.modify` | operators | `/worlds meta modify` |
 | `soulworlds.core.modify` | operators | `/worlds modify` |
+| `soulworlds.core.purge` | operators | `/worlds purge-entities` |
+| `soulworlds.core.purgeall` | operators | `/worlds purge-all-entities` |
 | `soulworlds.core.reload` | operators | `/worlds reload` |
 | `soulworlds.core.remove` | operators | `/worlds remove` |
 | `soulworlds.core.spawn.other` | operators | The same for others |
@@ -311,6 +479,7 @@ Operators have all of them, nobody else has any.
 | `soulworlds.core.unload` | operators | `/worlds unload` |
 | `soulworlds.core.version` | operators | `/worlds version` |
 | `soulworlds.core.who.all` | operators | `/worlds whoall` |
+| `soulworlds.core.worldborder` | operators | `/worlds worldborder add`, `/worlds worldborder center`, `/worlds worldborder damage`, `/worlds worldborder get`, `/worlds worldborder set`, `/worlds worldborder warning` |
 | `soulworlds.exempt` | operators | With `.<world>` behind: paying no entry fee |
 | `soulworlds.help` | operators | `/worlds help` |
 | `soulworlds.teleport.other` | operators | The same as `soulworlds.teleport.self` for others |
@@ -365,6 +534,12 @@ How worlds become known and are worked on, and who may go there.
 | `auto-import-ignore` | `[]` | Worlds of other plugins that never become known by themselves, by name or key. \* stands for anything, such as ["plot_\*"]. |
 | `create-limit-at-once` | `1` | How many worlds are made beside each other. Further ones wait. |
 | `wait-for-worlds` | `false` | Whether nobody can join until all worlds are loaded that are loaded at the start. Without it the server opens as soon as the main world is there, and the others follow. |
+| `enforce-gamemode` | `true` | Whether players get the game mode of the world they come to. |
+| `enforce-flight` | `true` | Whether players can fly in a world only if its property allow-flight says so. Creative and spectator mode always can. |
+| `gamemode-and-flight-enforce-delay` | `10` | How many ticks after the arrival both happen. 0: at once. |
+| `apply-entity-spawn-rate` | `true` | Whether the ticks between two rounds of natural spawning that a world has for a kind of beings are handed to the server. Without it they are left to other plugins. |
+| `apply-entity-spawn-limit` | `true` | The same for how many of a kind there may be. |
+| `auto-purge-entities` | `false` | Whether beings that may not appear in a world are removed each time it is loaded. |
 
 ### `[teleport]`
 
@@ -380,6 +555,14 @@ How players are taken somewhere.
 | `safe-location-vertical-search-radius` | `3` | The same up and down. |
 | `check-exact` | `false` | Whether a safe place is looked for with destinations that name a block (e: and ca:) as well. |
 | `wait-at-most` | `20` | How many seconds a journey waits for a world and its chunks before it is given up. |
+
+### `[limits]`
+
+How much SoulWorlds does at a time.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `tick-time` | `2` | How many milliseconds of a tick work on many beings takes at most. The rest goes on in the next tick. |
 
 ### `[messages]`
 

@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 mod admin;
+mod being;
 mod kind;
 mod list;
 mod look;
@@ -14,6 +15,7 @@ mod modify;
 mod pages;
 #[cfg(test)]
 mod reference;
+mod rule;
 mod seen;
 #[cfg(test)]
 mod testing;
@@ -23,7 +25,7 @@ mod world;
 use soulkit::command::{self, App};
 
 pub use admin::question;
-pub use seen::{Person, Seen, Server, Travel, Trip};
+pub use seen::{AtBorder, Person, Seen, Server, Travel, Trip};
 pub use travel::{NODES, coordinates};
 
 /// The plugin, as its commands and their argument types see it.
@@ -56,6 +58,8 @@ pub const COMMANDS: command::Commands<SoulWorlds> = &[
     travel::COMMANDS,
     list::COMMANDS,
     modify::COMMANDS,
+    being::COMMANDS,
+    rule::COMMANDS,
     admin::COMMANDS,
 ];
 
@@ -134,6 +138,18 @@ mod tests {
             "e:arena:~,1,2",
             "ca:",
             "--unsafe",
+            "entity-spawn-config",
+            "monster",
+            "exceptions",
+            "purge-all-entities",
+            "animal,misc",
+            "gamerule",
+            "keepInventory",
+            "worldborder",
+            "center",
+            "-5.5",
+            "2d",
+            "meta",
         ];
         let town = Town::new("random", &["arena", "overworld"]);
         check_random_lines(COMMANDS, &Somebody::player(town.seen()), &words);

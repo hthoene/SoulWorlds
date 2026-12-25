@@ -4,5 +4,6 @@
   "soulworlds.kind.filter.too-long": "At most %s characters.",
   "soulworlds.kind.no-world": "There is no world %s.",
   "soulworlds.kind.unknown-here": "SoulWorlds does not know the world %s.",
-  "soulworlds.kind.world": "the name, key or alias of a world"
+  "soulworlds.kind.world": "the name, key or alias of a world",
+  "soulworlds.kind.worlds": "worlds with commas between them, or * for all that are loaded"
 }

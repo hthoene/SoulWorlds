@@ -1,0 +1,22 @@
+{
+  "soulworlds.being.kind": "a kind of beings, such as monster",
+  "soulworlds.being.kinds": "kinds of beings with commas between them",
+  "soulworlds.being.no-kind": "There is no kind %s.",
+  "soulworlds.being.purge-all.flag-also-named": "Also those with a name, tamed ones, and those that carry something of a player.",
+  "soulworlds.being.purge-all.help": "Removes beings of some kinds, or of all.",
+  "soulworlds.being.purge.begun": "Beings of %s are being removed.",
+  "soulworlds.being.purge.done": "Beings removed from %s: %s.",
+  "soulworlds.being.purge.flag-also-named": "Also those with a name, tamed ones, and those that carry something of a player.",
+  "soulworlds.being.purge.help": "Removes beings that may not appear in a world.",
+  "soulworlds.being.purge.kept": "Beings kept because they have a name, are tamed or carry something: %s. `--also-named` takes them as well.",
+  "soulworlds.being.purge.lets-all": "Every being may appear in %s, so there is nothing to remove.",
+  "soulworlds.being.purge.running": "Beings of %s are being removed already.",
+  "soulworlds.being.purge.stopped": "%s has gone while its beings were being removed.",
+  "soulworlds.being.spawn-info.flag-filter": "Only lines with this in them.",
+  "soulworlds.being.spawn-info.flag-page": "Another page of the list.",
+  "soulworlds.being.spawn-info.help": "Shows which beings appear in a world.",
+  "soulworlds.being.spawn-modify.help": "Changes which beings appear in a world.",
+  "soulworlds.being.spawn.done": "%s of %s in %s is now %s.",
+  "soulworlds.being.spawn.line": "%s · %s: %s",
+  "soulworlds.being.spawn.title": "Beings in %s"
+}

@@ -19,6 +19,7 @@ settings! {
         command: Typing,
         world: Worlds,
         teleport: Teleport,
+        limits: Limits,
         messages: Messages,
         colors: Colors,
         misc: Misc,
@@ -188,6 +189,29 @@ settings! {
         /// Whether nobody can join until all worlds are loaded that are loaded at the start. Without it
         /// the server opens as soon as the main world is there, and the others follow.
         wait_for_worlds: bool = false => Switch,
+        /// Whether players get the game mode of the world they come to.
+        enforce_gamemode: bool = true => Switch,
+        /// Whether players can fly in a world only if its property allow-flight says so. Creative and
+        /// spectator mode always can.
+        enforce_flight: bool = true => Switch,
+        /// How many ticks after the arrival both happen. 0: at once.
+        gamemode_and_flight_enforce_delay: u32 = 10 => Whole(0, 1200),
+        /// Whether the ticks between two rounds of natural spawning that a world has for a kind of beings
+        /// are handed to the server. Without it they are left to other plugins.
+        apply_entity_spawn_rate: bool = true => Switch,
+        /// The same for how many of a kind there may be.
+        apply_entity_spawn_limit: bool = true => Switch,
+        /// Whether beings that may not appear in a world are removed each time it is loaded.
+        auto_purge_entities: bool = false => Switch,
+    }
+}
+
+settings! {
+    /// How much SoulWorlds does at a time.
+    pub struct Limits {
+        /// How many milliseconds of a tick work on many beings takes at most. The rest goes on in the
+        /// next tick.
+        tick_time: u32 = 2 => Whole(1, 50),
     }
 }
 

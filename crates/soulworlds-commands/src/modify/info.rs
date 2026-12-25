@@ -11,7 +11,7 @@ use soulworlds_core::world::property::{self, Property, Properties};
 use super::{INFO, NODE};
 use crate::kind::{KnownWorld, world_of};
 use crate::pages::{Filter, List, OneFilter};
-use crate::{Command, SoulWorlds, WORLDS, look};
+use crate::{Command, SoulWorlds, WORLDS, look, rule};
 
 /// A line: a property, or something else about a world.
 #[derive(Clone, Copy, Debug)]
@@ -88,6 +88,8 @@ pub const COMMAND: Command = Command::new(&["info"], INFO, |given, call| {
         let label = label.hover(Message::text(property.about.trim()));
         (text, line(label, look::value(property, &world.entry)))
     };
+    let view = &call.own().view;
+    let shared = (!view.has_values(&world.entry.key)).then(|| (String::new(), rule::shared()));
     let first = FIRST.iter().filter_map(|one| match *one {
         Of(name) => Some(property(property::find(name)?)),
         Fact(key, fact) => {
@@ -102,7 +104,7 @@ pub const COMMAND: Command = Command::new(&["info"], INFO, |given, call| {
     let others = property::all().filter(|one| !is_first(one)).map(property);
     let list = List {
         title: Message::text(&*world.entry.name),
-        lines: first.chain(others).collect(),
+        lines: shared.into_iter().chain(first).chain(others).collect(),
         // There is always something but for what a filter leaves.
         nothing: Message::new("kind.unknown-here").arg(&*world.entry.name),
         command: format!("/worlds info {typed}"),
@@ -115,7 +117,8 @@ pub const COMMAND: Command = Command::new(&["info"], INFO, |given, call| {
 .text("modify.info")
 .takes(Input::PARAMS);
 
-fn line(label: Message, value: Message) -> Message {
+/// A label and what stands behind it.
+pub fn line(label: Message, value: Message) -> Message {
     Message::new("modify.info.line").arg(label).arg(value)
 }
 

@@ -1,33 +1,16 @@
 //! `/worlds modify`: changes a property of a world.
 
 use soulkit::arguments;
-use soulkit::command::kind::{Choice, Rest};
-use soulkit::command::{Call, Caller, Failure, Fault, Kind, Offers, Optional, Required};
-use soulkit::message::{Message, Tone};
+use soulkit::command::kind::Rest;
+use soulkit::command::{Caller, Fault, Kind, Offers, Optional, Required};
+use soulkit::message::Message;
 use soulworlds_core::name::Key;
-use soulworlds_core::store;
 use soulworlds_core::view::World;
 use soulworlds_core::world::property::{self, Form, Properties, Property};
 
-use super::NODE;
+use super::{ACTIONS, Action, NODE, at_value, edit, needed};
 use crate::kind::{KnownWorld, offer_values, world_of};
 use crate::{Command, SoulWorlds, WORLDS, look};
-
-/// What to do with a property.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Action {
-    Set,
-    Add,
-    Remove,
-    Reset,
-}
-
-const ACTIONS: Choice<Action> = Choice(&[
-    (&["set"], Action::Set),
-    (&["add"], Action::Add),
-    (&["remove"], Action::Remove),
-    (&["reset"], Action::Reset),
-]);
 
 arguments! {
     struct Input for SoulWorlds {
@@ -45,40 +28,14 @@ pub const COMMAND: Command = Command::new(&["modify"], NODE, |given, call| {
         property,
         value,
     } = Input::read(given)?;
-    if call.own().view.is_closed {
-        return Err(store::closed().message().into());
-    }
     let world = world_of(call, world)?;
-    let value = match (action, value) {
-        (Action::Reset, None) => String::new(),
-        (Action::Reset, Some(value)) => {
-            return Err(at_value(call, &value, Message::new("common.surplus")));
-        }
-        (_, None) => return Err(Fault::end(Message::new("common.missing").arg("value")).into()),
-        (_, Some(value)) => value,
-    };
-    let apply = |to: &mut Properties| match action {
-        Action::Set => property.set(to, &value),
-        Action::Add => property.add(to, &value),
-        Action::Remove => property.remove(to, &value),
-        Action::Reset => {
-            property.reset(to);
-            Ok(())
-        }
-    };
+    let value = needed(call, action, value)?;
+    let apply = |to: &mut Properties| action.apply(property, to, &value);
     // A mistake touches nothing.
     apply(&mut world.entry.properties.clone()).map_err(|why| at_value(call, &value, why))?;
-    let mut changed = None;
-    call.own().server.change(&mut |view| {
-        if !view.is_closed {
-            // The world may have another value by now, or be gone.
-            changed = view.edit(&world.entry.key, |entry| {
-                apply(&mut entry.properties).map(|()| look::value(property, entry))
-            });
-        }
-    });
-    let gone = || Message::new("kind.unknown-here").arg(&*world.entry.name);
-    let now = changed.ok_or_else(gone)??;
+    let now = edit(call, &world, |entry| {
+        apply(&mut entry.properties).map(|()| look::value(property, entry))
+    })?;
     Ok(Message::new("modify.change.done")
         .arg(property.name())
         .arg(&*world.entry.name)
@@ -88,16 +45,6 @@ pub const COMMAND: Command = Command::new(&["modify"], NODE, |given, call| {
 .within(&WORLDS)
 .text("modify.change")
 .takes(Input::PARAMS);
-
-/// Something wrong with the value, which stands at the end of the line.
-fn at_value(call: &Call<'_, SoulWorlds>, value: &str, what: Message) -> Failure {
-    let line = call.line().trim_end();
-    let end = line.trim_end_matches(['"', '\'']);
-    match end.strip_suffix(value) {
-        Some(before) if !value.is_empty() => Fault::new(before.len()..end.len(), what).into(),
-        _ => what.tone(Tone::Error).into(),
-    }
-}
 
 /// A property by its name.
 #[derive(Clone, Copy, Debug)]

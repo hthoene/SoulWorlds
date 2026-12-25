@@ -328,7 +328,7 @@ fn here(view: &View, player: u128) -> Option<Place> {
 }
 
 /// Whether a player has a permission.
-fn may(player: u128, node: &str) -> bool {
+pub fn may(player: u128, node: &str) -> bool {
     let player = Player::new(Uuid::from_u128(player));
     player.has_permission(node).unwrap_or(false)
 }
@@ -341,7 +341,7 @@ fn inside(world: World) -> Vec<u128> {
         .collect()
 }
 
-const fn handle(number: WorldNumber) -> soulkit_server::sdk::WorldHandle {
+pub const fn handle(number: WorldNumber) -> soulkit_server::sdk::WorldHandle {
     soulkit_server::sdk::WorldHandle {
         index: number.index,
         generation: number.generation,

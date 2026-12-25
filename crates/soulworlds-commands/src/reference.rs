@@ -4,21 +4,30 @@ use std::fmt::Write as _;
 
 use soulkit::testing::Reference;
 use soulworlds_core::settings::Settings;
-use soulworlds_core::world::property::{self, Properties};
+use soulworlds_core::world::property::{self, Property, Spawn};
 
 use crate::testing::english;
-use crate::{COMMANDS, Command, admin, list, modify, travel, world};
+use crate::{COMMANDS, Command, admin, being, list, modify, rule, travel, world};
 
 /// The areas of [`COMMANDS`] in the order of the page.
-const AREAS: [(&str, &str, &[&Command]); 5] = [
+const AREAS: [(&str, &str, &[&Command]); 7] = [
     ("Worlds", "", world::COMMANDS),
     ("Travel", TRAVEL, travel::COMMANDS),
     ("Lists", "", list::COMMANDS),
     ("Properties", PROPERTIES, modify::COMMANDS),
+    ("Beings", BEINGS, being::COMMANDS),
+    ("Rules of the game and border", RULES, rule::COMMANDS),
     ("Administration", "", admin::COMMANDS),
 ];
 
 const PROPERTIES: &str = "Each world has its own. [Below](#properties-of-worlds) is what there is.";
+
+const BEINGS: &str = "Kinds are `monster`, `animal`, `water_animal`, `water_ambient`, \
+`water_underground_creature`, `ambient`, `axolotl` and `misc`, each with the properties [below](#properties-of-kinds-of-beings).";
+
+const RULES: &str = "\
+The server keeps both itself, so they are not in `worlds.toml`. Rules of the game may be typed by the
+names they had before, such as `keepInventory`. A time is a number of ticks, `10s` or `2d`.";
 
 const ABOUT: &str = "\
 Every command, permission and setting of SoulWorlds. How they work together is in the
@@ -33,6 +42,10 @@ const EXTRA: &[(&str, &str)] = &[
     (
         "soulworlds.access",
         "With `.<world>` behind: going to this world, if `world.enforce-access` is on",
+    ),
+    (
+        "soulworlds.bypass.gamemode",
+        "With `.<world>` behind: keeping the own game mode there",
     ),
     (
         "soulworlds.bypass.playerlimit",
@@ -108,8 +121,29 @@ fn properties() -> String {
 |---|---|---|
 "
     .to_owned();
-    for property in property::all() {
-        let default = match property.get(&Properties::default()) {
+    rows(&mut table, property::all());
+    table
+}
+
+/// The same of what each kind of beings has.
+fn spawning() -> String {
+    let mut table = "\
+`/worlds entity-spawn-config modify [world] <kind> set <property> <value>` changes one.
+
+| Property | Default | What it does |
+|---|---|---|
+"
+    .to_owned();
+    rows(&mut table, Spawn::PROPERTIES);
+    table
+}
+
+fn rows<T: Default + 'static>(
+    table: &mut String,
+    properties: impl IntoIterator<Item = &'static Property<T>>,
+) {
+    for property in properties {
+        let default = match property.get(&T::default()) {
             default if default.is_empty() => String::new(),
             default => format!("`{default}`"),
         };
@@ -117,7 +151,6 @@ fn properties() -> String {
         let name = property.name();
         writeln!(table, "| `{name}` | {default} | {} |", about.join(" ")).unwrap();
     }
-    table
 }
 
 #[test]
@@ -132,6 +165,7 @@ fn the_reference_is_up_to_date() {
         page.commands(commands.iter().copied());
     }
     page.section("Properties of worlds", &properties());
+    page.section("Properties of kinds of beings", &spawning());
     page.section("Permissions", PERMISSIONS);
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     page.permissions(COMMANDS, EXTRA, "soulworlds", format!("{root}/crates"));

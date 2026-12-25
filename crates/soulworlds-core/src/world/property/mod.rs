@@ -24,6 +24,7 @@ mod travel;
 
 use std::fmt;
 
+use soulkit::config::Shape;
 use soulkit::message::Message;
 
 pub use access::{Access, Currency};
@@ -84,6 +85,8 @@ pub struct Property<T> {
     /// What it looks like in a file.
     pub form: Form,
     choices: fn() -> Vec<Choice>,
+    shape: fn() -> Shape,
+    none: fn() -> Option<&'static str>,
     read: fn(&mut T, &str) -> Result<(), Message>,
     write: fn(&T) -> String,
     is_default: fn(&T) -> bool,
@@ -108,6 +111,17 @@ impl<T> Property<T> {
     /// What may be typed for it, or for one value of a list.
     pub fn choices(&self) -> Vec<Choice> {
         (self.choices)()
+    }
+
+    /// What it may be, for programs that show it and let somebody change it. [`Self::set`] has the
+    /// last word.
+    pub fn shape(&self) -> Shape {
+        (self.shape)()
+    }
+
+    /// The value that means "none" or "as the server says" and need not fit the shape.
+    pub fn none(&self) -> Option<&'static str> {
+        (self.none)()
     }
 
     /// Its value.
@@ -203,6 +217,8 @@ macro_rules! properties {
                     about: concat!($($doc, "\n"),*),
                     form: $crate::world::property::kind::form(&$kind),
                     choices: || $crate::world::property::kind::Kind::choices(&$kind),
+                    shape: || $crate::world::property::kind::Kind::shape(&$kind),
+                    none: || $crate::world::property::kind::Kind::none(&$kind),
                     read: |$at, text| {
                         $path.$field = $crate::world::property::kind::Kind::read(&$kind, text)?;
                         Ok(())
@@ -257,6 +273,38 @@ mod tests {
     fn every_property_reads_what_it_writes() {
         GROUPS.into_iter().for_each(check);
         check(Spawn::PROPERTIES);
+    }
+
+    #[test]
+    fn a_shape_says_what_is_taken() {
+        let one = |shape: &Shape| match shape {
+            Shape::Switch => vec!["true".to_owned()],
+            Shape::Whole { from, to } => vec![from.to_string(), to.to_string()],
+            Shape::Decimal { from, to } => vec![from.to_string(), to.to_string()],
+            Shape::Text { most, .. } => vec!["ä".repeat(most.unwrap_or(1))],
+            Shape::Word(words) => words.iter().map(|&word| word.to_owned()).collect(),
+            Shape::Id => vec!["minecraft:cow".to_owned()],
+            _ => Vec::new(),
+        };
+        for property in all() {
+            let mut texts = match property.shape() {
+                Shape::List { of, .. } => one(&of),
+                shape => one(&shape),
+            };
+            texts.extend(property.none().map(str::to_owned));
+            for text in texts {
+                let mut of = Properties::default();
+                assert_eq!(property.set(&mut of, &text), Ok(()), "{property:?} {text}");
+            }
+            let mut of = Properties::default();
+            if let Shape::Whole { from, .. } = property.shape() {
+                let below = (from - 1).to_string();
+                assert!(
+                    property.set(&mut of, &below).is_err(),
+                    "{property:?} {below}"
+                );
+            }
+        }
     }
 
     #[test]

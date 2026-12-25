@@ -1,5 +1,6 @@
 //! Worlds for tests of commands, with files of their own and players who are only made up.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -8,12 +9,15 @@ use soulkit::message::Message;
 use soulkit::testing::{English, folder};
 use soulworlds_core::destination::{Place, Read};
 use soulworlds_core::name::{Key, new_world};
+use soulworlds_core::rule::Purge;
+use soulworlds_core::rule::border::Border;
+use soulworlds_core::rule::game::GameRule;
 use soulworlds_core::store::{Files as _, Known};
 use soulworlds_core::view::{Status, View, WorldNumber};
 use soulworlds_core::work::{Operation, check};
 use soulworlds_core::world::{Entry, Environment};
 
-use crate::{Person, Seen, Server, Travel, Trip};
+use crate::{AtBorder, Person, Seen, Server, Travel, Trip};
 
 /// The seed that is drawn.
 pub const SEED: i64 = 7;
@@ -24,6 +28,9 @@ pub struct Town {
     known: Arc<Known<()>>,
     people: Arc<Mutex<Vec<Person>>>,
     asked: Arc<Mutex<Vec<String>>>,
+    told: Arc<Mutex<Vec<Message>>>,
+    border: Arc<Mutex<Border>>,
+    rules: Arc<Mutex<BTreeMap<String, String>>>,
     pub folder: PathBuf,
 }
 
@@ -47,6 +54,18 @@ impl Town {
             known: Arc::new(known),
             people: Arc::default(),
             asked: Arc::default(),
+            told: Arc::default(),
+            border: Arc::new(Mutex::new(Border {
+                center: [0.0, 0.0],
+                width: 1000.0,
+                target: 1000.0,
+                ticks: 0,
+                damage: 0.2,
+                buffer: 5.0,
+                warning_blocks: 5,
+                warning_seconds: 15,
+            })),
+            rules: Arc::default(),
             folder,
         }
     }
@@ -95,6 +114,23 @@ impl Town {
         std::mem::take(&mut self.asked.lock().unwrap())
     }
 
+    /// What came to the asker of a border.
+    pub fn told(&self) -> Vec<String> {
+        let told = std::mem::take(&mut *self.told.lock().unwrap());
+        told.iter().map(|line| english().text(line)).collect()
+    }
+
+    /// As on a server where all worlds have the same game rules.
+    pub fn share_values(&self) {
+        self.known.change(|view| view.shares_values = true);
+    }
+
+    /// What has been set for a rule in a world.
+    pub fn rule(&self, world: &str, rule: &str) -> Option<String> {
+        let rules = self.rules.lock().unwrap();
+        rules.get(&format!("{world} {rule}")).cloned()
+    }
+
     pub fn configure(&self, key: &str, value: &str) {
         self.known.configure(key, value).unwrap();
     }
@@ -109,7 +145,50 @@ impl Town {
 }
 
 impl Server for Town {
-    fn change(&self, edit: &mut dyn FnMut(&mut View)) {
+    fn game_rules(&self) -> Arc<[GameRule]> {
+        let rule = |name: &str, default: &str, range| GameRule {
+            name: name.into(),
+            default: default.into(),
+            range,
+        };
+        Arc::new([
+            rule("keep_inventory", "false", None),
+            rule("raids", "true", None),
+            rule("random_tick_speed", "3", Some((0, 1000))),
+        ])
+    }
+
+    fn game_rule(&self, world: &Key, rule: &GameRule) -> Option<String> {
+        let set = self.rule(world.short(), &rule.name);
+        set.or_else(|| Some(rule.default.to_string()))
+    }
+
+    fn set_game_rule(&self, world: &Key, rule: &GameRule, value: &str) -> Result<(), Message> {
+        let mut rules = self.rules.lock().unwrap();
+        rules.insert(format!("{} {}", world.short(), rule.name), value.to_owned());
+        Ok(())
+    }
+
+    fn border(&self, _: &Key, look: AtBorder, _: Sender) -> Result<(), Message> {
+        let mut border = self.border.lock().unwrap();
+        let answer = look(*border).map_or_else(
+            |why| vec![why],
+            |(new, answer)| {
+                *border = new.unwrap_or(*border);
+                answer
+            },
+        );
+        self.told.lock().unwrap().extend(answer);
+        Ok(())
+    }
+
+    fn purge(&self, world: &Key, purge: Purge, _: Sender) -> Result<(), Message> {
+        let asked = format!("{} {purge:?}", world.short());
+        self.asked.lock().unwrap().push(asked);
+        Ok(())
+    }
+
+    fn change(&self, _: Sender, edit: &mut dyn FnMut(&mut View)) {
         self.known.change(|view| edit(view));
     }
 

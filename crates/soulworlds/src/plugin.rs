@@ -3,12 +3,15 @@
 use std::sync::Arc;
 
 use soulkit::command::spec::Familiar;
+use soulkit_server::normal::Normal;
 use soulkit_server::sdk::abi::commands::permission_default;
 use soulkit_server::sdk::prelude::*;
 use soulkit_server::sdk::{Concurrent, data_dir, raw};
 use soulkit_server::{Kit, Wake};
 use soulworlds_commands::{COMMANDS, NODES, Seen};
 
+use crate::keep::Keeper;
+use crate::server::Around;
 use crate::travel::Journeys;
 use crate::works::Works;
 use crate::worlds::Worlds;
@@ -20,6 +23,7 @@ pub struct SoulWorlds {
     pub(crate) worlds: Worlds,
     pub(crate) works: Works,
     pub(crate) journeys: Journeys,
+    pub(crate) keeper: Keeper,
 }
 
 impl ConcurrentPlugin for SoulWorlds {
@@ -38,12 +42,17 @@ impl ConcurrentPlugin for SoulWorlds {
             Familiar::Without
         };
         let works = Works::new(worlds.clone());
-        let doing = Arc::new(works.clone());
+        let keeper = Keeper::new(worlds.clone(), Normal::new(load)?);
+        let doing = Arc::new(Around {
+            works: works.clone(),
+            keeper: keeper.clone(),
+        });
+        let files = Arc::new(works.clone());
         let journeys = Journeys::new(worlds.clone());
         let travel = Arc::new(journeys.clone());
         let seen = move |_| Seen {
-            view: doing.worlds().view(),
-            files: Arc::clone(&doing) as _,
+            view: files.worlds().view(),
+            files: Arc::clone(&files) as _,
             server: Arc::clone(&doing) as _,
             travel: Arc::clone(&travel) as _,
         };
@@ -55,6 +64,7 @@ impl ConcurrentPlugin for SoulWorlds {
         kit.log(&problems);
         kit.load(load)?;
         journeys.load(load)?;
+        keeper.load();
         for node in NODES {
             raw::commands::register_permission(node, permission_default::OP)?;
         }
@@ -64,11 +74,13 @@ impl ConcurrentPlugin for SoulWorlds {
             worlds,
             works,
             journeys,
+            keeper,
         })
     }
 
     fn enable(&self, ctx: &Ctx<'_>) -> Result<()> {
         self.journeys.enable()?;
+        self.keeper.look_at_server();
         self.works.start(ctx)
     }
 

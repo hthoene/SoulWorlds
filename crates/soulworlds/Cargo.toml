@@ -17,6 +17,7 @@ crate-type = ["cdylib"]
 trial = []
 
 [dependencies]
+serde_json.workspace = true
 soulkit = { workspace = true, features = ["commands", "config", "folders"] }
 soulkit-server.workspace = true
 soulworlds-commands.workspace = true

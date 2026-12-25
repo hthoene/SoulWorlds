@@ -4,7 +4,7 @@
 use std::fmt;
 
 use crate::world::Entry;
-use crate::world::property::{Beings, PortalForm};
+use crate::world::property::PortalForm;
 
 /// Something a world does not do as the game does. The number is that of its bit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,6 +31,8 @@ pub enum Rule {
     HasFee,
     /// There are worlds one cannot go to from here.
     HasBlacklist,
+    /// Players may fly in every game mode.
+    LetsFly,
 }
 
 /// A topic of handlers that rest as long as no loaded world needs them.
@@ -52,6 +54,8 @@ pub enum Need {
     Beings,
     /// Teleports of other plugins and of the game.
     Teleports,
+    /// Game modes that change, which ends the permission to fly.
+    Flight,
 }
 
 /// A rule, the handlers it takes, and when it holds.
@@ -82,10 +86,9 @@ const RULES: &[Row] = &[
         matches!(form, PortalForm::None | PortalForm::Nether)
     }),
     (Rule::PicksBeings, Need::Beings, |world| {
-        // The server itself keeps a kind without exceptions away; it has no number for `misc`.
-        let spawning = &world.properties.spawning;
-        let has_exceptions = spawning.iter().any(|(_, kind)| !kind.exceptions.is_empty());
-        has_exceptions || !spawning[Beings::Misc].spawn
+        // The server's own numbers hold back only what appears by itself, not what comes out of
+        // spawners, eggs and structures.
+        !world.properties.spawning.lets_all()
     }),
     (Rule::HasLimit, Need::Teleports, |world| {
         world.properties.access.player_limit >= 0
@@ -96,6 +99,9 @@ const RULES: &[Row] = &[
     }),
     (Rule::HasBlacklist, Need::Teleports, |world| {
         !world.properties.access.world_blacklist.is_empty()
+    }),
+    (Rule::LetsFly, Need::Flight, |world| {
+        world.properties.play.allow_flight
     }),
 ];
 
@@ -164,7 +170,7 @@ mod tests {
     use super::*;
     use crate::name::new_world;
     use crate::world::Environment;
-    use crate::world::property;
+    use crate::world::property::{self, Beings, Rate};
 
     #[test]
     fn a_property_makes_a_rule_and_the_rule_wakes_handlers() {
@@ -200,6 +206,7 @@ mod tests {
                 &[Rule::NoNetherPortals, Rule::NoEndPortals],
                 Need::Lighting,
             ),
+            ("allow-flight", "true", &[Rule::LetsFly], Need::Flight),
             ("player-limit", "0", &[Rule::HasLimit], Need::Teleports),
             (
                 "world-blacklist",
@@ -236,7 +243,7 @@ mod tests {
     }
 
     #[test]
-    fn beings_are_looked_at_only_where_the_server_cannot_do_it() {
+    fn beings_are_looked_at_only_where_some_may_not_appear() {
         let (name, key) = new_world("arena").unwrap();
         let picks = |change: fn(&mut Entry)| {
             let mut world = Entry::new(name.clone(), key.clone(), Environment::Normal);
@@ -244,6 +251,9 @@ mod tests {
             Rules::of(&world).has(Rule::PicksBeings)
         };
         assert!(!picks(
+            |world| world.properties.spawning[Beings::Monster].tick_rate = Rate::Number(9)
+        ));
+        assert!(picks(
             |world| world.properties.spawning[Beings::Monster].spawn = false
         ));
         assert!(picks(

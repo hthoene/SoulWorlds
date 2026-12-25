@@ -7,6 +7,9 @@ use soulkit::command::{OnlinePlayer, Sender};
 use soulkit::message::Message;
 use soulworlds_core::destination::{Place, Read};
 use soulworlds_core::name::Key;
+use soulworlds_core::rule::Purge;
+use soulworlds_core::rule::border::Border;
+use soulworlds_core::rule::game::GameRule;
 use soulworlds_core::store::Files;
 use soulworlds_core::view::View;
 use soulworlds_core::work::Operation;
@@ -27,12 +30,27 @@ pub struct Seen {
 /// The worlds in force and the server around them. Nothing here waits for a file or a world.
 pub trait Server: Send + Sync {
     /// Changes the worlds at once; the file follows. `edit` gets the newest ones, runs once and must
-    /// not ask the server for anything.
-    fn change(&self, edit: &mut dyn FnMut(&mut View));
+    /// not ask the server for anything. `by` is who has asked for it.
+    fn change(&self, by: Sender, edit: &mut dyn FnMut(&mut View));
 
     /// Takes an operation on a world, or says why it cannot be done. It is done beside the tick, and
     /// the asker is told how it has ended.
     fn work(&self, operation: Box<dyn Operation>, asker: Sender) -> Result<(), Message>;
+
+    /// All rules of the game this server has, by name.
+    fn game_rules(&self) -> Arc<[GameRule]>;
+
+    /// The value of a rule in a loaded world.
+    fn game_rule(&self, world: &Key, rule: &GameRule) -> Option<String>;
+
+    /// Sets a rule in a loaded world to a value it has [read](GameRule::read).
+    fn set_game_rule(&self, world: &Key, rule: &GameRule, value: &str) -> Result<(), Message>;
+
+    /// Looks at the border of a loaded world and perhaps changes it. The asker gets the answer.
+    fn border(&self, world: &Key, look: AtBorder, asker: Sender) -> Result<(), Message>;
+
+    /// Removes beings of a loaded world, a few in each tick. The asker is told how many it were.
+    fn purge(&self, world: &Key, purge: Purge, asker: Sender) -> Result<(), Message>;
 
     /// A seed for a new world, for one nobody has chosen.
     fn draw_seed(&self) -> i64;
@@ -43,6 +61,11 @@ pub trait Server: Send + Sync {
     /// The topics of the handlers that are awake.
     fn awake(&self) -> Vec<String>;
 }
+
+/// Gets a border as it is and says how it shall be, or `None` to leave it, and what the asker is
+/// told once it is so.
+pub type AtBorder =
+    Box<dyn FnOnce(Border) -> Result<(Option<Border>, Vec<Message>), Message> + Send>;
 
 /// Taking players somewhere. Nothing here waits for a world or a chunk: whoever is concerned is told
 /// later how it ended.

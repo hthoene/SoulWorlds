@@ -45,6 +45,7 @@
   "soulworlds.world.new.spawn": "x,y,z or x,y,z:pitch:yaw",
   "soulworlds.world.new.values": "such as pvp=false,hunger=false",
   "soulworlds.world.property.not-a-currency": "Must be %s for money, or an item such as `minecraft:diamond`.",
+  "soulworlds.world.property.not-a-distance": "Must be 0 for the server's own, or a whole number from %s to %s.",
   "soulworlds.world.property.not-a-line": "Must be one line with at most %s characters.",
   "soulworlds.world.property.not-a-list": "%s has one value. Use `set` for it.",
   "soulworlds.world.property.not-a-rate": "Must be a whole number, %s or %s.",

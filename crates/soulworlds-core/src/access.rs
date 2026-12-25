@@ -17,6 +17,8 @@ pub const ACCESS: &str = "soulworlds.access";
 pub const EXEMPT: &str = "soulworlds.exempt";
 /// Followed by the name of a world: comes in although it is full.
 pub const BYPASS_LIMIT: &str = "soulworlds.bypass.playerlimit";
+/// Keeping the own game mode in a world.
+pub const BYPASS_MODE: &str = "soulworlds.bypass.gamemode";
 
 /// Until somebody whom others have sent over has arrived, or is not coming.
 const ARRIVING: Duration = Duration::from_secs(5);

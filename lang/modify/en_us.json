@@ -17,6 +17,15 @@
   "soulworlds.modify.info.seed": "seed",
   "soulworlds.modify.info.status": "loaded",
   "soulworlds.modify.info.structures": "structures",
+  "soulworlds.modify.meta-info.flag-filter": "Only lines with this in them.",
+  "soulworlds.modify.meta-info.flag-page": "Another page of the list.",
+  "soulworlds.modify.meta-info.help": "Shows texts other plugins find at a world.",
+  "soulworlds.modify.meta-modify.help": "Changes a text other plugins find at a world.",
+  "soulworlds.modify.meta.not-there": "There is no %s at %s.",
+  "soulworlds.modify.meta.nothing": "%s has no such texts.",
+  "soulworlds.modify.meta.removed": "%s is no longer at %s.",
+  "soulworlds.modify.meta.title": "Texts of %s",
+  "soulworlds.modify.meta.value": "the text",
   "soulworlds.modify.value.none": "none",
   "soulworlds.modify.value.server": "as the server says"
 }

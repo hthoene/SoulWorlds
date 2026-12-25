@@ -4,7 +4,7 @@ use std::fmt;
 use std::io;
 use std::ops::Deref;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 use std::time::Duration;
 
 use soulkit::command::Sender;
@@ -12,7 +12,7 @@ use soulkit::files::Problem;
 use soulkit::message::Message;
 use soulkit::state::Follow as _;
 use soulkit_server::sdk::info;
-use soulkit_server::{Soon, Texts, Wait, Wake};
+use soulkit_server::{Soon, Texts, Wait, Wake, who};
 use soulworlds_core::name::Key;
 use soulworlds_core::store::{Configured, FILE, Files, Known, Renewed};
 use soulworlds_core::view::{Need, Status, View};
@@ -34,7 +34,7 @@ pub struct Worlds {
     /// the worlds themselves.
     texts: Arc<OnceLock<Arc<Texts>>>,
     waiting: Arc<Waiting>,
-    follower: Arc<OnceLock<Follower>>,
+    followers: Arc<RwLock<Vec<Follower>>>,
 }
 
 /// Looks at the worlds after each change, on the thread that has made it.
@@ -82,7 +82,7 @@ impl Worlds {
             saving,
             texts: Arc::default(),
             waiting: Arc::default(),
-            follower: Arc::default(),
+            followers: Arc::default(),
         };
         (worlds, problems)
     }
@@ -101,11 +101,16 @@ impl Worlds {
     /// Changes the worlds, from any thread. `edit` gets the newest ones and must neither call the
     /// server nor change them another time. The file follows within a second.
     pub fn change<R>(&self, edit: impl FnOnce(&mut View) -> R) -> R {
+        self.change_for(None, edit)
+    }
+
+    /// The same for somebody, whom the log names if it is told of changes.
+    pub fn change_for<R>(&self, by: Option<Sender>, edit: impl FnOnce(&mut View) -> R) -> R {
         let level = self.read().settings.misc.global_debug;
         let before = (level > 0).then(|| self.view());
         let result = self.known.change(edit);
         if let Some(before) = before {
-            self.tell_changes(&before, level);
+            self.tell_changes(&before, by, level);
         }
         self.saving.ask();
         self.settle();
@@ -123,13 +128,17 @@ impl Worlds {
     }
 
     /// Lets this look at the worlds after each change. It holds nothing that holds the worlds.
+    /// Only while the plugin loads.
     pub fn follow(&self, look: impl Fn(&View) + Send + Sync + 'static) {
-        self.follower.get_or_init(|| Follower(Box::new(look)));
+        let followers = self.followers.write();
+        let mut followers = followers.unwrap_or_else(PoisonError::into_inner);
+        followers.push(Follower(Box::new(look)));
     }
 
     /// Tells everybody who follows what becomes of worlds.
     fn settle(&self) {
-        if let Some(Follower(look)) = self.follower.get() {
+        let followers = self.followers.read();
+        for Follower(look) in followers.unwrap_or_else(PoisonError::into_inner).iter() {
             look(&self.view());
         }
         let status = |view: &View, key: &Key| view.get(key).map(|world| world.status.clone());
@@ -153,7 +162,13 @@ impl Worlds {
 
     /// Writes for an operator who looks for a mistake what a change has done, and perhaps what others
     /// have changed at the same moment.
-    fn tell_changes(&self, before: &View, level: u32) {
+    fn tell_changes(&self, before: &View, by: Option<Sender>, level: u32) {
+        let by = match by {
+            Some(Sender::Player(id)) => who::name(id).map(|name| format!(" by {name}")),
+            Some(Sender::Console) => Some(" by the console".to_owned()),
+            _ => None,
+        };
+        let by = by.unwrap_or_default();
         let now = self.view();
         for world in now.worlds() {
             let old = before.get(&world.entry.key);
@@ -161,7 +176,7 @@ impl Worlds {
                 Arc::ptr_eq(&old.entry, &world.entry) && old.status == world.status
             });
             if !is_same {
-                info!("{} has changed, {:?}", world.entry.key, world.status);
+                info!("{} has changed{by}, {:?}", world.entry.key, world.status);
             }
         }
         for world in before.worlds() {
@@ -238,6 +253,7 @@ impl Files for Worlds {
     fn configure(&self, key: &str, typed: &str) -> Result<Configured, Vec<Problem>> {
         let set = self.known.configure(key, typed);
         self.look_again();
+        self.settle();
         set
     }
 }

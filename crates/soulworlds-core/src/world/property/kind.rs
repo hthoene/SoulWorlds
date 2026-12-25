@@ -3,6 +3,7 @@
 use std::fmt::Display;
 use std::str::FromStr;
 
+use soulkit::config::Shape;
 use soulkit::message::Message;
 
 use crate::name::{Key, id};
@@ -51,6 +52,15 @@ pub(super) trait Kind {
     fn choices(&self) -> Vec<Choice> {
         Vec::new()
     }
+    /// What [`Self::read`] takes, for programs that show it and let somebody change it. What only
+    /// `read` knows is [`Shape::Checked`].
+    fn shape(&self) -> Shape {
+        Shape::Checked
+    }
+    /// What means "none" besides that.
+    fn none(&self) -> Option<&'static str> {
+        None
+    }
 }
 
 /// The form of a kind.
@@ -89,6 +99,10 @@ impl Kind for Switch {
     fn choices(&self) -> Vec<Choice> {
         vec![Choice::Word("true"), Choice::Word("false")]
     }
+
+    fn shape(&self) -> Shape {
+        Shape::Switch
+    }
 }
 
 /// A whole number between two others, both included.
@@ -112,6 +126,45 @@ impl<T: Copy + PartialOrd + Display + FromStr> Kind for Whole<T> {
     fn write(&self, value: &T) -> String {
         value.to_string()
     }
+
+    fn shape(&self) -> Shape {
+        let end = |end: &T| end.to_string().parse();
+        match (end(&self.0), end(&self.1)) {
+            (Ok(from), Ok(to)) => Shape::Whole { from, to },
+            _ => Shape::Checked,
+        }
+    }
+}
+
+/// A number of chunks the server takes as a distance, or 0 for its own.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Distance;
+
+impl Kind for Distance {
+    type Value = u8;
+    const FORM: Form = Form::Plain;
+
+    fn read(&self, text: &str) -> Result<u8, Message> {
+        let own = (text == "0").then_some(0);
+        let far = || Whole(2, 32).read(text);
+        own.map_or_else(far, Ok).map_err(|_| {
+            Message::new("world.property.not-a-distance")
+                .arg("2")
+                .arg("32")
+        })
+    }
+
+    fn write(&self, value: &u8) -> String {
+        value.to_string()
+    }
+
+    fn shape(&self) -> Shape {
+        Shape::Whole { from: 2, to: 32 }
+    }
+
+    fn none(&self) -> Option<&'static str> {
+        Some("0")
+    }
 }
 
 /// A number between two others, both included.
@@ -134,6 +187,13 @@ impl Kind for Decimal {
 
     fn write(&self, value: &f64) -> String {
         value.to_string()
+    }
+
+    fn shape(&self) -> Shape {
+        Shape::Decimal {
+            from: self.0,
+            to: self.1,
+        }
     }
 }
 
@@ -174,6 +234,10 @@ impl<T: Copy + PartialEq> Kind for OneOf<T> {
     fn choices(&self) -> Vec<Choice> {
         self.words().map(Choice::Word).collect()
     }
+
+    fn shape(&self) -> Shape {
+        Shape::Word(self.words().collect())
+    }
 }
 
 /// Any text on one line.
@@ -193,6 +257,13 @@ impl Kind for Line {
 
     fn write(&self, value: &Box<str>) -> String {
         value.to_string()
+    }
+
+    fn shape(&self) -> Shape {
+        Shape::Text {
+            least: 0,
+            most: Some(LONGEST),
+        }
     }
 }
 
@@ -220,6 +291,14 @@ impl<K: Kind> Kind for Unset<K> {
         let mut choices = self.0.choices();
         choices.push(Choice::Word(UNSET));
         choices
+    }
+
+    fn shape(&self) -> Shape {
+        self.0.shape()
+    }
+
+    fn none(&self) -> Option<&'static str> {
+        Some(UNSET)
     }
 }
 
@@ -265,6 +344,10 @@ impl Kind for OneBeing {
 
     fn choices(&self) -> Vec<Choice> {
         vec![Choice::Being]
+    }
+
+    fn shape(&self) -> Shape {
+        Shape::Id
     }
 }
 
@@ -320,6 +403,13 @@ impl<K: Kind<Value = Box<str>>> Kind for List<K> {
 
     fn choices(&self) -> Vec<Choice> {
         self.0.choices()
+    }
+
+    fn shape(&self) -> Shape {
+        Shape::List {
+            of: Box::new(self.0.shape()),
+            most: self.1,
+        }
     }
 }
 
