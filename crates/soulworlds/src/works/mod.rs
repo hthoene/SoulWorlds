@@ -1,0 +1,421 @@
+//! Work on worlds: takes operations, begins them when it is their turn and does their steps beside
+//! the tick. What they do is decided in `soulworlds_core::work`.
+
+mod server;
+
+use std::collections::HashMap;
+use std::fmt;
+use std::hash::{BuildHasher as _, RandomState};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::Instant;
+
+use soulkit::command::Sender;
+use soulkit::files::Problem;
+use soulkit::folders::RealDisk;
+use soulkit::message::Message;
+use soulkit_server::sdk::{Ctx, Owner, Player, Result, Uuid, World, error, scheduler};
+use soulkit_server::trouble;
+use soulworlds_core::name::Key;
+use soulworlds_core::store::{Configured, Files, Renewed};
+use soulworlds_core::view::{Status, Why, WorldNumber};
+use soulworlds_core::work::start::{arrive, cannot_load, loads};
+use soulworlds_core::work::{
+    Around, Busy, Ending, Operation, Places, Queue, Run, Turn, Turns, check, intent,
+};
+
+use crate::folders;
+use crate::opened::{self, About};
+use crate::worlds::Worlds;
+
+/// The operations on worlds. Clones share them.
+#[derive(Clone)]
+pub struct Works(Arc<Shared>);
+
+struct Shared {
+    worlds: Worlds,
+    /// Known from the start of the plugin on.
+    places: OnceLock<Places>,
+    queue: Mutex<Queue<Waiting>>,
+    /// Why the server could not do what an operation has asked for, until its next turn.
+    refused: Mutex<HashMap<Key, Message>>,
+    /// The worlds the server's own settings name.
+    configured: Mutex<Vec<Key>>,
+    is_backing_up: AtomicBool,
+    /// The number of the next intent.
+    next: AtomicU64,
+    began: Instant,
+}
+
+impl fmt::Debug for Works {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Works")
+            .field("queue", &self.0.queue)
+            .finish_non_exhaustive()
+    }
+}
+
+/// An operation that waits for its turn.
+#[derive(Debug)]
+struct Waiting {
+    operation: Box<dyn Operation>,
+    asker: Asker,
+    /// The number of its intent, if an earlier run of the server has begun it.
+    resumed: Option<u64>,
+}
+
+/// Who wants to know how it ends.
+#[derive(Clone, Copy, Debug)]
+enum Asker {
+    /// Somebody has typed it.
+    Sender(Sender),
+    /// The start loads it, so only what goes wrong is worth a line.
+    Start,
+}
+
+/// An operation on its way.
+#[derive(Debug)]
+struct Job {
+    run: Run,
+    asker: Asker,
+}
+
+fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
+    // What is behind these locks is whole after every line.
+    what.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Works {
+    /// None yet. They begin once the plugin has [started](Self::start).
+    pub fn new(worlds: Worlds) -> Self {
+        Self(Arc::new(Shared {
+            worlds,
+            places: OnceLock::new(),
+            queue: Mutex::default(),
+            refused: Mutex::default(),
+            configured: Mutex::default(),
+            is_backing_up: AtomicBool::new(false),
+            next: AtomicU64::new(1),
+            began: Instant::now(),
+        }))
+    }
+
+    /// Takes an operation, or says why it cannot be done. The answer comes to whoever asks.
+    #[cfg_attr(
+        not(feature = "trial"),
+        allow(dead_code, reason = "the commands on worlds ask")
+    )]
+    pub fn ask(
+        &self,
+        operation: Box<dyn Operation>,
+        sender: Sender,
+    ) -> std::result::Result<(), Message> {
+        let view = self.0.worlds.view();
+        check(&*operation, &view)?;
+        let key = operation.key().clone();
+        let what = Waiting {
+            operation,
+            asker: Asker::Sender(sender),
+            resumed: None,
+        };
+        self.add(what, Turns::Asked).map_err(|busy| {
+            let name = view.get(&key).map(|world| world.entry.name.clone());
+            busy.message(name.as_deref().unwrap_or(key.short()))
+        })?;
+        self.go_on(None);
+        Ok(())
+    }
+
+    /// A seed for a new world, for one nobody has chosen.
+    #[cfg_attr(
+        not(feature = "trial"),
+        allow(dead_code, reason = "the command that makes a world asks")
+    )]
+    pub fn draw_seed() -> i64 {
+        // The standard library draws its keys from the system.
+        RandomState::new().hash_one(()).cast_signed()
+    }
+
+    /// Goes on with what an earlier run has left, takes in the worlds that are there and loads
+    /// those that shall be loaded; if so set, before anybody can join.
+    pub fn start(&self, ctx: &Ctx<'_>) -> Result<()> {
+        let places = folders::places()?;
+        // First of all, because nobody else may touch their worlds.
+        let left = intent::left(&RealDisk, &places);
+        self.0.worlds.log(&left.problems);
+        self.0.next.store(left.next, Ordering::Relaxed);
+        for (number, operation) in left.operations {
+            let name = operation.key().short().to_owned();
+            let what = Waiting {
+                operation,
+                asker: Asker::Sender(Sender::Console),
+                resumed: Some(number),
+            };
+            if let Err(busy) = self.add(what, Turns::Asked) {
+                self.0.worlds.tell(Sender::Console, busy.message(&name));
+            }
+        }
+        // The plugin starts once.
+        let _ = self.0.places.set(places);
+        let waits = self.0.worlds.view().settings.world.wait_for_worlds;
+        self.look_around(waits.then_some(ctx));
+        Ok(())
+    }
+
+    /// Takes in the worlds that are there and loads those that shall be. With the context of the
+    /// start they are open when this returns.
+    fn look_around(&self, ctx: Option<&Ctx<'_>>) {
+        for world in World::all().unwrap_or_default() {
+            self.opened(world);
+        }
+        let due = loads(&self.0.worlds.view());
+        for load in due {
+            let what = Waiting {
+                operation: Box::new(load),
+                asker: Asker::Start,
+                resumed: None,
+            };
+            // Whoever has the world already does something else with it.
+            if self.add(what, Turns::AtLast) == Err(Busy::Full) {
+                break;
+            }
+        }
+        self.go_on(ctx);
+    }
+
+    fn add(&self, what: Waiting, turns: Turns) -> std::result::Result<(), Busy> {
+        let key = what.operation.key().clone();
+        let weight = what.operation.weight();
+        lock(&self.0.queue).add(key, weight, turns, what)
+    }
+
+    /// Begins what may begin: beside the tick, or here and now with the context of the start.
+    fn go_on(&self, ctx: Option<&Ctx<'_>>) {
+        let view = self.0.worlds.view();
+        // As long as the file of the worlds cannot be read, everything waits.
+        if view.is_closed || self.0.places.get().is_none() {
+            return;
+        }
+        let at_once = usize::try_from(view.settings.world.create_limit_at_once).unwrap_or(1);
+        drop(view);
+        loop {
+            let next = lock(&self.0.queue).begin(at_once);
+            let Some(what) = next else {
+                return;
+            };
+            if let Some(ctx) = ctx {
+                self.begin(what, Some(ctx));
+            } else {
+                let key = what.operation.key().clone();
+                let works = self.clone();
+                self.beside(&key, 0, move || {
+                    works.begin(what, None);
+                    works.go_on(None);
+                });
+            }
+        }
+    }
+
+    /// Does something beside the tick, so many ticks later.
+    fn beside(&self, key: &Key, ticks: u64, what: impl FnOnce() + Send + 'static) {
+        let asked = scheduler::run_on(Owner::Background, ticks, move |_| {
+            what();
+            Ok(())
+        });
+        if let Err(why) = asked {
+            // The server is stopping. The next start goes on with what an intent stands for.
+            trouble::note("work on worlds", &why);
+            error!("work on {} stops: {why}", key.as_str());
+            lock(&self.0.queue).over(key);
+        }
+    }
+
+    fn begin(&self, what: Waiting, ctx: Option<&Ctx<'_>>) {
+        let key = what.operation.key().clone();
+        // That was about something else.
+        lock(&self.0.refused).remove(&key);
+        let run = if let Some(number) = what.resumed {
+            Ok(Run::resume(what.operation, number))
+        } else {
+            let number = self.0.next.fetch_add(1, Ordering::Relaxed);
+            self.with(ctx, |around| Run::begin(what.operation, number, around))
+        };
+        let asker = what.asker;
+        match run {
+            Ok(run) => self.carry_on(Job { run, asker }, ctx),
+            Err(why) => {
+                lock(&self.0.queue).over(&key);
+                let why = match asker {
+                    Asker::Sender(_) => why,
+                    Asker::Start => {
+                        let worlds = &self.0.worlds;
+                        worlds.change(|view| cannot_load(view, &key, why))
+                    }
+                };
+                self.tell(asker, why, true);
+            }
+        }
+    }
+
+    /// Does steps until one has to wait, or all are done.
+    fn carry_on(&self, mut job: Job, ctx: Option<&Ctx<'_>>) {
+        let key = job.run.operation().key().clone();
+        loop {
+            let refused = lock(&self.0.refused).remove(&key);
+            let now = self.0.began.elapsed();
+            match self.with(ctx, |around| job.run.turn(around, refused, now)) {
+                Turn::Again => {}
+                Turn::Later { ticks, why } => {
+                    if let Some(why) = why {
+                        self.tell(job.asker, why, true);
+                    }
+                    let works = self.clone();
+                    self.beside(&key, ticks, move || {
+                        works.carry_on(job, None);
+                        works.go_on(None);
+                    });
+                    return;
+                }
+                Turn::Over(ending, answer) => {
+                    lock(&self.0.queue).over(&key);
+                    self.tell(job.asker, answer, ending != Ending::Done);
+                    return;
+                }
+            }
+        }
+    }
+
+    fn with<R>(&self, ctx: Option<&Ctx<'_>>, what: impl FnOnce(&Around<'_>) -> R) -> R {
+        // Nothing begins before they are known.
+        let nowhere = Places {
+            server: "".into(),
+            level: "".into(),
+            own: "".into(),
+        };
+        what(&Around {
+            disk: &RealDisk,
+            places: self.0.places.get().unwrap_or(&nowhere),
+            server: &server::Here { works: self, ctx },
+        })
+    }
+
+    fn tell(&self, asker: Asker, what: Message, is_problem: bool) {
+        let to = match asker {
+            Asker::Sender(Sender::Player(id))
+                if Player::new(Uuid::from_u128(id)).info().is_err() =>
+            {
+                // They have left, and somebody has to know.
+                Sender::Console
+            }
+            Asker::Sender(sender) => sender,
+            Asker::Start if is_problem => Sender::Console,
+            Asker::Start => return,
+        };
+        self.0.worlds.tell(to, what);
+    }
+
+    /// A world is open. Also for one that has been for a while.
+    pub fn opened(&self, world: World) {
+        let (Ok(about), Ok(dimension)) = (About::of(world), world.dimension()) else {
+            return;
+        };
+        let Some(key) = Key::parse(&dimension).filter(|_| about.is_loaded) else {
+            return;
+        };
+        if about.is_configured {
+            let mut configured = lock(&self.0.configured);
+            if !configured.contains(&key) {
+                configured.push(key.clone());
+            }
+        }
+        let known = self.0.worlds.view();
+        if known
+            .at(opened::number(world.0))
+            .is_some_and(|world| world.entry.key == key)
+        {
+            return;
+        }
+        let arrival = about.arrival(world, key);
+        let wrong = self.0.worlds.change(|view| arrive(view, &arrival));
+        if let Some(wrong) = wrong {
+            self.0.worlds.tell(Sender::Console, wrong);
+        }
+    }
+
+    /// The server is taking a world out, whoever has asked for it.
+    pub fn leaves(&self, key: &Key, number: WorldNumber) {
+        let is_ours = lock(&self.0.queue).has(key);
+        let is_known = self.0.worlds.view().at(number).is_some();
+        if is_ours || !is_known {
+            return;
+        }
+        self.0.worlds.change(|view| {
+            view.set_status(key, Status::Closing(number));
+        });
+        self.watch(key.clone(), number);
+    }
+
+    /// Looks once a tick whether a world has gone that somebody else has unloaded.
+    fn watch(&self, key: Key, number: WorldNumber) {
+        let works = self.clone();
+        let gone = key.clone();
+        self.beside(&gone, 1, move || {
+            if matches!(opened::find(&key), Ok(None)) {
+                works.0.worlds.change(|view| {
+                    let status = view.get(&key).map(|world| &world.status);
+                    if status == Some(&Status::Closing(number)) {
+                        view.set_status(&key, Status::Unloaded(Why::ByHand));
+                    }
+                });
+                return;
+            }
+            // It may have come back, or an operation has taken it.
+            let view = works.0.worlds.view();
+            let status = view.get(&key).map(|world| &world.status);
+            if status == Some(&Status::Closing(number)) {
+                works.watch(key, number);
+            }
+        });
+    }
+
+    /// A world has not come, for this reason.
+    pub fn stays_away(&self, key: &Key, why: Message) {
+        // Under the lock, so that an operation cannot end between the two.
+        if lock(&self.0.queue).has(key) {
+            lock(&self.0.refused).insert(key.clone(), why);
+        }
+    }
+
+    /// A world has not gone, for this reason.
+    pub fn stays(&self, key: &Key, why: Message) {
+        if lock(&self.0.queue).has(key) {
+            lock(&self.0.refused).insert(key.clone(), why);
+            return;
+        }
+        let view = self.0.worlds.view();
+        if let Some(Status::Closing(number)) = view.get(key).map(|world| &world.status) {
+            let number = *number;
+            self.0.worlds.change(|view| {
+                view.set_status(key, Status::Open(number));
+            });
+        }
+    }
+
+    /// A backup begins to read the worlds, or has ended.
+    pub fn back_up(&self, is_running: bool) {
+        self.0.is_backing_up.store(is_running, Ordering::Relaxed);
+    }
+}
+
+impl Files for Works {
+    fn reload(&self) -> Renewed {
+        let renewed = self.0.worlds.reload();
+        // New worlds may be among them, and what waited for a file to be repaired goes on.
+        self.look_around(None);
+        renewed
+    }
+
+    fn configure(&self, key: &str, typed: &str) -> std::result::Result<Configured, Vec<Problem>> {
+        self.0.worlds.configure(key, typed)
+    }
+}

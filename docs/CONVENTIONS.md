@@ -198,3 +198,4 @@ similar_names = "allow"
 - **Tests on servers** start many worlds only in small steps and with limits for memory, processor and tasks.
 - **Releases:** `scripts/release.sh`, the same in all repositories; SoulKit has the original.
 - **The specification** (`docs/specification.md`) decides on behaviour. Whoever deviates changes it in the same commit.
+- **Changes to work on worlds** are tried with `scripts/trial_works.py`: each operation on real servers, and each cut off by killing the server. The package it builds has the command `/worldstrial` and is never given to others. `scripts/measure_works.py` then tells the longest tick of each operation.

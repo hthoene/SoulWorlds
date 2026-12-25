@@ -12,8 +12,12 @@ publish.workspace = true
 bench = false
 crate-type = ["cdylib"]
 
+[features]
+# A command that does work on worlds, for scripts/trial_works.py. Never in a package for others.
+trial = []
+
 [dependencies]
-soulkit = { workspace = true, features = ["commands", "config"] }
+soulkit = { workspace = true, features = ["commands", "config", "folders"] }
 soulkit-server.workspace = true
 soulworlds-commands.workspace = true
 soulworlds-core.workspace = true

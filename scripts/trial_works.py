@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""Work on worlds on real servers: each operation, and each cut off by killing the server.
+
+usage: trial_works.py [<trial>...]       build | start | people | cut-<operation>; all without
+
+Servers run side by side. Builds the package with the command `/worldstrial` first; SKIP_BUILD=1
+takes the one in dist/, and SERVER names the program of the server. ROUNDS=<n> kills each operation
+so often, 8 times without.
+"""
+
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+import tester
+from project import ID, ROOT, TARGET
+from server import CACHE, Server, report, server_program
+from side_by_side import share_out
+
+ROUNDS = int(os.environ.get("ROUNDS", 8))
+DIMENSIONS = "world/dimensions/minecraft"
+
+
+class Worlds(Server):
+    """A server that is asked for its worlds."""
+
+    def do(self, line, pattern, seconds=8):
+        report("ok ", self.ask(f"worldstrial {line}", f"(?i){pattern}", seconds))
+
+    def worlds(self):
+        """What the plugin knows: the state and the identity of each world."""
+        start = len(self.lines)
+        self.ask("worldstrial list", r"world end", 20)
+        found = [re.search(r"world (\S+) ([A-Z]\w+) (\w{32})$", line) for line in self.lines[start:]]
+        return {one[1]: (one[2], one[3]) for one in found if one}
+
+    def settled(self):
+        """The same as soon as nothing is under way any more."""
+        for _ in range(300):
+            worlds = self.worlds()
+            if not self.intents() and all(state in ("Open", "Unloaded") for state, _ in worlds.values()):
+                return worlds
+            time.sleep(0.1)
+        raise ValueError(f"never at rest: {worlds}, {self.intents()}")
+
+    def intents(self):
+        folder = self.folder / "plugins" / ID / "work"
+        return [file.name for file in folder.glob("*.*") if file.is_file()] if folder.exists() else []
+
+    def place(self, world):
+        return self.folder / DIMENSIONS / world
+
+    def expect(self, what, why):
+        if not what:
+            raise ValueError(f"{why}; worlds: {self.worlds()}")
+
+
+def trial_build():
+    """Each operation once, and again after a restart."""
+    server = Worlds(trial="-build")
+    server.do("create Arena", "Arena is ready")
+    server.do("create arena", "There is a world")
+    server.do("create deep nether", "deep is ready")
+    server.do("create far end void", "far is ready")
+    worlds = server.settled()
+    server.expect({"arena", "deep", "far", "overworld", "the_nether", "the_end"} == set(worlds), "other worlds")
+    server.do("unload overworld", "cannot be unloaded")
+    server.do("unload arena", "Arena is unloaded")
+    server.do("unload arena", "is not loaded")
+    server.do("load arena", "Arena is loaded")
+    server.do("drop deep", "deep is unloaded")
+    server.do("remove deep", "deep is not known any more")
+    server.do("create deep nether", "holds something already")
+    server.do("import deep", "holds one of the kind")
+    server.do("import deep nether", "deep is known now")
+    server.expect(server.settled() == worlds, f"not as before: {worlds}")
+    # A folder copied by hand gets an identity of its own.
+    server.do("unload arena", "Arena is unloaded")
+    shutil.copytree(server.place("arena"), server.place("copy"))
+    server.do("load arena", "Arena is loaded")
+    server.do("import copy", "copy is known now")
+    worlds = server.settled()
+    server.expect(worlds["copy"][1] != worlds["arena"][1], "the copy is taken for its original")
+    server.do("load nowhere", "no world nowhere")
+    server.do("import nowhere", "is missing")
+    server.do("create bad normal nobody:nothing", "bad could not be made")
+    server.expect("bad" not in server.settled(), "bad is known")
+    server.do("create bad nether void", "bad is ready")
+    # Several at once.
+    start = len(server.lines)
+    for number in range(4):
+        server.say(f"worldstrial create many{number}")
+    for number in range(4):
+        server.wait_for(f"many{number} is ready", 60, start)
+    worlds = server.settled()
+    server.stop()
+    server.start()
+    server.expect(server.settled() == worlds, f"not as before the restart: {worlds}")
+    server.stop()
+    # Without its folder a world is known, but not loaded, and the others are.
+    shutil.rmtree(server.place("far"))
+    server.start()
+    report("ok ", server.wait_for("far could not be loaded", 20))
+    server.expect(server.settled()["far"][0] == "Unloaded", "far is loaded")
+    server.stop()
+
+
+def trial_start():
+    """Worlds the server loads itself, and a server that waits for all worlds."""
+    server = Worlds(trial="-start")
+    server.do("create arena", "arena is ready")
+    server.stop()
+    settings = server.folder / "soulshale.toml"
+    before = settings.read_text() if settings.exists() else ""
+    settings.write_text(f'{before}\n[extra-worlds.spare]\ngenerator = "flat"\n')
+    own = server.folder / "plugins" / ID / "config.toml"
+    own.write_text(own.read_text().replace("wait-for-worlds = false", "wait-for-worlds = true"))
+    server.start()
+    # Asked in the first moment anybody can.
+    worlds = server.worlds()
+    server.expect(worlds["arena"][0] == worlds["spare"][0] == "Open", "not open at once")
+    server.do("remove spare", "own settings name this world")
+    server.do("unload spare", "spare is unloaded")
+    server.do("load spare", "spare is loaded")
+    server.stop()
+
+
+class Somebody:
+    """The scripted player, who only is there."""
+
+    def __init__(self, server, name):
+        self.process = subprocess.Popen(
+            [PLAYER, str(server.port), name], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+        )
+        threading.Thread(target=self.process.stdout.read, daemon=True).start()
+        server.wait_for(rf"{name}\S* logged in with entity id", 8)
+
+
+def trial_people():
+    """Worlds with somebody in them, and a backup."""
+    server = Worlds(trial="-people")
+    server.do("create arena", "arena is ready")
+    player = Somebody(server, "Anna")
+    server.ask("execute in minecraft:arena run tp Anna 0 100 0", "Teleported Anna")
+    time.sleep(1)
+    server.do("unload arena", "There are players in arena: Anna")
+    server.expect(server.settled()["arena"][0] == "Open", "not open again")
+    server.do("empty arena", "arena is unloaded")
+    report("ok ", server.ask("execute in minecraft:overworld if entity Anna", "Test passed"))
+    server.do("load arena", "arena is loaded")
+    server.ask("execute in minecraft:arena run tp Anna 0 100 0", "Teleported Anna")
+    time.sleep(1)
+    start = len(server.lines)
+    server.say("soulshale backup")
+    server.say("worldstrial remove arena")
+    report("ok ", server.wait_for("arena is not known any more|arena could not be removed", 60, start))
+    server.settled()
+    player.process.kill()
+    server.stop()
+
+
+def cut(operation):
+    """Kills the server a moment after an operation has begun, a little later each time, and looks
+    whether the next start leaves everything whole."""
+    server = Worlds(trial=f"-cut-{operation}")
+    mark = server.place("arena") / "mark.txt"
+    before = None
+    for number in range(ROUNDS + 2):
+        worlds = server.settled()
+        # The world is there and open, or not, as the operation needs it.
+        wants = {"create": None, "import": "folder", "load": "Unloaded", "unload": "Open", "remove": "Open"}[operation]
+        if wants == "folder" and "arena" not in worlds and not mark.exists() or wants in ("Open", "Unloaded"):
+            if "arena" not in worlds:
+                kind = "import" if mark.exists() else "create"
+                server.ask(f"worldstrial {kind} arena", "arena is (ready|known now)", 8)
+                if not mark.exists():
+                    mark.write_text("mine")
+                    before = server.settled()["arena"][1]
+        worlds = server.settled()
+        if wants in (None, "folder") and "arena" in worlds:
+            server.ask("worldstrial remove arena", "not known any more", 8)
+            if wants is None:
+                shutil.rmtree(server.place("arena"))
+        if wants == "Unloaded" and worlds["arena"][0] == "Open":
+            server.ask("worldstrial unload arena", "arena is unloaded", 8)
+        if wants == "Open" and worlds["arena"][0] == "Unloaded":
+            server.ask("worldstrial load arena", "arena is loaded", 8)
+        start, began = len(server.lines), time.monotonic()
+        server.say(f"worldstrial {operation} arena")
+        if number < 2:
+            # Twice to its end, to know how long it takes once everything has been read before.
+            server.wait_for("arena is (ready|known now|loaded|unloaded|not known)", 8, start)
+            took = time.monotonic() - began
+            continue
+        if number % 2 and operation in ("create", "import", "remove"):
+            # Between the first and the last change of a file, which is over in milliseconds.
+            when = "in the midst of its files"
+            while not server.intents() and time.monotonic() < began + took + 1:
+                pass
+        else:
+            share = (number - 2) / max(ROUNDS - 1, 1)
+            when = f"after {share:.0%} of {took:.2f} s"
+            time.sleep(took * share)
+        server.kill()
+        left = server.intents()
+        server.start()
+        worlds = server.settled()
+        there, known = server.place("arena").exists(), worlds.get("arena")
+        if operation == "create":
+            server.expect(bool(known) == there, "table and folder do not fit")
+            server.expect(not known or known[0] == "Open", "known, but not open")
+        else:
+            server.expect(there and mark.exists(), "the folder has gone")
+            server.expect(not known or known == ("Open", before), f"another world than {before}")
+            server.expect(known or operation in ("import", "remove"), "the world is not known any more")
+        report("ok ", f"{operation} cut off {when}, left {left}: {known}")
+    server.stop()
+
+
+def main():
+    trials = {"build": trial_build, "start": trial_start, "people": trial_people}
+    for operation in ("create", "import", "load", "unload", "remove"):
+        trials[f"cut-{operation}"] = lambda operation=operation: cut(operation)
+    wanted = sys.argv[1:] or list(trials)
+    if set(wanted) - set(trials):
+        sys.exit(__doc__)
+    server_program()
+    global PLAYER
+    PLAYER = tester.build(ROOT, CACHE) / "player"
+    if not os.environ.get("SKIP_BUILD"):
+        build = f". {ROOT}/scripts/env.sh && cargo build --profile trial --locked -p {ID} --features {ID}/trial"
+        subprocess.run(["bash", "-c", f"{build} && python3 scripts/bundle.py soul"], env=os.environ | {"PROFILE": "trial"}, check=True)
+
+    def one(_kind, _number, tasks):
+        for _, trial in tasks:
+            trial()
+
+    failed = share_out({name: {name: trials[name]} for name in wanted}, one, TARGET / "server/took-works.json")
+    for kind, _, error in failed:
+        report("FAILED", f"{kind}:", error)
+    if failed:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

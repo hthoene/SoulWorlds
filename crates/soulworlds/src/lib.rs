@@ -2,9 +2,14 @@
 
 #![deny(unsafe_code)]
 
+mod folders;
 mod handler;
 mod needs;
+mod opened;
 mod plugin;
+#[cfg(feature = "trial")]
+mod trial;
+mod works;
 mod worlds;
 
 soulkit_server::sdk::export_plugin!(concurrent plugin::SoulWorlds);

@@ -222,6 +222,8 @@ flowchart LR
 `work/<number>.toml`: the operation, names, keys, identities, seed, numbers of the kept worlds, and what the tables have to get at the end. It is written under another name, flushed, renamed, and the folder flushed, before any world or folder is touched.
 
 - **At the start** SoulWorlds reads `work/` before it loads any world. A world named in an intent is not loaded before its operation is over.
+- **`wait-for-worlds`:** the plugin starts on the exclusive owner, so `NewWorld::open` opens the worlds one after the other before the server is ready. Without the setting they open beside the tick, two at a time, and whatever somebody asks for comes first.
+- **As long as `worlds.toml` cannot be read,** operations wait, those of an intent as well. `/worlds reload` lets them go on after the repair and loads worlds that have been added.
 - **Worlds the server loads itself** (`[extra-worlds]`, known by `world_flag::CONFIGURED`) are never deleted or regenerated while they stand there, so none of them can be loaded behind our back.
 - **An intent that cannot be read** is put aside with a line on the console. No folder is touched because of it.
 
@@ -652,6 +654,7 @@ A target counts as missed only if a quiet machine or counted instructions show i
 | **10** | No bonus chest, layers, single biome when creating. Soulshale builds the first, the others would be changes of ours | later | no |
 | **15** | **New:** what `/trim` keeps for undoing stays under the name when a plugin moves the folder. In a new world of this name `/trim undo` could put chunks of the old one where none are yet | said in the documentation | no |
 | **16** | Creating a world makes the server put together and compress its table of block states on its thread, 12 to 16 ms at a stretch **[M4]**. What SW2 had found, building the generator there, is gone, for loading as well | 12 to 16 ms in one tick for each new world, said in the documentation | **the 5 ms, for creating** |
+| **20** | **New:** `World::delete` does not know a world the server has begun and could not finish, such as one whose generator does not exist. Its folder with `soulshale-unfinished-world` stays | the answer names the folder; `create` under this name uses it again | no |
 
 The numbers are those of the first plan. **Gone with beta.40:** 1 (1,024 different worlds per run), 5 (joining into a missing world), 9 (converting a format runs beside the tick, so `import` takes such a folder) **[R]**, 8 (`separate-values = true` in `plugin.toml` asks for own values per world, `world_flag::SEPARATE_VALUES` tells whether they are in force), 11 and 13 (`WORLD_LOAD_FAILED` and `WORLD_UNLOAD_FAILED` with the reason), 12 (a name bound to its environment), 14 (`merge_nbt` sets a respawn point) and the missing sentence about moved folders. So are 2 and 17 (unloading that waits for the disk), 18 (`create` in the tick of `unload`) and 19 (copies of worlds whose files name the dimension after them), tried again at `fae5b6ce0` (16.2). A consistent state of a loaded world (3) is promised as `worlds.snapshot` for after beta.40. **No limit stops us from building; 16 stops us from promising 5 ms for creating.**
 

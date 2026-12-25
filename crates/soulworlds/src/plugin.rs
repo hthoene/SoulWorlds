@@ -8,18 +8,24 @@ use soulkit_server::sdk::{Concurrent, data_dir};
 use soulkit_server::{Kit, Wake};
 use soulworlds_commands::{COMMANDS, Seen};
 
-use crate::handler;
+use crate::works::Works;
 use crate::worlds::Worlds;
+use crate::{handler, opened};
 
 /// The plugin while it is loaded.
 #[derive(Debug)]
 pub struct SoulWorlds {
     pub(crate) worlds: Worlds,
+    pub(crate) works: Works,
 }
 
 impl ConcurrentPlugin for SoulWorlds {
+    /// Only so can worlds be opened before the first player joins.
+    const EXCLUSIVE_LIFECYCLE: bool = true;
+
     fn load(load: &mut Load<Self, Concurrent>) -> Result<Self> {
         let mut wake = Wake::default();
+        opened::register(load)?;
         handler::register(load, &mut wake)?;
         let (worlds, problems) = Worlds::open(data_dir()?, wake);
         let settings = Arc::clone(&worlds.view().settings);
@@ -28,9 +34,10 @@ impl ConcurrentPlugin for SoulWorlds {
         } else {
             Familiar::Without
         };
-        let files = Arc::new(worlds.clone());
+        let works = Works::new(worlds.clone());
+        let (known, files) = (worlds.clone(), Arc::new(works.clone()));
         let seen = move |_| Seen {
-            view: files.view(),
+            view: known.view(),
             files: Arc::clone(&files) as _,
         };
         let kit = Kit::with("soulworlds", COMMANDS, seen, |effect, _| match effect {});
@@ -40,7 +47,13 @@ impl ConcurrentPlugin for SoulWorlds {
         worlds.speak_with(kit.texts());
         kit.log(&problems);
         kit.load(load)?;
-        Ok(Self { worlds })
+        #[cfg(feature = "trial")]
+        crate::trial::register(load)?;
+        Ok(Self { worlds, works })
+    }
+
+    fn enable(&self, ctx: &Ctx<'_>) -> Result<()> {
+        self.works.start(ctx)
     }
 
     fn disable(&self, _: &Ctx<'_>) -> Result<()> {

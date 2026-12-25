@@ -6,7 +6,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use soulkit::command::Sender;
 use soulkit::files::Problem;
+use soulkit::message::Message;
 use soulkit::state::Follow as _;
 use soulkit_server::{Soon, Texts, Wait, Wake};
 use soulworlds_core::store::{Configured, FILE, Files, Known, Renewed};
@@ -66,7 +68,6 @@ impl Worlds {
 
     /// Changes the worlds, from any thread. `edit` gets the newest ones and must neither call the
     /// server nor change them another time. The file follows within a second.
-    #[allow(dead_code, reason = "the first operation on worlds changes them")]
     pub fn change<R>(&self, edit: impl FnOnce(&mut View) -> R) -> R {
         let result = self.known.change(edit);
         self.saving.ask();
@@ -74,10 +75,6 @@ impl Worlds {
     }
 
     /// Writes what has changed. When this returns, it is on the disk. Beside the tick only.
-    #[allow(
-        dead_code,
-        reason = "the first operation on worlds needs it on the disk"
-    )]
     pub fn save(&self) -> io::Result<()> {
         self.known.save()
     }
@@ -93,6 +90,20 @@ impl Worlds {
         let settings = &self.view().settings;
         texts.use_palette(settings.colors.palette());
         texts.use_name(&settings.messages.prefix);
+    }
+
+    /// Tells somebody something; what is for no player goes to the log.
+    pub fn tell(&self, to: Sender, what: Message) {
+        if let Some(texts) = self.texts.get() {
+            texts.send(to, vec![what]);
+        }
+    }
+
+    /// Writes problems to the log.
+    pub fn log(&self, problems: &[Problem]) {
+        if let Some(texts) = self.texts.get() {
+            texts.log(problems);
+        }
     }
 
     fn look_again(&self) {
