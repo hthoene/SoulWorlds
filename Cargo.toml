@@ -23,6 +23,9 @@ alloc-counter = { git = "https://github.com/hthoene/SoulKit", rev = "604defa8d02
 # Changes single values in a file and leaves comments, order and what we do not know as they are.
 # From the makers of the parser SoulKit reads settings with, on the same parts.
 toml_edit = { version = "0.25.22", default-features = false, features = ["parse", "display"] }
+# Reads the packed files of a world before it is opened. The implementation in Rust, so it builds for
+# WASM as well.
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 # The filter of lists takes regular expressions, as the original does. This one needs no tables, runs in
 # linear time and is bounded in size, so nobody can hold up a thread with an expression.
 regex-lite = { version = "0.1", default-features = false, features = ["std", "string"] }

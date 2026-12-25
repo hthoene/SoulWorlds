@@ -12,6 +12,7 @@ publish.workspace = true
 bench = false
 
 [dependencies]
+flate2.workspace = true
 soulkit = { workspace = true, features = ["config", "folders", "state"] }
 toml_edit.workspace = true
 

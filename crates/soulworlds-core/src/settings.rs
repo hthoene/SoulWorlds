@@ -1,7 +1,7 @@
 //! The settings of `config.toml`. A new one is an entry here; the file, its comments, its checks and
 //! the defaults come from that.
 
-use soulkit::config::{Choice, Colors, List, Rule, Section, Switch, Value, Whole};
+use soulkit::config::{Choice, Colors, List, Rule, Section, Switch, Text, Value, Whole};
 use soulkit::files::Problem;
 use soulkit::message::Message;
 use soulkit::{message_settings, settings};
@@ -9,8 +9,8 @@ use soulkit::{message_settings, settings};
 /// The name of the file.
 pub const FILE: &str = "config.toml";
 
-/// The tables whose settings count from the next start on.
-const AT_START: &[&str] = &["commands"];
+/// The settings that count from the next start on, alone or with their whole table.
+const AT_START: &[(&str, Option<&str>)] = &[("commands", None), ("world", Some("wait-for-worlds"))];
 
 settings! {
     /// SoulWorlds' settings. A wrong value is reported with its line, and its default stays in force.
@@ -53,14 +53,6 @@ settings! {
         use_confirm_otp: bool = true => Switch,
         /// How many seconds a question waits for its answer.
         confirm_timeout: u32 = 30 => Whole(1, 3600),
-    }
-}
-
-settings! {
-    /// What holds for all worlds.
-    pub struct Worlds {
-        /// Whether players need soulworlds.access.<world> to go to a world.
-        enforce_access: bool = false => Switch,
     }
 }
 
@@ -179,6 +171,26 @@ settings! {
     }
 }
 
+settings! {
+    /// How worlds become known and are worked on, and who may go there.
+    pub struct Worlds {
+        /// Whether players need soulworlds.access.<world> to go to a world.
+        enforce_access: bool = false => Switch,
+        /// Whether the main world, its Nether and its End are known from the start.
+        auto_import_default_worlds: bool = true => Switch,
+        /// Whether worlds other plugins or the server's own settings load become known by themselves.
+        auto_import_3rd_party_worlds: bool = true => Switch,
+        /// Worlds of other plugins that never become known by themselves, by name or key. * stands for
+        /// anything, such as ["plot_*"].
+        auto_import_ignore: Vec<String> = Vec::new() => List(Text, 1000),
+        /// How many worlds are made beside each other. Further ones wait.
+        create_limit_at_once: u32 = 1 => Whole(1, 16),
+        /// Whether nobody can join until all worlds are loaded that are loaded at the start. Without it
+        /// the server opens as soon as the main world is there, and the others follow.
+        wait_for_worlds: bool = false => Switch,
+    }
+}
+
 message_settings! {
     pub struct Messages for "SoulWorlds" {}
 }
@@ -270,8 +282,12 @@ pub(crate) fn waiting(at_start: &Settings, now: &Settings) -> Vec<String> {
     let differ = both.filter(|(before, now)| before != now);
     let keys = differ.map(|(_, now)| now.key);
     keys.filter(|key| {
-        let table = key.split_once('.').map(|(table, _)| table);
-        table.is_some_and(|table| AT_START.contains(&table))
+        key.split_once('.').is_some_and(|(table, name)| {
+            let is_meant = |(its, only): &(&str, Option<&str>)| {
+                *its == table && only.is_none_or(|only| only == name)
+            };
+            AT_START.iter().any(is_meant)
+        })
     })
     .collect()
 }

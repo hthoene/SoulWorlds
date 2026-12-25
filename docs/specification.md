@@ -169,7 +169,7 @@ The original's commands begin with `mv`, short for its name. Ours are not named 
 
 - Takes a world whose folder is there but which has no entry: copied from another server, downloaded, or removed with `remove`. The folder is either at the world's place (section 3) or, as downloads come, `<name>/` in the server's folder.
 - **Before it is opened, the folder is looked at beside the tick:** is there a world, of which environment, from which Minecraft version, in which format, with which generator? What was typed and what is there must agree; the original only warns in its documentation that bad things happen otherwise [C]. `--skip-folder-check` skips this.
-- A world older than the server can read is refused with the way to upgrade it. If it is in another format than the server's and would be converted while opening, the answer says how large it is and that it has to be converted at a start, not while people play. Nothing is converted inside a tick.
+- A world older than the server can read is refused with the way to upgrade it. If it is in another format than the server's, the server converts it while opening, beside the tick; the world comes once that has ended.
 - Player data inside the folder are not used by the server. `/worlds inventories playerdata import` takes them over (14.8).
 - A folder copied from this very server has the identity of its original; SoulWorlds gives the copy a new one before it is opened, otherwise the server refuses it.
 
@@ -847,7 +847,7 @@ After the rules all our plugins share: list and data of worlds, properties, crea
 | Operation | Beside the tick | In the tick | Goal per tick | Soulshale today |
 |---|---|---|---|---|
 | **Create** | search of the spawn, first chunks, files | registering the world | 2 ms | preparing runs on threads of its own; one table that is written for each new world does not and takes 12 to 16 ms |
-| **Import, load** | look at the folder, read spawn and settings | registering | 2 ms | 1.5 ms. **A conversion of the format would run in the tick;** 4.2 excludes it |
+| **Import, load** | look at the folder, read spawn and settings | registering | 2 ms | 1.5 ms. The server converts formats beside the tick |
 | **Unload** | writing the chunks | taking the world out | 5 ms | 1.4 to 2.8 ms; the world is written while the ticks go on, also on a slow disk |
 | **Clone** | copying | hand-out of a consistent state | 2 ms | **no way to get one from a loaded world:** 5.2 |
 | **Regenerate** | the same as unload and create | renaming the folder; registering | as these | |
