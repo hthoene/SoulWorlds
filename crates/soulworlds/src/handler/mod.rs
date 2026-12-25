@@ -4,10 +4,12 @@ mod advancements;
 mod arriving;
 mod beings;
 mod fighting;
+mod filling;
 mod healing;
 mod hunger;
 mod lighting;
 mod links;
+mod portals;
 mod teleports;
 mod weather;
 
@@ -28,10 +30,12 @@ const TOPICS: &[Register] = &[
     arriving::register,
     beings::register,
     fighting::register,
+    filling::register,
     healing::register,
     hunger::register,
     lighting::register,
     links::register,
+    portals::register,
     teleports::register,
     weather::register,
 ];

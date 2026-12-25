@@ -7,20 +7,25 @@ use std::time::Duration;
 use soulkit::command::{OnlinePlayer, Sender};
 use soulkit::message::{Message, Tone};
 use soulkit::place::{Footing, Search};
+use soulkit::price::Price;
+use soulkit_server::sdk::abi::entities::effect_flag;
 use soulkit_server::sdk::abi::game_mode;
-use soulkit_server::sdk::{Owner, Player, Uuid, Vec3, World, scheduler};
-use soulkit_server::travel::{self, End, Go, Goal, Journey};
-use soulkit_server::{Paid, trouble};
+use soulkit_server::sdk::{Key as Id, Owner, Player, Uuid, Vec3, World, scheduler};
+use soulkit_server::travel::{End, Go, Goal, Journey};
+use soulkit_server::{Paid, Till, trouble};
 use soulworlds_core::access::{self, Number};
 use soulworlds_core::destination::{Spot, Target};
 use soulworlds_core::name::Key;
 use soulworlds_core::settings::PassengerMode;
 use soulworlds_core::view::View;
 
+use super::boxes::place;
 use super::{Door, Journeys, here, may, platform, riders, unpaid};
 
 /// The server takes no faster motion, in blocks per tick on each axis.
 const FASTEST: f64 = 10.0;
+/// How long the picture sways each time. The journey reminds of itself every two seconds.
+const SWAY_TICKS: i32 = 60;
 
 /// Somebody who goes, and who has asked for it.
 #[derive(Debug)]
@@ -32,6 +37,23 @@ pub struct Way {
     is_quiet: bool,
     /// Whether the platform of an End is built before, and whether what stood there drops.
     platform: Option<bool>,
+    /// What a portal of a world wants besides.
+    toll: Toll,
+}
+
+/// What a portal of a world wants for a way through it.
+#[derive(Debug, Default)]
+pub struct Toll {
+    /// The portal.
+    pub name: Box<str>,
+    /// What it costs.
+    pub price: Option<Price>,
+    /// Whether everybody and everything on the same vehicle comes along. They have been asked for.
+    pub is_together: bool,
+    /// Whether the picture sways while it takes its time.
+    pub sways: bool,
+    /// What the player is told there.
+    pub greeting: Option<Message>,
 }
 
 /// All who go because of one command. When the last way is over, whoever has sent several is told
@@ -47,7 +69,8 @@ pub struct Tally {
 /// What a way has come to so far.
 #[derive(Debug, Default)]
 struct Stake {
-    paid: Option<Paid>,
+    /// With what it was, in words.
+    paid: Vec<(Paid, Message)>,
     /// Why it was stopped.
     why: Option<Message>,
     /// Whether a vehicle or riders come along.
@@ -76,6 +99,7 @@ impl Way {
             tally,
             is_quiet: false,
             platform: None,
+            toll: Toll::default(),
         }
     }
 
@@ -83,6 +107,12 @@ impl Way {
     pub const fn through_portal(mut self) -> Self {
         self.is_quiet = true;
         self
+    }
+
+    /// The same through a portal of a world.
+    pub fn for_toll(mut self, toll: Toll) -> Self {
+        self.toll = toll;
+        self.through_portal()
     }
 
     /// They arrive on the platform of an End.
@@ -143,19 +173,24 @@ impl Journeys {
             // It is about them and not about the one who would go.
             return self.tell(way.asker, why.message().tone(Tone::Error));
         }
-        let price = match self.could_go(way.player.id, to) {
-            Ok(price) => price,
+        let fee = match self.could_go(way.player.id, to) {
+            Ok(fee) => fee,
             Err(why) => return self.refuse(&way, why),
         };
-        let Some((price, till)) = price.zip(self.0.till.get().cloned()) else {
+        let prices: Vec<_> = fee.into_iter().chain(way.toll.price.clone()).collect();
+        let till = self.0.till.get().filter(|_| !prices.is_empty());
+        let Some(till) = till.cloned() else {
             return self.begin(way, target, is_unsafe);
         };
         let me = self.clone();
         let asked = scheduler::run_on(Owner::of_entity(way.uuid()), 0, move |ctx| {
-            match till.check(ctx, way.player.id, &price) {
-                Ok(()) => me.begin(way, target, is_unsafe),
-                Err(why) => me.refuse(&way, unpaid(&till, why, &price)),
+            for price in &prices {
+                if let Err(why) = till.check(ctx, way.player.id, price) {
+                    me.refuse(&way, unpaid(&till, why, price));
+                    return Ok(());
+                }
             }
+            me.begin(way, target, is_unsafe);
             Ok(())
         });
         if let Err(error) = asked {
@@ -207,13 +242,13 @@ impl Journeys {
             journey
         };
         let (me, world, mine) = (self.clone(), target.world.clone(), stake.clone());
-        let platform = way.platform;
+        let (platform, going) = (way.platform, Arc::clone(&way));
         let journey = journey.last(move |go| {
             let Some((there, drops)) = me.open_door(&world).zip(platform) else {
-                return me.board(id, &world, number, mine, go);
+                return me.board(&going, &world, number, mine, go);
             };
             let built = platform::prepare(there, drops, move || {
-                me.board(id, &world, number, mine, go);
+                me.board(&going, &world, number, mine, go);
             });
             if let Err(error) = built {
                 trouble::note("building the platform of an End", &error);
@@ -264,30 +299,20 @@ impl Journeys {
                 },
             }
         };
-        let place = match target.spot {
-            Spot::Spawn { .. } => travel::Place::Spawn,
-            Spot::At {
-                at: [x, y, z],
-                pitch,
-                yaw,
-            } => travel::Place::At {
-                x,
-                y: Some(y),
-                z,
-                yaw,
-                pitch,
-            },
-        };
         let goal = Goal {
             world: target.world.to_string().into(),
-            place,
+            place: place(target),
             search,
         };
         let (texts, uuid) = (self.0.worlds.texts().cloned(), way.uuid());
         let line = Message::new("travel.slow").arg(access::name(view, &target.world));
+        let sways = way.toll.sways;
         let journey = Journey::new(way.player.id, goal)
             .at_most(Duration::from_secs(set.wait_at_most.into()))
             .slow(move || {
+                if sways {
+                    sway(uuid);
+                }
                 if let Some(texts) = &texts {
                     // They have just left.
                     let _ = Player::new(uuid).action_bar(texts.text(&line, Some(uuid)));
@@ -301,8 +326,8 @@ impl Journeys {
 
     /// The last look right before the step: whether they still may, then the fee, then what they
     /// ride.
-    fn board(&self, player: u128, to: &Key, number: Number, stake: Shared, go: Go) {
-        let view = self.view();
+    fn board(&self, way: &Way, to: &Key, number: Number, stake: Shared, go: Go) {
+        let (player, view) = (way.player.id, self.view());
         let Some(from) = here(&view, player).map(|here| here.world) else {
             return;
         };
@@ -314,15 +339,22 @@ impl Journeys {
             Ok(terms) => terms,
             Err(why) => return stake.stop(why.message(), go),
         };
-        let mode = view.settings.teleport.passenger_mode;
-        let (me, mine, is_same) = (self.clone(), stake.clone(), from == *to);
+        let is_together = way.toll.is_together;
+        let mode = if is_together {
+            PassengerMode::RetainAll
+        } else {
+            view.settings.teleport.passenger_mode
+        };
+        let (me, mine) = (self.clone(), stake.clone());
+        // Within a world nobody has to be asked, and through a portal everybody has been.
+        let keeps_players = is_together || from == *to;
         let mount = move |go: Go| {
             let leave = move |carries| {
                 mine.lock().carries = carries;
                 me.underway().let_go(player, number);
                 if !go.on() {
                     // It has ended meanwhile, perhaps before the price was noted here.
-                    let paid = mine.lock().paid.take();
+                    let paid = std::mem::take(&mut mine.lock().paid);
                     drop(paid);
                 }
             };
@@ -331,37 +363,40 @@ impl Journeys {
             }
             let uuid = Uuid::from_u128(player);
             let asked = scheduler::run_on(Owner::of_entity(uuid), 0, move |ctx| {
-                leave(riders::part(ctx, uuid, mode, is_same)?);
+                leave(riders::part(ctx, uuid, mode, keeps_players)?);
                 Ok(())
             });
             if let Err(error) = asked {
                 trouble::note("letting a player go", &error);
             }
         };
-        let Some((price, till)) = terms.fee.zip(self.0.till.get().cloned()) else {
-            return mount(go);
-        };
-        let what = format!("entry to {}", access::name(&view, to));
-        let shown = price.clone();
-        let bank = till.clone();
-        till.charge(player, &price, &what, move |paid| match paid {
-            Ok(paid) => {
-                stake.lock().paid = Some(paid);
-                mount(go);
-            }
-            Err(why) => stake.stop(unpaid(&bank, why, &shown), go),
-        });
+        let mut prices = Vec::new();
+        // The last one is taken first.
+        if let Some(price) = way.toll.price.clone() {
+            prices.push((price, format!("the portal {}", way.toll.name)));
+        }
+        if let Some(fee) = terms.fee {
+            prices.push((fee, format!("entry to {}", access::name(&view, to))));
+        }
+        match self.0.till.get().cloned() {
+            Some(till) => charge(&till, player, prices, stake, go, mount),
+            None => mount(go),
+        }
     }
 
     fn ended(&self, way: &Way, target: &Target, name: &str, end: End, stake: Stake) {
         let Stake { paid, why, .. } = stake;
         let why = match end {
             End::Arrived(_) => {
-                let has_paid = paid.map(Paid::done).is_some();
+                let paid = paid.into_iter().map(|(paid, what)| {
+                    paid.done();
+                    what
+                });
+                let paid = paid.collect();
                 if let Some(motion) = target.thrown {
                     throw(way.uuid(), motion);
                 }
-                return self.arrived(way, target, name, has_paid);
+                return self.arrived(way, name, paid);
             }
             End::Stopped if why.is_some() => why,
             // Turned back, because the world is about to go.
@@ -381,7 +416,7 @@ impl Journeys {
         }
     }
 
-    fn arrived(&self, way: &Way, target: &Target, name: &str, has_paid: bool) {
+    fn arrived(&self, way: &Way, name: &str, paid: Vec<Message>) {
         way.tally.there.fetch_add(1, Ordering::Relaxed);
         let player = Sender::Player(way.player.id);
         let line = if way.is_own() {
@@ -400,17 +435,52 @@ impl Journeys {
         if !way.is_quiet {
             self.tell(player, line);
         }
-        let view = self.view();
-        let price = view
-            .get(&target.world)
-            .and_then(|world| access::fee(&world.entry));
-        if let Some((price, till)) = price.filter(|_| has_paid).zip(self.0.till.get()) {
-            self.tell(player, Message::new("travel.paid").arg(till.shown(&price)));
+        if let Some(greeting) = way.toll.greeting.clone() {
+            self.tell(player, greeting);
+        }
+        for what in paid {
+            self.tell(player, Message::new("travel.paid").arg(what));
         }
         if !way.is_own() && way.tally.all == 1 {
             let line = Message::new("travel.arrived.other");
             self.tell(way.asker, line.arg(&*way.player.name).arg(name));
         }
+    }
+}
+
+/// Takes these prices from somebody, the last one first, and goes on once all are paid. If one
+/// cannot be, the others go back.
+fn charge(
+    till: &Till,
+    player: u128,
+    mut prices: Vec<(Price, String)>,
+    stake: Shared,
+    go: Go,
+    then: impl FnOnce(Go) + Send + 'static,
+) {
+    let Some((price, what)) = prices.pop() else {
+        return then(go);
+    };
+    let (bank, shown) = (till.clone(), price.clone());
+    till.charge(player, &price, &what, move |paid| match paid {
+        Ok(paid) => {
+            let what = bank.shown(&shown);
+            stake.lock().paid.push((paid, what));
+            charge(&bank, player, prices, stake, go, then);
+        }
+        Err(why) => stake.stop(unpaid(&bank, why, &shown), go),
+    });
+}
+
+/// Lets the picture of a player sway until this is called again, as in a Nether portal.
+fn sway(player: Uuid) {
+    let asked = scheduler::run_on(Owner::of_entity(player), 0, move |ctx| {
+        let flags = effect_flag::HIDE_PARTICLES | effect_flag::HIDE_ICON;
+        let nausea = Id::of("minecraft:nausea")?;
+        ctx.entity(player).add_effect(nausea, SWAY_TICKS, 0, flags)
+    });
+    if let Err(error) = asked {
+        trouble::note("making the picture of a player sway", &error);
     }
 }
 

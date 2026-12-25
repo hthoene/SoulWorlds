@@ -57,14 +57,23 @@ pub fn status(status: &Status) -> Message {
     }
 }
 
+/// A value for people.
+pub fn text(value: String) -> Message {
+    if value.is_empty() {
+        Message::new("modify.value.none")
+    } else {
+        Message::text(value)
+    }
+    .tone(Tone::Value)
+}
+
 /// The value of a property for people.
 pub fn value(property: &Property<Properties>, entry: &Entry) -> Message {
     let value = property.get(&entry.properties);
-    if value.is_empty() {
-        Message::new("modify.value.none")
-    } else if value != UNSET {
-        Message::text(value)
-    } else if property.is_called("scale") {
+    if value != UNSET {
+        return text(value);
+    }
+    if property.is_called("scale") {
         Message::text(entry.scale().to_string())
     } else {
         Message::new("modify.value.server")

@@ -9,7 +9,6 @@ use soulkit::price::Price;
 use crate::name::Key;
 use crate::view::View;
 use crate::world::Entry;
-use crate::world::property::Currency;
 
 /// Followed by the name of a world: may go there, if `world.enforce-access` asks for it.
 pub const ACCESS: &str = "soulworlds.access";
@@ -115,22 +114,8 @@ pub fn terms(view: &View, from: &Key, to: &Key, may: May<'_>) -> Result<Terms, R
 /// What coming into a world costs those who are not exempt.
 pub fn fee(world: &Entry) -> Option<Price> {
     let access = &world.properties.access;
-    let amount = access.entryfee_amount;
-    if !access.entryfee_enabled || amount <= 0.0 {
-        return None;
-    }
-    Some(match &access.entryfee_currency {
-        Currency::Money => Price::Money(amount),
-        Currency::Item(item) => Price::Items {
-            item: item.to_string(),
-            #[allow(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "it is above 0, and a cast to a smaller number stops at its limits"
-            )]
-            count: amount.ceil() as u32,
-        },
-    })
+    let is_asked = access.entryfee_enabled;
+    is_asked.then(|| access.entryfee_currency.price(access.entryfee_amount))?
 }
 
 /// Who is on the way to which world. A place is taken as soon as somebody sets out, so two do not

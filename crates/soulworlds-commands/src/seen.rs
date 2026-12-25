@@ -7,6 +7,7 @@ use soulkit::command::{OnlinePlayer, Sender};
 use soulkit::message::Message;
 use soulworlds_core::destination::{Place, Read};
 use soulworlds_core::name::Key;
+use soulworlds_core::portal::{Portal, Selected};
 use soulworlds_core::rule::Purge;
 use soulworlds_core::rule::border::Border;
 use soulworlds_core::rule::game::GameRule;
@@ -25,6 +26,8 @@ pub struct Seen {
     pub server: Arc<dyn Server>,
     /// Taking players somewhere.
     pub travel: Arc<dyn Travel>,
+    /// What players do with portals.
+    pub portals: Arc<dyn Portals>,
 }
 
 /// The worlds in force and the server around them. Nothing here waits for a file or a world.
@@ -82,6 +85,28 @@ pub trait Travel: Send + Sync {
 
     /// Makes a place the spawn of its world.
     fn set_spawn(&self, place: Place, asker: Sender);
+}
+
+/// What players do with portals, as long as they are in the game.
+pub trait Portals: Send + Sync {
+    /// The box a player has selected, or why there is none.
+    fn selected(&self, player: u128) -> Result<Selected, Message>;
+
+    /// Gives a player the tool for that, and answers how it works.
+    fn give_wand(&self, player: u128) -> Result<Message, Message>;
+
+    /// The name of the portal a player has chosen, which may be gone by now.
+    fn chosen(&self, player: u128) -> Option<String>;
+
+    /// Chooses one, and shows where it is if a plugin for selections is there.
+    fn choose(&self, player: u128, portal: &Portal);
+
+    /// Whether portals only tell this player what they are; changes that, without a wish to what it
+    /// is not.
+    fn debug(&self, player: u128, wanted: Option<bool>) -> bool;
+
+    /// Takes out what a portal that is gone was filled with, if its world is loaded.
+    fn clear(&self, portal: &Portal);
 }
 
 /// Who shall go where.

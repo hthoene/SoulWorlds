@@ -64,12 +64,14 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>) -> Result<()> {
     load.on::<event::PlayerTeleport>()
         .priority(Priority::MONITOR)
         .ignore_cancelled()
+        .nested()
         .handle(|_, _, event| {
             let (name, to) = (Player::new(event.player()).name()?, event.to());
             info!("{name} is sent to look at {} {}", to.yaw, to.pitch);
             Ok(())
         })?;
     load.on::<event::PlayerChangeWorld>()
+        .nested()
         .handle(|_, _, event| {
             let name = Player::new(event.player()).name()?;
             let tick = TICKS.load(Ordering::Relaxed);

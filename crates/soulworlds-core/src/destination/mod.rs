@@ -8,6 +8,7 @@ mod cannon;
 mod exact;
 mod place;
 mod player;
+mod portal;
 mod respawn;
 mod world;
 
@@ -57,7 +58,7 @@ pub trait Around {
 /// What reading a destination takes to know.
 #[derive(Clone, Copy)]
 pub struct Reader<'a> {
-    /// The worlds and anchors.
+    /// The worlds, anchors and portals.
     pub view: &'a View,
     /// The key of a loaded world SoulWorlds does not know.
     pub loaded: &'a dyn Fn(&str) -> Option<Key>,
@@ -114,6 +115,8 @@ pub struct Offer<'a> {
     pub worlds: &'a [String],
     /// The anchors.
     pub anchors: &'a [String],
+    /// The portals.
+    pub portals: &'a [String],
     /// Everybody in the game the sender can see.
     pub players: &'a [String],
     /// The block the sender is in.
@@ -126,6 +129,7 @@ pub const KINDS: &[Kind] = &[
     anchor::KIND,
     exact::KIND,
     player::KIND,
+    portal::KIND,
     cannon::KIND,
     respawn::KIND,
 ];
@@ -165,7 +169,7 @@ impl Reader<'_> {
     }
 
     /// The world a text means, also one that is only loaded.
-    fn world(&self, text: &str) -> Result<Key, Message> {
+    pub(crate) fn world(&self, text: &str) -> Result<Key, Message> {
         let known = self.view.find(text).map(|world| world.entry.key.clone());
         known
             .or_else(|| (self.loaded)(text))

@@ -12,20 +12,28 @@ use crate::{Command, SoulWorlds, WORLDS};
 
 arguments! {
     struct Input for SoulWorlds {
-        setting: Setting = Required(OneSetting),
+        setting: Setting = Required(SettingOf("")),
         value: Option<String> = Optional(Words),
     }
 }
 
 pub const COMMAND: Command = Command::new(&["config"], "soulworlds.core.config", |given, _| {
     let Input { setting, value } = Input::read(given)?;
+    Ok(configure(setting, value))
+})
+.within(&WORLDS)
+.text("admin.config")
+.takes(Input::PARAMS);
+
+/// Shows a setting, or sets it.
+pub fn configure(setting: Setting, value: Option<String>) -> Outcome<SoulWorlds> {
     let Some(value) = value else {
         let is = Message::new("admin.config.is")
             .arg(setting.key)
             .arg(setting.value);
-        return Ok(vec![is, Message::text(setting.about)].into());
+        return vec![is, Message::text(setting.about)].into();
     };
-    Ok(Outcome::later(move |caller: &dyn Caller<SoulWorlds>| {
+    Outcome::later(move |caller: &dyn Caller<SoulWorlds>| {
         let set = match caller.own().files.configure(&setting.key, &value) {
             Ok(set) => set,
             Err(problems) => {
@@ -42,28 +50,32 @@ pub const COMMAND: Command = Command::new(&["config"], "soulworlds.core.config",
             lines.push(after_restart(&[setting.key]));
         }
         Ok(lines.into())
-    }))
-})
-.within(&WORLDS)
-.text("admin.config")
-.takes(Input::PARAMS);
+    })
+}
 
-/// A setting by its key.
+/// A setting by its key, which need not begin with this.
 #[derive(Debug)]
-struct OneSetting;
+pub struct SettingOf(pub &'static str);
 
-impl Kind<SoulWorlds> for OneSetting {
+impl Kind<SoulWorlds> for SettingOf {
     type Value = Setting;
 
     fn parse(&self, text: &str, caller: &dyn Caller<SoulWorlds>) -> Result<Setting, Fault> {
         let mut all = settings::all(&caller.own().view.settings).into_iter();
-        let found = all.find(|setting| setting.key.eq_ignore_ascii_case(text));
+        let is_meant = |setting: &Setting| {
+            let short = setting.key.strip_prefix(self.0);
+            short.is_some_and(|short| short.eq_ignore_ascii_case(text))
+                || (short.is_some() && setting.key.eq_ignore_ascii_case(text))
+        };
+        let found = all.find(is_meant);
         found.ok_or_else(|| Fault::new(0..text.len(), Message::new("common.config.unknown-key")))
     }
 
     fn suggest(&self, caller: &dyn Caller<SoulWorlds>, offers: &mut Offers<'_>) {
         for setting in settings::all(&caller.own().view.settings) {
-            offers.add(&setting.key);
+            if let Some(short) = setting.key.strip_prefix(self.0) {
+                offers.add(short);
+            }
         }
     }
 

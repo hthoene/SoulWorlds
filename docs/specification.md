@@ -604,7 +604,8 @@ Part `portals`: boxes in the world that do something with those who enter.
 - **If SoulEdit is there, its selection is used,** the wand then is SoulEdit's [PB]. It is asked for through its placeholder and event; SoulWorlds does not need it.
 - `portal-creation.wand-material`: `wooden_pickaxe`, as in the original's settings; its text says wooden axe.
 - Without a destination the portal does nothing until it has one; the original's page says so in one place and something else in another (21.1).
-- `create` names the volume and asks for a box of more than 100,000 blocks. **[ours]** Names are unique; a portal belongs to one world.
+- Only those who have asked for the wand since they joined select with it; for everybody else it is an ordinary pickaxe. **[ours]** `select` also selects the portal's box in SoulEdit. Only cuboids can become portals.
+- `create` names the volume and asks for a box of more than `portal-creation.ask-above` (100,000) blocks. **[ours]** Names are unique; a portal belongs to one world and is gone with it: a new world of the same name does not take it over (5.5).
 
 ### 13.2 Properties
 
@@ -622,6 +623,8 @@ Part `portals`: boxes in the world that do something with those who enter.
 | `owner` | who made it | only shown |
 | `location` | the selection | `world:x,y,z:x,y,z` or `@selected-region` |
 
+Another `action-type` empties an `action` that does not fit it, and says so. **[ours]**
+
 ### 13.3 What a portal can do
 
 | Type | Parameter | |
@@ -631,16 +634,19 @@ Part `portals`: boxes in the world that do something with those who enter.
 | `server` | name of a server behind a proxy | common on networks |
 
 - **`op:` is not taken over.** It makes the player an operator for the length of a command; a crash or an error in it can leave them one. `console:` does the same job. The import turns `op:` into `console:` only where the command does not depend on the player's place, and names the others.
-- Names of players in commands are inserted as they are: they consist of letters, digits and `_` only. Placeholders of others are put in as one word without line breaks. **[ours]**
+- A player's command runs with their own rights, in the tick after the step. Names of players in commands are inserted as they are: they consist of letters, digits and `_` only. Placeholders of others are put in as one word without line breaks. **[ours]**
 
 ### 13.4 Entering
 
-- A player is in the portal as soon as the feet are in a block of the box. It works once when entering, not again while standing in it; `portal-cooldown` (1000 ms) between two journeys.
+- A player is in the portal as soon as the feet are in a block of the box, and whoever flies through it within a tick has entered it as well. It works once when entering, not again while standing in it, and not for those who arrive in it by a teleport; `portal-cooldown` (1000 ms) between two journeys.
 - `portal-usage.enforce-portal-access` (on): `soulworlds.portal.access.<portal>` is needed, and the rules of section 9 for the world behind it [PP]. Without the right nothing happens but a message **[O10]** (`send-no-permission-messages`).
-- `teleport-vehicles` (off): a vehicle goes with everybody in it. `teleport-entities` (off): living beings, too, if the portal allows it.
-- **Filling:** water, lava, or the purple blocks of Nether portals; buckets and flint and steel work inside for those with `soulworlds.portal.fill.<portal>` (`bucket-filling`). `portals-default-to-nether` (off) lets a filled portal without a use behave as Vanilla's. `nether-animation` shows the swaying picture before the journey.
-- `frame-materials` (all) limits what a frame may be made of. `clear-on-remove` (off) removes the purple blocks with the portal.
-- `use-on-move` exists in the original to save time; here following costs nothing while no loaded world has a portal, so the setting is read and does nothing.
+- **The price** of the portal and the fee of the world behind it are both taken, right before the step; if one cannot be paid, or nothing comes of the journey, nothing is lost.
+- **Who has to stay** although nothing is below the portal is put on safe ground beside it, as at an End portal (12.4). **[ours]**
+- `teleport-vehicles` (off): a vehicle goes with everybody in it. Everybody needs the right for the portal and the world, and nobody goes if one of them may not. The price is that of who steers; if others on it would have to pay as well, all stay. Off: nothing happens to who rides. **[ours]**
+- `teleport-entities` (off): living beings, too, if the portal has `teleport-non-players`; vehicles without players likewise with `teleport-vehicles`. They are looked for four times a second, nobody asks them for rights or money, and they only go to worlds that are loaded. Items and arrows stay. **[ours]**
+- **Filling:** water, lava, or the purple blocks of Nether portals; buckets and flint and steel work inside for those with `soulworlds.portal.fill.<portal>` (`bucket-filling`), and an empty bucket takes the filling out again. Buckets stay as they are. It takes the place of air, fluids and fire only, water and lava do not run out, and purple blocks need no frame. While a portal is filled with purple blocks, fences and the like right above, below or beside it keep their shape when the block next to them changes: the server tells only of the change as a whole. `portals-default-to-nether` (off) lets a filled portal without a use behave as Vanilla's. `nether-animation` shows the swaying picture before the journey.
+- `frame-materials` (all) limits what the block of the frame may be that is clicked. `clear-on-remove` (off) removes the purple blocks with the portal.
+- `use-on-move` exists in the original to save time; here following costs nothing while no loaded world has a portal, so there is no such setting (16.4).
 - A portal in a world that is not loaded stays in the list, as in the original [PD].
 
 ## 14. Inventories per group of worlds
@@ -784,7 +790,7 @@ Section and name are the original's [CF] [PF] [NF] [IF]; sections of the add-ons
 | `netherportals` | `portal-auto-link-when` (`_nether`, `_the_end`), `handle-end-exit-respawn` (yes), `bounceback` (yes), `teleport-entities` (yes), `send-disabled-portal-message` (yes), `send-no-destination-message` (yes), `end-platform-drop-blocks` (yes) |
 | `inventories` | `share-handling`: `enable-bypass-permissions` (no), `enable-gamemode-share-handling` (no), `default-ungrouped-worlds` (no), `use-optionals-for-ungrouped-worlds` (yes), `active-optional-shares` (none); `sharables`: `reset-last-location-on-death` (no), `apply-last-location-for-all-teleports` (yes) |
 
-**Ours besides:** `commands.short-names` (yes), `.extra-names` (none); `world.create-limit-at-once` (1), `.auto-import-ignore` (none), `.wait-for-worlds` (no), `.most-loaded` (0), and the defaults of `unload-empty-after` (0) and `load-on-visit` (`auto`); `teleport.check-exact` (no), `.wait-at-most` (20 s); `spawn.wait-on-join` (5 s); `deleted-worlds.keep-for` (24 h), `.at-most` (20 GB); `files.copy-speed` (200 MB/s); `limits.tick-time` (2 ms); `colors`; `parts`.
+**Ours besides:** `commands.short-names` (yes), `.extra-names` (none); `world.create-limit-at-once` (1), `.auto-import-ignore` (none), `.wait-for-worlds` (no), `.most-loaded` (0), and the defaults of `unload-empty-after` (0) and `load-on-visit` (`auto`); `teleport.check-exact` (no), `.wait-at-most` (20 s); `spawn.wait-on-join` (5 s); `deleted-worlds.keep-for` (24 h), `.at-most` (20 GB); `files.copy-speed` (200 MB/s); `limits.tick-time` (2 ms); `portals.portal-creation.ask-above` (100,000); `colors`; `parts`.
 
 ### 16.4 Not taken over
 
@@ -966,6 +972,10 @@ Whether the goals can be met depends partly on Soulshale (18.1). They count for 
 | The horizontal search radius ends at 16 | speed: more would load dozens of chunks for one journey |
 | `teleport.wait-at-most` | addition: a journey that hangs ends some time |
 | Portals' `op:` is not taken over | safety: a crash could leave operators behind |
+| The box for a portal is selected only by those who have asked for the wand | otherwise every wooden pickaxe would stop working for operators |
+| All on a vehicle need the rights for a portal, and none of the others may have to pay | otherwise it would be a way around access and price |
+| Whoever a portal does not take is put beside it if they would fall | loss of items |
+| Another `action-type` empties an action that does not fit | a place is no command; it would only fail when somebody enters |
 | `purge` spares beings with a name, tamed ones, and those that carry something of a player | loss of data; a switch includes them |
 | Joining into a world that is not loaded | loss of items: the server would put players at the same place of another world, perhaps into rock |
 | `unload-empty-after`, `load-on-visit`, `view-distance`, `simulation-distance`, `usage` | additions, off or without effect by default |
@@ -1025,7 +1035,7 @@ On 2026-12-24, from outside, with scripted players and by reading files the orig
 | **O13** | Files | names and structure as used in 16.5; new worlds have `allow-flight: false` | 6, 16.5 |
 | **O14** | Lists and colours | as in 2.6; `info` has four pages in the order key, names, id, mode, difficulty, spawn, respawn world; beds, anchors, seed, kind, biome, generator; structures, loading, fee, scale, weather, flight, advancements; healing, hunger, fighting, portals, limit, blacklist | 2.6, 6 |
 
-**Not seen** and still assumptions: everything marked **[A]**; safe places of kinds other than `e:`; sign portals; several groups with overlapping shares; money as currency; vehicles and beings in portals. The architecture plan names the runs that settle them.
+**Not seen** and still assumptions: everything marked **[A]**; safe places of kinds other than `e:`; sign portals; several groups with overlapping shares; money as currency; vehicles and beings in portals, whose rules in 13.4 are ours. The architecture plan names the runs that settle them.
 
 ## 22. SoulKit, our other plugins and the WASM build
 

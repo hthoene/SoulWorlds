@@ -76,6 +76,7 @@ A destination is one of these:
 - `pl:Kim`: to a player
 - `ca:arena:10,64,-3:-45:90:2`: there, and thrown with this pitch, yaw and speed
 - `r:Kim`, `r:@self`: where somebody respawns
+- `p:exit`, `p:exit:n`: the middle of a portal, perhaps with the direction to look
 
 `/worlds` can also be typed as `/soulworlds`, `/wo`.
 
@@ -106,7 +107,7 @@ Gives the place where you stand, or another one, a name. An anchor with this nam
 
 Tells whether you may go somewhere, and if not, why.
 
-- `destination` – a world, or a destination such as w:arena:n, a:hub, e:arena:10,64,-3, pl:Kim or r:@self
+- `destination` – a world, or a destination such as w:arena:n, a:hub, e:arena:10,64,-3, pl:Kim, p:exit or r:@self
 - Permission: `soulworlds.core.check`
 - Only for players in the game
 
@@ -132,7 +133,7 @@ Takes you or others to a world or another destination.
 
 - Also: `/worlds teleport`, `/wtp`
 - `players` – names with commas between them, @a, @s, @p or @r
-- `destination` – a world, or a destination such as w:arena:n, a:hub, e:arena:10,64,-3, pl:Kim or r:@self
+- `destination` – a world, or a destination such as w:arena:n, a:hub, e:arena:10,64,-3, pl:Kim, p:exit or r:@self
 - `--unsafe` – Goes there also if it is not safe.
 - Permission: `soulworlds.teleport.self.w`, depends on the arguments
 
@@ -254,6 +255,93 @@ Takes a link away, so that the names of the worlds count again.
 - `from` – the name, key or alias of a world
 - `--bidirectional`, `-b` – Takes the link back away as well, if there is one.
 - Permission: `soulworlds.netherportals.unlink`
+
+## Portals
+
+Boxes that do something with whoever enters them. `p` is short for `portals`. If SoulEdit is there, its
+selection is used and its wand, else the one of `/worlds portals wand`. [Below](#properties-of-portals)
+is what a portal has besides `location` and `destination`. Without `parts.portals` these commands do not
+exist. Portals are in `plugins/soulworlds/portals.toml`.
+
+`/worlds` can also be typed as `/soulworlds`, `/wo`.
+
+### `/worlds portals config <setting> [value]`
+
+Shows or sets a setting of portals.
+
+- Also: `/worlds p config`
+- `setting` – a setting such as messages.prefix
+- `value` – a text up to the end of the line
+- Permission: `soulworlds.portal.config`
+
+### `/worlds portals create <name> [destination]`
+
+Makes the selected box a portal, perhaps with where it leads.
+
+- Also: `/worlds p create`
+- `name` – a name of letters and digits
+- `destination` – a world, or a destination such as w:arena:n, a:hub, e:arena:10,64,-3, pl:Kim, p:exit or r:@self
+- Permission: `soulworlds.portal.create`
+
+### `/worlds portals debug [on]`
+
+Portals tell you what they are instead of working.
+
+- Also: `/worlds p debug`
+- `on` – one of: on, off
+- Permission: `soulworlds.portal.debug`
+
+### `/worlds portals info [portal]`
+
+Shows what is known about a portal, and its properties.
+
+- Also: `/worlds p info`
+- `portal` – the name of a portal
+- Permission: `soulworlds.portal.info`
+
+### `/worlds portals list [which] [number] [--page <page>] [--filter <filter>]`
+
+Lists portals.
+
+- Also: `/worlds p list`
+- `which` – a world, a part of the text, or a regular expression
+- `number` – a whole number from 1 to 100000
+- `--page`, `-p` – Another page of the list. (a whole number from 1 to 100000)
+- `--filter` – Only lines with this in them. (a part of the text, or a regular expression)
+- Permission: `soulworlds.portal.list`
+
+### `/worlds portals modify [portal] <property> <value>`
+
+Changes the portal you have selected, or another one.
+
+- Also: `/worlds p modify`
+- `portal` – the name of a portal
+- `property` – the name of a property
+- `value` – what it shall be; @selected-region is the box you have selected
+- Permission: `soulworlds.portal.modify`
+
+### `/worlds portals remove <portal>`
+
+Takes a portal away. Its blocks stay.
+
+- Also: `/worlds p remove`
+- `portal` – the name of a portal
+- Permission: `soulworlds.portal.remove`
+
+### `/worlds portals select [portal]`
+
+Selects a portal for the next commands, or tells which one is.
+
+- Also: `/worlds p select`
+- `portal` – the name of a portal
+- Permission: `soulworlds.portal.select`
+
+### `/worlds portals wand`
+
+Gives you the tool to select a box.
+
+- Also: `/worlds p wand`
+- Permission: `soulworlds.portal.givewand`
 
 ## Beings
 
@@ -478,6 +566,24 @@ Shows version and origin of SoulWorlds.
 | `spawn-limit` | `@unset` | How many of the kind there may be. @unset: not touched, @bukkit: the server's number. Without effect for misc. |
 
 
+## Properties of portals
+
+`/worlds portals modify [portal] <property> <value>` changes one.
+
+| Property | Default | What it does |
+|---|---|---|
+| `action-type` | `destination` | What happens to whoever enters: "destination" takes them there, "command" runs a command, "server" sends them to another server behind the same proxy. |
+| `action` |  | The destination, the command or the name of the server. Without one nothing happens. A command that begins with console: is run by the console; %player% and %world% stand for the player and their world, and placeholders of other plugins for one word. |
+| `check-destination-safety` | `true` | Whether a safe place is looked for at the destination. Only if safe-teleport is on as well. |
+| `safe-teleport` | `true` | The same; both have to be on. |
+| `teleport-non-players` | `false` | Whether beings and vehicles without players go through as well. The settings teleport-entities and teleport-vehicles say which. |
+| `price` | `0` | How much it costs to go through. |
+| `currency` | `@economy` | What is paid with: @economy for money, or an item such as minecraft:diamond. |
+| `action-success-message` | `@disabled` | What a player is told who has gone through: a text with {player} and {portal}, @disabled for nothing, @default for the usual text, or @@ and a key of the language file. |
+| `no-permission-message` | `@default` | The same for whoever may not use it. |
+| `owner` |  | Whose portal it is. Only shown. |
+
+
 ## Permissions
 
 Operators have all of them, nobody else has any.
@@ -524,10 +630,23 @@ Operators have all of them, nobody else has any.
 | `soulworlds.netherportals.link` | operators | `/worlds netherportals link` |
 | `soulworlds.netherportals.show` | operators | `/worlds netherportals list` |
 | `soulworlds.netherportals.unlink` | operators | `/worlds netherportals unlink` |
+| `soulworlds.portal.access` | operators | With `.<portal>` behind: using this portal, if `portals.portal-usage.enforce-portal-access` is on |
+| `soulworlds.portal.config` | operators | `/worlds portals config` |
+| `soulworlds.portal.create` | operators | `/worlds portals create` |
+| `soulworlds.portal.debug` | operators | `/worlds portals debug` |
+| `soulworlds.portal.exempt` | operators | With `.<portal>` behind: paying nothing for it |
+| `soulworlds.portal.fill` | operators | With `.<portal>` behind: filling it with buckets and flint and steel, and emptying it |
+| `soulworlds.portal.givewand` | operators | `/worlds portals wand` |
+| `soulworlds.portal.info` | operators | `/worlds portals info` |
+| `soulworlds.portal.list` | operators | `/worlds portals list` |
+| `soulworlds.portal.modify` | operators | `/worlds portals modify` |
+| `soulworlds.portal.remove` | operators | `/worlds portals remove` |
+| `soulworlds.portal.select` | operators | `/worlds portals select` |
 | `soulworlds.teleport.other` | operators | The same as `soulworlds.teleport.self` for others |
 | `soulworlds.teleport.other.a` | operators | Sending others to an anchor |
 | `soulworlds.teleport.other.ca` | operators | Sending others to a place and having them thrown from there |
 | `soulworlds.teleport.other.e` | operators | Sending others to a place |
+| `soulworlds.teleport.other.p` | operators | Sending others to a portal |
 | `soulworlds.teleport.other.pl` | operators | Sending others to a player |
 | `soulworlds.teleport.other.r` | operators | Sending others to a respawn point |
 | `soulworlds.teleport.other.w` | operators | Sending others to the spawn of a world |
@@ -535,6 +654,7 @@ Operators have all of them, nobody else has any.
 | `soulworlds.teleport.self.a` | operators | Going to an anchor |
 | `soulworlds.teleport.self.ca` | operators | Going to a place and being thrown from there |
 | `soulworlds.teleport.self.e` | operators | Going to a place |
+| `soulworlds.teleport.self.p` | operators | Going to a portal |
 | `soulworlds.teleport.self.pl` | operators | Going to a player |
 | `soulworlds.teleport.self.r` | operators | Going to a respawn point |
 | `soulworlds.teleport.self.w` | operators | `/worlds tp`, Going to the spawn of a world |
@@ -550,6 +670,7 @@ Whole parts of SoulWorlds. One that is off has no commands and costs nothing. Ta
 | Setting | Default | What it does |
 |---|---|---|
 | `netherportals` | `true` | Links between worlds for Nether and End portals. |
+| `portals` | `true` | Boxes in worlds that do something with whoever enters them. |
 
 ### `[commands]`
 
@@ -645,6 +766,32 @@ How the way out of a Nether portal is found.
 |---|---|---|
 | `use-custom-portal-search` | `false` | Whether custom-portal-search-radius counts. Without it the game's own numbers do: 16 blocks in a Nether and 128 elsewhere. |
 | `custom-portal-search-radius` | `128` | How many blocks around an existing portal is looked for before a new one is built. |
+
+### `[portals.portal-creation]`
+
+How portals are made.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `wand-material` | `"minecraft:wooden_pickaxe"` | With what the two corners are clicked. If SoulEdit is there, its own wand is used. |
+| `bucket-filling` | `true` | Whether buckets and flint and steel fill portals, for those with soulworlds.portal.fill.\<portal>. |
+| `frame-materials` | `[]` | What the block that is clicked while filling may be, such as ["minecraft:obsidian"]. Empty: anything. |
+| `clear-on-remove` | `false` | Whether the purple blocks go when their portal is removed. |
+| `ask-above` | `100000` | With more blocks than this a portal is made only after a question, and not filled. |
+
+### `[portals.portal-usage]`
+
+What happens in portals.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `enforce-portal-access` | `true` | Whether players need soulworlds.portal.access.\<portal>. |
+| `send-no-permission-messages` | `true` | Whether players are told that they may not use a portal. |
+| `portal-cooldown` | `1000` | How many milliseconds after the last portal the next one works. |
+| `portals-default-to-nether` | `false` | Whether a portal that does nothing yet and is filled with purple blocks leads where a Nether portal would lead. |
+| `nether-animation` | `true` | Whether the picture of a player sways while a journey through a portal takes its time. |
+| `teleport-vehicles` | `false` | Whether vehicles go through portals, with everybody in them. Without players only if the portal has teleport-non-players. Without this setting nothing happens to who rides. |
+| `teleport-entities` | `false` | Whether living beings go through portals that have teleport-non-players. |
 
 ### `[limits]`
 

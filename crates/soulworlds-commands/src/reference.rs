@@ -3,19 +3,21 @@
 use std::fmt::Write as _;
 
 use soulkit::testing::Reference;
+use soulworlds_core::portal::Rules;
 use soulworlds_core::settings::Settings;
 use soulworlds_core::world::property::{self, Property, Spawn};
 
 use crate::testing::english;
-use crate::{COMMANDS, Command, admin, being, link, list, modify, rule, travel, world};
+use crate::{COMMANDS, Command, admin, being, link, list, modify, portal, rule, travel, world};
 
 /// The areas of [`COMMANDS`] in the order of the page.
-const AREAS: [(&str, &str, &[&Command]); 8] = [
+const AREAS: [(&str, &str, &[&Command]); 9] = [
     ("Worlds", "", world::COMMANDS),
     ("Travel", TRAVEL, travel::COMMANDS),
     ("Lists", "", list::COMMANDS),
     ("Properties", PROPERTIES, modify::COMMANDS),
     ("Portals between worlds", LINKS, link::COMMANDS),
+    ("Portals", PORTALS, portal::COMMANDS),
     ("Beings", BEINGS, being::COMMANDS),
     ("Rules of the game and border", RULES, rule::COMMANDS),
     ("Administration", "", admin::COMMANDS),
@@ -27,6 +29,12 @@ const LINKS: &str = "\
 Worlds that nobody has linked belong together by their names, such as `arena`, `arena_nether` and
 `arena_the_end`. `np` is short for `netherportals`. Without `parts.netherportals` these commands do not
 exist. Links are in `plugins/soulworlds/links.toml`.";
+
+const PORTALS: &str = "\
+Boxes that do something with whoever enters them. `p` is short for `portals`. If SoulEdit is there, its
+selection is used and its wand, else the one of `/worlds portals wand`. [Below](#properties-of-portals)
+is what a portal has besides `location` and `destination`. Without `parts.portals` these commands do not
+exist. Portals are in `plugins/soulworlds/portals.toml`.";
 
 const BEINGS: &str = "Kinds are `monster`, `animal`, `water_animal`, `water_ambient`, \
 `water_underground_creature`, `ambient`, `axolotl` and `misc`, each with the properties [below](#properties-of-kinds-of-beings).";
@@ -79,6 +87,7 @@ const EXTRA: &[(&str, &str)] = &[
         "Going to a place and being thrown from there",
     ),
     ("soulworlds.teleport.self.r", "Going to a respawn point"),
+    ("soulworlds.teleport.self.p", "Going to a portal"),
     (
         "soulworlds.teleport.other",
         "The same as `soulworlds.teleport.self` for others",
@@ -98,6 +107,19 @@ const EXTRA: &[(&str, &str)] = &[
         "soulworlds.teleport.other.r",
         "Sending others to a respawn point",
     ),
+    ("soulworlds.teleport.other.p", "Sending others to a portal"),
+    (
+        "soulworlds.portal.access",
+        "With `.<portal>` behind: using this portal, if `portals.portal-usage.enforce-portal-access` is on",
+    ),
+    (
+        "soulworlds.portal.exempt",
+        "With `.<portal>` behind: paying nothing for it",
+    ),
+    (
+        "soulworlds.portal.fill",
+        "With `.<portal>` behind: filling it with buckets and flint and steel, and emptying it",
+    ),
 ];
 
 const FINER: &str = "Only with the kind of the destination behind, as below. As long as \
@@ -113,7 +135,8 @@ A destination is one of these:
   yaw can follow; `e:@here` is where the player is
 - `pl:Kim`: to a player
 - `ca:arena:10,64,-3:-45:90:2`: there, and thrown with this pitch, yaw and speed
-- `r:Kim`, `r:@self`: where somebody respawns";
+- `r:Kim`, `r:@self`: where somebody respawns
+- `p:exit`, `p:exit:n`: the middle of a portal, perhaps with the direction to look";
 
 const SETTINGS: &str = "They are in `plugins/soulworlds/config.toml`.";
 
@@ -128,6 +151,19 @@ fn properties() -> String {
 "
     .to_owned();
     rows(&mut table, property::all());
+    table
+}
+
+/// The same of portals.
+fn portals() -> String {
+    let mut table = "\
+`/worlds portals modify [portal] <property> <value>` changes one.
+
+| Property | Default | What it does |
+|---|---|---|
+"
+    .to_owned();
+    rows(&mut table, Rules::PROPERTIES);
     table
 }
 
@@ -172,6 +208,7 @@ fn the_reference_is_up_to_date() {
     }
     page.section("Properties of worlds", &properties());
     page.section("Properties of kinds of beings", &spawning());
+    page.section("Properties of portals", &portals());
     page.section("Permissions", PERMISSIONS);
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     page.permissions(COMMANDS, EXTRA, "soulworlds", format!("{root}/crates"));

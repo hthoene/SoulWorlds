@@ -8,7 +8,7 @@ use crate::view::View;
 use crate::world::Identity;
 
 /// The longest name.
-const LONGEST: usize = 64;
+pub(crate) const LONGEST: usize = 64;
 
 /// A place with a name.
 #[derive(Clone, Debug, PartialEq)]

@@ -29,6 +29,7 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>, wake: &mut Wake<Need>) 
     let players = load
         .on::<PlayerChangeWorld>()
         .priority(Priority::LOWEST)
+        .nested()
         .handle(|plugin, ctx, event| {
             player_comes(plugin, ctx, event.player());
             Ok(())

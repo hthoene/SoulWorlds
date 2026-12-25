@@ -14,6 +14,7 @@ mod list;
 mod look;
 mod modify;
 mod pages;
+mod portal;
 #[cfg(test)]
 mod reference;
 mod rule;
@@ -29,7 +30,8 @@ use soulkit::command::{self, App};
 use soulworlds_core::settings::Parts;
 
 pub use admin::question;
-pub use seen::{AtBorder, Person, Seen, Server, Travel, Trip};
+pub use portal::does as portal_does;
+pub use seen::{AtBorder, Person, Portals, Seen, Server, Travel, Trip};
 pub use travel::{NODES, coordinates};
 
 /// The plugin, as its commands and their argument types see it.
@@ -63,6 +65,7 @@ pub const COMMANDS: command::Commands<SoulWorlds> = &[
     list::COMMANDS,
     modify::COMMANDS,
     link::COMMANDS,
+    portal::COMMANDS,
     being::COMMANDS,
     rule::COMMANDS,
     admin::COMMANDS,
@@ -71,7 +74,10 @@ pub const COMMANDS: command::Commands<SoulWorlds> = &[
 /// An area an operator can switch off, and whether it is on.
 type Part = (&'static [&'static Command], fn(&Parts) -> bool);
 
-const PARTS: &[Part] = &[(link::COMMANDS, |on| on.netherportals)];
+const PARTS: &[Part] = &[
+    (link::COMMANDS, |on| on.netherportals),
+    (portal::COMMANDS, |on| on.portals),
+];
 
 /// Those that are not switched off.
 static IN_USE: RwLock<command::Commands<SoulWorlds>> = RwLock::new(COMMANDS);
@@ -122,8 +128,10 @@ mod tests {
         let mut on = Parts::default();
         assert_eq!(commands(&on).concat().len(), all);
         on.netherportals = false;
+        on.portals = false;
         let without = commands(&on).concat();
-        assert_eq!(without.len(), all - link::COMMANDS.len());
+        let off = link::COMMANDS.len() + portal::COMMANDS.len();
+        assert_eq!(without.len(), all - off);
         assert_eq!(in_use().concat().len(), without.len());
         commands(&Parts::default());
     }
@@ -201,6 +209,13 @@ mod tests {
             "unlink",
             "nether",
             "-b",
+            "p",
+            "exit",
+            "p:exit",
+            "location",
+            "@selected-region",
+            "action",
+            "portal-usage.portal-cooldown",
         ];
         let town = Town::new("random", &["arena", "overworld"]);
         check_random_lines(COMMANDS, &Somebody::player(town.seen()), &words);

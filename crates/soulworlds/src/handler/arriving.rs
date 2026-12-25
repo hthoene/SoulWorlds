@@ -22,8 +22,10 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>, wake: &mut Wake<Need>) 
             plugin.keeper.arrives(ctx, event.player());
             Ok(())
         })?;
+    // Whoever is taken along on a vehicle changes the world within our own call.
     load.on::<PlayerChangeWorld>()
         .priority(Priority::LOWEST)
+        .nested()
         .handle(|plugin, ctx, event| {
             plugin.keeper.arrives(ctx, event.player());
             Ok(())

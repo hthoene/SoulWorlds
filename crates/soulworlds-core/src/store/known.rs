@@ -19,6 +19,7 @@ use super::{versions, worlds};
 use crate::anchor::Anchor;
 use crate::link::Link;
 use crate::named::All;
+use crate::portal::Portal;
 use crate::settings::{self, Settings};
 use crate::view::View;
 use crate::world::Entry;
@@ -50,6 +51,7 @@ pub struct Known<F> {
     file: Mutex<WorldsFile>,
     anchors: Mutex<NamesFile<Anchor>>,
     links: Mutex<NamesFile<Link>>,
+    portals: Mutex<NamesFile<Portal>>,
 }
 
 /// What commands do with the files. All of it touches files, so it belongs into the background.
@@ -67,7 +69,7 @@ pub trait Files: Send + Sync {
 pub struct Renewed {
     /// What is wrong with the settings.
     pub settings: Vec<Problem>,
-    /// What is wrong with the worlds, the anchors and the links.
+    /// What is wrong with the worlds, the anchors, the links and the portals.
     pub worlds: Vec<Problem>,
     /// What is different about worlds.
     pub changes: Vec<Change>,
@@ -100,6 +102,7 @@ impl<F: Follow<View>> Known<F> {
         let (settings, mut problems) = Current::open(folder.join(settings::FILE));
         let mut anchors = NamesFile::new(folder.clone());
         let mut links = NamesFile::new(folder.clone());
+        let mut portals = NamesFile::new(folder.clone());
         let mut file = WorldsFile {
             folder,
             saved: Vec::new(),
@@ -124,6 +127,10 @@ impl<F: Follow<View>> Known<F> {
         let (found, wrong) = links.read();
         view.links = found;
         problems.extend(wrong);
+        let (found, wrong) = portals.read();
+        view.change_portals(|all| *all = found);
+        view.run_portals(view.settings.parts.portals);
+        problems.extend(wrong);
         let known = Self {
             state: State::new(view),
             follow,
@@ -132,6 +139,7 @@ impl<F: Follow<View>> Known<F> {
             file: Mutex::new(file),
             anchors: Mutex::new(anchors),
             links: Mutex::new(links),
+            portals: Mutex::new(portals),
         };
         (known, problems)
     }
@@ -179,28 +187,29 @@ impl<F: Follow<View>> Known<F> {
     pub fn save_names(&self) -> io::Result<()> {
         let view = self.view();
         let anchors = lock(&self.anchors).save(&view.anchors);
-        lock(&self.links).save(&view.links)?;
-        anchors
+        let links = lock(&self.links).save(&view.links);
+        lock(&self.portals).save(view.portals())?;
+        links.and(anchors)
     }
 
     /// Reads one of the files with names again.
     fn renew<T: Kept>(
         &self,
         file: &Mutex<NamesFile<T>>,
-        of: impl Fn(&mut View) -> &mut All<T>,
+        now: impl Fn(&View) -> &All<T>,
+        put: impl FnOnce(&mut View, All<T>),
         renewed: &mut Renewed,
     ) {
         let mut file = lock(file);
         // As for the worlds: what the file does not know yet is not taken back.
-        let now = of(&mut View::clone(&self.view())).clone();
-        if let Err(error) = file.save(&now)
+        if let Err(error) = file.save(now(&self.view()))
             && error.kind() != ErrorKind::InvalidData
         {
             renewed.worlds.push(Problem::failed(T::FILE, &error));
         }
         let (found, problems) = file.read();
         renewed.worlds.extend(problems);
-        self.change(|view| *of(view) = found);
+        self.change(|view| put(view, found));
     }
 
     fn file(&self) -> MutexGuard<'_, WorldsFile> {
@@ -251,8 +260,12 @@ impl<F: Follow<View> + Send + Sync> Files for Known<F> {
         renewed.at_start = settings::waiting(&self.at_start, &settings);
         self.change(|view| view.settings = settings);
         self.renew_worlds(&mut renewed);
-        self.renew(&self.anchors, |view| &mut view.anchors, &mut renewed);
-        self.renew(&self.links, |view| &mut view.links, &mut renewed);
+        let put = |view: &mut View, all| view.anchors = all;
+        self.renew(&self.anchors, |view| &view.anchors, put, &mut renewed);
+        let put = |view: &mut View, all| view.links = all;
+        self.renew(&self.links, |view| &view.links, put, &mut renewed);
+        let put = |view: &mut View, all| view.change_portals(|portals| *portals = all);
+        self.renew(&self.portals, View::portals, put, &mut renewed);
         renewed
     }
 

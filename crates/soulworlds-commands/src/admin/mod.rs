@@ -6,6 +6,7 @@ use crate::Command;
 
 soulkit::area! { Command: config, confirm, debug, help, reload, version }
 
+pub use config::{SettingOf, configure};
 pub use confirm::question;
 
 /// These settings count only from the next start on.

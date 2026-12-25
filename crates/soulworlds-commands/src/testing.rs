@@ -6,9 +6,11 @@ use std::sync::{Arc, Mutex};
 
 use soulkit::command::Sender;
 use soulkit::message::Message;
+use soulkit::pos::BlockBox;
 use soulkit::testing::{English, folder};
 use soulworlds_core::destination::{Place, Read};
 use soulworlds_core::name::{Key, new_world};
+use soulworlds_core::portal::{Portal, Selected};
 use soulworlds_core::rule::Purge;
 use soulworlds_core::rule::border::Border;
 use soulworlds_core::rule::game::GameRule;
@@ -17,7 +19,7 @@ use soulworlds_core::view::{Status, View, WorldNumber};
 use soulworlds_core::work::{Operation, check};
 use soulworlds_core::world::{Entry, Environment};
 
-use crate::{AtBorder, Person, Seen, Server, Travel, Trip};
+use crate::{AtBorder, Person, Portals, Seen, Server, Travel, Trip};
 
 /// The seed that is drawn.
 pub const SEED: i64 = 7;
@@ -31,6 +33,8 @@ pub struct Town {
     told: Arc<Mutex<Vec<Message>>>,
     border: Arc<Mutex<Border>>,
     rules: Arc<Mutex<BTreeMap<String, String>>>,
+    selected: Arc<Mutex<Option<Selected>>>,
+    chosen: Arc<Mutex<Option<String>>>,
     pub folder: PathBuf,
 }
 
@@ -66,6 +70,8 @@ impl Town {
                 warning_seconds: 15,
             })),
             rules: Arc::default(),
+            selected: Arc::default(),
+            chosen: Arc::default(),
             folder,
         }
     }
@@ -77,6 +83,7 @@ impl Town {
             files: Arc::clone(&self.known) as _,
             server: Arc::new(self.clone()),
             travel: Arc::new(self.clone()),
+            portals: Arc::new(self.clone()),
         }
     }
 
@@ -138,6 +145,11 @@ impl Town {
 
     pub fn configure(&self, key: &str, value: &str) {
         self.known.configure(key, value).unwrap();
+    }
+
+    /// Selects a box, for everybody.
+    pub fn select(&self, world: Key, area: BlockBox) {
+        *self.selected.lock().unwrap() = Some((world, area));
     }
 
     /// Lets a player come into a world.
@@ -256,6 +268,37 @@ impl Travel for Town {
         } = place;
         let asked = format!("spawn {} {at:?} {pitch} {yaw}", world.short());
         self.asked.lock().unwrap().push(asked);
+    }
+}
+
+impl Portals for Town {
+    fn selected(&self, _: u128) -> Result<Selected, Message> {
+        let selected = self.selected.lock().unwrap().clone();
+        selected.ok_or_else(|| Message::new("portal.nothing-selected"))
+    }
+
+    fn give_wand(&self, player: u128) -> Result<Message, Message> {
+        self.asked.lock().unwrap().push(format!("wand {player}"));
+        Ok(Message::new("portal.wand.given"))
+    }
+
+    fn chosen(&self, _: u128) -> Option<String> {
+        self.chosen.lock().unwrap().clone()
+    }
+
+    fn choose(&self, _: u128, portal: &Portal) {
+        *self.chosen.lock().unwrap() = Some(portal.name.to_string());
+    }
+
+    fn debug(&self, _: u128, wanted: Option<bool>) -> bool {
+        wanted.unwrap_or(true)
+    }
+
+    fn clear(&self, portal: &Portal) {
+        self.asked
+            .lock()
+            .unwrap()
+            .push(format!("clear {}", portal.name));
     }
 }
 

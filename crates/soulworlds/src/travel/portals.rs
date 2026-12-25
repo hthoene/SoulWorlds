@@ -456,7 +456,7 @@ fn is_end_portal<'a>(
 }
 
 /// The players that something carries.
-fn riders(ctx: &Ctx<'_>, vehicle: Uuid) -> Vec<u128> {
+pub fn riders(ctx: &Ctx<'_>, vehicle: Uuid) -> Vec<u128> {
     let (mut open, mut players) = (vec![vehicle], Vec::new());
     while let Some(one) = open.pop() {
         for rider in ctx.entity(one).passengers().unwrap_or_default() {

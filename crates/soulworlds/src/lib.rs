@@ -8,6 +8,7 @@ mod keep;
 mod needs;
 mod opened;
 mod plugin;
+mod portals;
 mod server;
 mod travel;
 #[cfg(feature = "trial")]

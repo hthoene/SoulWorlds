@@ -185,8 +185,16 @@ fn line_of<T>(property: &Property<T>, of: &T, below: &[&str]) -> Line {
     let name = property.name();
     let mut path = below.to_vec();
     path.push(&name);
+    Line {
+        is_default: property.is_default(of),
+        ..Line::new(&path, value_of(property, of))
+    }
+}
+
+/// A property as it stands in a file.
+pub(super) fn value_of<T>(property: &Property<T>, of: &T) -> Value {
     let text = property.get(of);
-    let value = match property.form {
+    match property.form {
         Form::Text => text.into(),
         Form::Plain => {
             let whole = text.parse::<i64>().map(Value::from);
@@ -199,10 +207,6 @@ fn line_of<T>(property: &Property<T>, of: &T, below: &[&str]) -> Line {
             let values = text.split(',').filter(|value| !value.is_empty());
             values.collect::<Array>().into()
         }
-    };
-    Line {
-        is_default: property.is_default(of),
-        ..Line::new(&path, value)
     }
 }
 
@@ -571,7 +575,7 @@ impl Reader<'_> {
 }
 
 /// A value as somebody would type it: a list with commas between its values.
-fn typed(item: &Item) -> Option<String> {
+pub(super) fn typed(item: &Item) -> Option<String> {
     let one = |value: &Value| match value {
         Value::String(text) => Some(text.value().clone()),
         Value::Integer(number) => Some(number.value().to_string()),

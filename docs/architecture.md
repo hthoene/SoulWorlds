@@ -467,11 +467,14 @@ Soulshale itself puts somebody whose world is not loaded at the main world's spa
 ### 9.1 Portals
 
 - **The table:** per loaded world, chunk → the portals that touch it. Most steps end at "this chunk has none". Boxes of more than 1,024 chunks are kept in a list of their own beside it, so one huge portal does not fill the table.
-- **A step:** only when the block under the feet has changed. The handler asks the table, then the boxes; entering once, not while standing inside. T8: 100 ns per player and tick.
-- **A click on a frame, buckets, fire:** handlers awake only while a loaded world has a portal that may be filled.
-- **Beings and vehicles:** they send no event when they enter a block. While a portal takes them, the chunks it touches are looked at every 5 ticks, only when loaded.
+- **A step:** `PLAYERS_MOVED` brings all steps of a world and tick in one call. Only when the block under the feet has changed, the handler asks the table, then the boxes; entering once, not while standing inside. Of longer steps the way between is looked at every half block, and the table once for each chunk on it. T8: 100 ns per player and tick. Who rides comes with `PLAYERS_CARRIED`, whose handler rests without `teleport-vehicles`.
+- **What it does** goes through the journeys of 8.1: `Toll` adds the portal's price, its message and the swaying picture, `Seats` those who come along. Their places are taken before the vehicle sets out.
+- **Changing worlds within our own call:** a vehicle with players changes the world while our task runs, so the handlers of `PLAYER_TELEPORT` and `PLAYER_CHANGE_WORLD` are `nested`. Otherwise the server would drop these events, and who rides would not get the game mode of the world.
+- **A click on a frame, buckets, fire:** handlers awake only while a loaded world has a portal that may be filled. The filling stands in `portals.toml`, so that the handlers which keep it there are awake before its blocks are. Blocks are set by sections within `limits.tick-time`.
+- **Purple blocks without a frame** go when a block beside them changes its shape. The server fires one `BLOCK_PHYSICS` for the changed block, which stands for all around it; it is refused only right above, below and beside such a portal.
+- **Beings and vehicles:** they send no event when they enter a block. While a portal takes them, its box is looked at every 5 ticks, at most 16 of them go at once, and who has just come out of one rests for 2 s.
 - **Actions** (`destination`, `command`, `server`) are one file each; extensions of other plugins add more (12.4).
-- **SoulEdit's selection** comes from its placeholder and event; without SoulEdit the wand is ours.
+- **SoulEdit's selection** comes from its placeholder and event; without SoulEdit the wand is ours. Its handler rests until somebody asks for the wand.
 
 ### 9.2 Nether and End
 
@@ -504,8 +507,11 @@ Soulshale itself puts somebody whose world is not loaded at the main world's spa
 | advancements | PLAYER_ADVANCEMENT_CRITERION | a loaded world forbids them |
 | lighting portals | PORTAL_CREATE | a loaded world limits `portal-form` |
 | links | ENTITY_PORTAL, ENTITY_PORTAL_EXIT, PLAYER_CHANGE_WORLD | a loaded world has a portal the server alone would treat otherwise (9.2) |
-| portals | PLAYER_MOVE | a loaded world has a portal |
-| filling | buckets, fire, block updates in purple blocks | a loaded world has a portal that may be filled |
+| portals | PLAYERS_MOVED, ENTITY_PORTAL | a loaded world has a portal |
+| riding | PLAYERS_CARRIED | the same, and `teleport-vehicles` is on |
+| wand | PLAYER_INTERACT | somebody has asked for it, until the restart |
+| filling | PLAYER_BUCKET, PLAYER_INTERACT | a loaded world has a portal that may be filled |
+| purple blocks, fluids | BLOCK_PHYSICS; BLOCK_FLUID_FLOW | a portal of a loaded world is filled so |
 | game modes | PLAYER_GAME_MODE_CHANGE | a loaded world has `allow-flight`; later also: game modes have sets of their own |
 | falling | ENTITY_DAMAGE | somebody has lost their flight in the air (SoulKit's `Normal`) |
 | chat | | `enable-chat-prefix` |
@@ -706,7 +712,7 @@ Each package is finished by one developer, with its tests, texts, suggestions, r
 | **SW9** Rules of a world | game mode, flight, hunger, healing, weather, fighting, difficulty, distances, beings, purging, game rules, border, meta. **Done on 2026-12-25**, section 16.4 | `plugin/{opened,handler}`, `commands/{being,rule}` | M1 |
 | **SW10** The player's record | `at`, `bed`, beds set aside and given back; joining, first spawn, join destination, respawning | `core/{carried,respawn}`, `plugin/players` | M1; SW8 for its last test |
 | **SW11** Nether and End | links by name and command, journeys, leaving the End, beings. **Done on 2026-12-25**, section 16.5 | `core/link`, `plugin/{travel/portals,handler/links}`, `commands/link` | SW7 |
-| **SW12** Portals | boxes, table, wand, SoulEdit's selection, actions, filling, vehicles and beings, messages | `core/portal`, `plugin/handler/{portals,filling}`, `commands/portal` | SW7 |
+| **SW12** Portals | boxes, table, wand, SoulEdit's selection, actions, filling, vehicles and beings, messages. **Done on 2026-12-25**, section 16.6 | `core/portal`, `plugin/{portals,handler/{portals,filling},travel/boxes}`, `commands/portal` | SW7 |
 
 **M2:** everything but inventories, to try on a real server. T3, T4, T8 measured.
 
@@ -938,7 +944,29 @@ The two longest ticks are not alike: removing takes 2.5 s, the look before it ha
 | The same for an item, a pig and a cart with a player; the main world's own portal with a fee | beside the portal; item and pig arrive once the target is open |
 | Restart, `parts.netherportals` off | links are kept; no command, all handlers rest |
 
-### 16.6 Still open
+### 16.6 SW12: portals
+
+`scripts/trial_works.py portals portals-worlds portals-things portals-fill` tries, on 2026-12-25 with Soulshale `dev` at `e7ca334e7`; `editor` has SoulEdit on the server:
+
+| Tried | Result |
+|---|---|
+| Walking through a portal over the border of two chunks, on both sides of it | one arrives; walking on inside, over the border too, is not entering again |
+| Right for the portal, access and player limit of the world behind it | one stays and is told why |
+| Price of the portal and fee of the world | both are taken once, or neither |
+| Commands as the player and as the console | the first with the rights of the player |
+| Target not loaded, opening, removed; a place in the same world | one stays and is told, or arrives as soon as it is open |
+| A portal in the air whose target is not loaded | one stands beside it |
+| A cart and a boat with players, one of whom would have to pay | with the setting all arrive, still on it, with the game mode of the world; if one would have to pay, all stay |
+| A cart alone, a cow, an item; the same with a target not loaded | cart and cow arrive once and stay there, each only with its setting; the item stays, and so does the cow |
+| Water, lava and purple blocks, a stone set and taken away beside them | they stay in the box; `frame-materials`, the right to fill, `clear-on-remove` and `portals-default-to-nether` hold |
+| Restart; the last portal removed | the portal works as before; its handlers rest |
+| SoulEdit's selection, `select`, a sphere | becomes a portal, is selected in SoulEdit, is refused |
+
+- **T8:** `scripts/bench.sh 500_players`: 1,000 portals in a world and the steps of 500 made-up players between them, at a load of 70 to 87. Running takes 13 to 15 µs per tick, that is 26 to 30 ns per player; all of them flying 60 blocks per second 36 to 41 µs, 71 to 82 ns per player. In the slowest run at such a load it was 80 ns for those who run.
+- **Without a portal** in a loaded world all handlers of portals rest, so the server does not build the events for us.
+- Soulshale `dev` at `fae5b6ce0` still lets players off a vehicle that a plugin moves within a world; `e7ca334e7` does not.
+
+### 16.7 Still open
 
 | Assumption | Matters for | Confirmed by |
 |---|---|---|

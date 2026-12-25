@@ -12,6 +12,7 @@ use soulkit::files::Problem;
 use soulkit::message::Message;
 use soulkit::state::Follow as _;
 use soulkit_server::sdk::info;
+use soulkit_server::texts::Markup;
 use soulkit_server::{Soon, Texts, Wait, Wake, who};
 use soulworlds_core::name::Key;
 use soulworlds_core::store::{Configured, FILE, Files, Known, Renewed};
@@ -193,6 +194,7 @@ impl Worlds {
     pub fn awake(&self) -> Vec<String> {
         let awake = self.known.follow().0.awake();
         let mut topics: Vec<_> = awake.map(|need| format!("{need:?}")).collect();
+        topics.sort_unstable();
         topics.dedup();
         topics
     }
@@ -211,6 +213,8 @@ impl Worlds {
     pub fn speak_with(&self, texts: &Arc<Texts>) {
         let texts = self.texts.get_or_init(|| Arc::clone(texts));
         let settings = &self.view().settings;
+        // Operators write colours as they do in aliases.
+        texts.read_markup_as(Markup::Legacy);
         texts.use_palette(settings.colors.palette());
         texts.use_name(&settings.messages.prefix);
     }

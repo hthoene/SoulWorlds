@@ -4,11 +4,14 @@
 usage: trial_works.py [<trial>...]       build | start | people | travel | rules | links |
                                          links-terms | links-things | links-off |
                                          links-lava | links-lava-waiting |
-                                         links-lava-things | beside | cut-<operation>; all but beside without
+                                         links-lava-things | portals | portals-worlds |
+                                         portals-things | portals-fill | beside | editor |
+                                         cut-<operation>; all but beside and editor without
 
 Servers run side by side. Builds the package with `/worldstrial` first, which tells what no
 command does; SKIP_BUILD=1 takes the one in dist/, and SERVER names the program of the server.
-`beside` has SoulGuard on the server as well, whose package SOULGUARD=<path> names.
+`beside` has SoulGuard on the server as well, whose package SOULGUARD=<path> names, and
+`editor` has SoulEdit, SOULEDIT=<path>.
 ROUNDS=<n> kills each operation so often, 8 times without.
 """
 
@@ -23,6 +26,7 @@ import time
 
 import tester
 import trial_links
+import trial_portals
 import trial_rules
 from project import ID, ROOT, TARGET
 from server import CACHE, Server, report, server_program
@@ -326,12 +330,13 @@ def cut(operation):
 def main():
     trials = {"build": trial_build, "start": trial_start, "people": trial_people, "travel": trial_travel}
     trials["rules"] = lambda: trial_rules.rules(Worlds, PLAYER)
-    for name, trial in trial_links.TRIALS.items():
+    for name, trial in (trial_links.TRIALS | trial_portals.TRIALS).items():
         trials[name] = lambda trial=trial: trial(Worlds, PLAYER)
     trials["beside"] = lambda: trial_rules.beside(Worlds, PLAYER, os.environ["SOULGUARD"])
+    trials["editor"] = lambda: trial_portals.editor(Worlds, PLAYER, os.environ["SOULEDIT"])
     for operation in ("create", "import", "load", "unload", "remove"):
         trials[f"cut-{operation}"] = lambda operation=operation: cut(operation)
-    wanted = sys.argv[1:] or [name for name in trials if name != "beside"]
+    wanted = sys.argv[1:] or [name for name in trials if name not in ("beside", "editor")]
     if set(wanted) - set(trials):
         sys.exit(__doc__)
     server_program()

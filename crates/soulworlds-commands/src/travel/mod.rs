@@ -2,6 +2,8 @@
 
 mod kinds;
 
+pub use kinds::{AnyDestination, reading};
+
 use soulkit::command::{Call, Sender};
 use soulkit::message::Message;
 use soulworlds_core::access::node;
@@ -27,12 +29,14 @@ pub const NODES: &[&str] = &[
     "soulworlds.teleport.self.pl",
     "soulworlds.teleport.self.ca",
     "soulworlds.teleport.self.r",
+    "soulworlds.teleport.self.p",
     "soulworlds.teleport.other.w",
     "soulworlds.teleport.other.a",
     "soulworlds.teleport.other.e",
     "soulworlds.teleport.other.pl",
     "soulworlds.teleport.other.ca",
     "soulworlds.teleport.other.r",
+    "soulworlds.teleport.other.p",
     SPAWN_SELF,
     SPAWN_OTHER,
 ];

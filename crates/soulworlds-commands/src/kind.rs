@@ -5,7 +5,7 @@ use soulkit::command::{Call, Caller, Fault, Kind, Offers};
 use soulkit::message::Message;
 use soulworlds_core::name::Key;
 use soulworlds_core::view::World;
-use soulworlds_core::world::property::{Choice, Properties, Property};
+use soulworlds_core::world::property::{Choice, Property};
 
 use crate::{SoulWorlds, look};
 
@@ -73,8 +73,8 @@ fn each_known(
 }
 
 /// Offers what a property can be.
-pub fn offer_values(
-    property: &Property<Properties>,
+pub fn offer_values<T>(
+    property: &Property<T>,
     caller: &dyn Caller<SoulWorlds>,
     offers: &mut Offers<'_>,
 ) {

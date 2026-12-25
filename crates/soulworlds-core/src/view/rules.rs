@@ -58,6 +58,18 @@ pub enum Need {
     Links,
     /// Game modes that change, which ends the permission to fly.
     Flight,
+    /// Steps of players, for the portals of worlds.
+    Portals,
+    /// The same for players who ride.
+    Riding,
+    /// Beings and vehicles in portals.
+    PortalBeings,
+    /// Buckets, flint and steel in portals.
+    Filling,
+    /// Purple blocks in portals that would break without a frame.
+    Purple,
+    /// Water and lava in portals that would run out.
+    Fluids,
 }
 
 /// A rule, the handlers it takes, and when it holds.

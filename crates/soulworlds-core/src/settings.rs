@@ -6,6 +6,8 @@ use soulkit::files::Problem;
 use soulkit::message::Message;
 use soulkit::{message_settings, settings};
 
+use crate::name::Key;
+
 /// The name of the file.
 pub const FILE: &str = "config.toml";
 
@@ -25,6 +27,7 @@ settings! {
         world: Worlds,
         teleport: Teleport,
         netherportals: NetherPortals,
+        portals: Portals,
         limits: Limits,
         messages: Messages,
         colors: Colors,
@@ -38,6 +41,8 @@ settings! {
     pub struct Parts {
         /// Links between worlds for Nether and End portals.
         netherportals: bool = true => Switch,
+        /// Boxes in worlds that do something with whoever enters them.
+        portals: bool = true => Switch,
     }
 }
 
@@ -160,6 +165,54 @@ settings! {
         use_custom_portal_search: bool = false => Switch,
         /// How many blocks around an existing portal is looked for before a new one is built.
         custom_portal_search_radius: u32 = 128 => Whole(1, 512),
+    }
+}
+
+settings! {
+    /// Boxes that do something with whoever enters them.
+    pub struct Portals {
+        portal_creation: PortalCreation,
+        portal_usage: PortalUsage,
+    }
+}
+
+settings! {
+    /// How portals are made.
+    pub struct PortalCreation {
+        /// With what the two corners are clicked. If SoulEdit is there, its own wand is used.
+        wand_material: String = "minecraft:wooden_pickaxe".into() => Id,
+        /// Whether buckets and flint and steel fill portals, for those with
+        /// soulworlds.portal.fill.<portal>.
+        bucket_filling: bool = true => Switch,
+        /// What the block that is clicked while filling may be, such as ["minecraft:obsidian"].
+        /// Empty: anything.
+        frame_materials: Vec<String> = Vec::new() => List(Id, 1000),
+        /// Whether the purple blocks go when their portal is removed.
+        clear_on_remove: bool = false => Switch,
+        /// With more blocks than this a portal is made only after a question, and not filled.
+        ask_above: u32 = 100_000 => Whole(1, 10_000_000),
+    }
+}
+
+settings! {
+    /// What happens in portals.
+    pub struct PortalUsage {
+        /// Whether players need soulworlds.portal.access.<portal>.
+        enforce_portal_access: bool = true => Switch,
+        /// Whether players are told that they may not use a portal.
+        send_no_permission_messages: bool = true => Switch,
+        /// How many milliseconds after the last portal the next one works.
+        portal_cooldown: u32 = 1000 => Whole(0, 3_600_000),
+        /// Whether a portal that does nothing yet and is filled with purple blocks leads where a Nether
+        /// portal would lead.
+        portals_default_to_nether: bool = false => Switch,
+        /// Whether the picture of a player sways while a journey through a portal takes its time.
+        nether_animation: bool = true => Switch,
+        /// Whether vehicles go through portals, with everybody in them. Without players only if the
+        /// portal has teleport-non-players. Without this setting nothing happens to who rides.
+        teleport_vehicles: bool = false => Switch,
+        /// Whether living beings go through portals that have teleport-non-players.
+        teleport_entities: bool = false => Switch,
     }
 }
 
@@ -312,6 +365,24 @@ impl Rule for CommandName {
         });
         let name = name.map(str::to_owned);
         name.ok_or_else(|| Message::new("settings.not-a-command"))
+    }
+
+    fn write(&self, value: &String) -> String {
+        format!("\"{value}\"")
+    }
+}
+
+/// The id of an item or block, also without `minecraft:`.
+#[derive(Clone, Copy, Debug)]
+struct Id;
+
+impl Rule for Id {
+    type Value = String;
+
+    fn read(&self, value: &Value<'_>) -> Result<String, Message> {
+        let id = value.as_str().and_then(Key::parse);
+        id.map(|id| id.to_string())
+            .ok_or_else(|| Message::new("settings.not-an-id"))
     }
 
     fn write(&self, value: &String) -> String {

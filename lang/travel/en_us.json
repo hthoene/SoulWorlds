@@ -26,7 +26,7 @@
   "soulworlds.travel.file.closed": "No anchor is set or deleted until this file is repaired. It stays as it is; earlier ones are in `%s`. Then type `/worlds reload`.",
   "soulworlds.travel.file.not-an-anchor": "Needs a world and three numbers, such as world = \"arena\" and at = [10.5, 64.0, -3.5].",
   "soulworlds.travel.kind.anchor": "the name of an anchor",
-  "soulworlds.travel.kind.destination": "a world, or a destination such as w:arena:n, a:hub, e:arena:10,64,-3, pl:Kim or r:@self",
+  "soulworlds.travel.kind.destination": "a world, or a destination such as w:arena:n, a:hub, e:arena:10,64,-3, pl:Kim, p:exit or r:@self",
   "soulworlds.travel.kind.new-anchor": "a name of letters and digits",
   "soulworlds.travel.kind.place": "[world:]x,y,z[,pitch,yaw]",
   "soulworlds.travel.kind.players": "names with commas between them, @a, @s, @p or @r",

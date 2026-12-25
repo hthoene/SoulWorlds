@@ -10,6 +10,7 @@
 
 mod around;
 mod beside;
+mod boxes;
 mod others;
 mod platform;
 mod portals;
@@ -39,6 +40,12 @@ use soulworlds_core::destination::{Place, Read, Target};
 use soulworlds_core::name::Key;
 use soulworlds_core::store::FILE;
 use soulworlds_core::view::{Status, View, WorldNumber};
+
+pub use self::beside::put_beside;
+pub use self::boxes::Seats;
+pub use self::portals::riders;
+pub use self::riders::companions;
+pub use self::way::Toll;
 
 use self::around::{Around, Point};
 use self::portals::Portals;

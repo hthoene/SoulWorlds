@@ -14,7 +14,7 @@
 //! ```
 
 mod access;
-mod kind;
+pub(crate) mod kind;
 mod loading;
 mod look;
 mod play;
@@ -27,6 +27,7 @@ use std::fmt;
 use soulkit::config::Shape;
 use soulkit::message::Message;
 
+pub(crate) use access::AnyCurrency;
 pub use access::{Access, Currency};
 pub use kind::{Choice, Form, Rate, UNSET};
 pub use loading::{Loading, Visit};
@@ -79,18 +80,18 @@ pub fn find(name: &str) -> Option<&'static Property<Properties>> {
 /// A property of `T` whatever its type is: it is read and written as text. A list is its values
 /// with commas between them.
 pub struct Property<T> {
-    field: &'static str,
+    pub(crate) field: &'static str,
     /// What it does, for the reference and the comments in files.
     pub about: &'static str,
     /// What it looks like in a file.
     pub form: Form,
-    choices: fn() -> Vec<Choice>,
-    shape: fn() -> Shape,
-    none: fn() -> Option<&'static str>,
-    read: fn(&mut T, &str) -> Result<(), Message>,
-    write: fn(&T) -> String,
-    is_default: fn(&T) -> bool,
-    reset: fn(&mut T),
+    pub(crate) choices: fn() -> Vec<Choice>,
+    pub(crate) shape: fn() -> Shape,
+    pub(crate) none: fn() -> Option<&'static str>,
+    pub(crate) read: fn(&mut T, &str) -> Result<(), Message>,
+    pub(crate) write: fn(&T) -> String,
+    pub(crate) is_default: fn(&T) -> bool,
+    pub(crate) reset: fn(&mut T),
 }
 
 impl<T> Property<T> {
@@ -235,7 +236,7 @@ macro_rules! properties {
         }
     };
 }
-use properties;
+pub(crate) use properties;
 
 #[cfg(test)]
 mod tests {

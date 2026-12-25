@@ -6,6 +6,7 @@
 
 mod rules;
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use soulkit::message::Message;
@@ -18,6 +19,7 @@ pub use rules::{Need, Needs, Rule, Rules};
 use crate::anchor::Anchors;
 use crate::link::{self, Links};
 use crate::name::{Key, without_colors};
+use crate::portal::{Filling, Portal, Portals, Table};
 use crate::settings::Settings;
 use crate::world::Entry;
 
@@ -33,6 +35,10 @@ pub struct WorldNumber {
 
 /// All worlds SoulWorlds knows.
 #[derive(Clone, Debug, Default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each says something of its own"
+)]
 pub struct View {
     /// By key.
     worlds: Arc<Vec<World>>,
@@ -44,6 +50,10 @@ pub struct View {
     pub links: Links,
     /// Whether the part of the plugin that looks after them runs.
     pub has_links: bool,
+    /// Boxes that do something with whoever enters them.
+    portals: Portals,
+    /// Whether the part of the plugin that looks after them runs.
+    has_portals: bool,
     /// The settings of the whole server.
     pub settings: Arc<Settings>,
     /// Whether `worlds.toml` cannot be read. As long as it is so, no world is loaded, unloaded,
@@ -90,21 +100,24 @@ pub enum Why {
 }
 
 /// What handlers ask about a loaded world.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct Slot {
     generation: u32,
     /// Its place among the worlds, or [`NOBODY`].
     world: u32,
     rules: Rules,
+    /// Its portals, if it has any.
+    portals: Option<Arc<Table>>,
 }
 
 /// The place of a world that is not there.
 const NOBODY: u32 = u32::MAX;
 
-const FREE: Slot = Slot {
+static FREE: Slot = Slot {
     generation: 0,
     world: NOBODY,
     rules: Rules::NONE,
+    portals: None,
 };
 
 impl Status {
@@ -149,10 +162,43 @@ impl View {
     }
 
     #[inline]
-    fn slot(&self, world: WorldNumber) -> Slot {
-        let slot = self.loaded.get(world.index as usize).copied();
+    fn slot(&self, world: WorldNumber) -> &Slot {
+        let slot = self.loaded.get(world.index as usize);
         slot.filter(|slot| slot.generation == world.generation)
-            .unwrap_or(FREE)
+            .unwrap_or(&FREE)
+    }
+
+    /// The portals of a loaded world; `None` if it has none.
+    #[inline]
+    pub fn portals_at(&self, world: WorldNumber) -> Option<&Arc<Table>> {
+        self.slot(world).portals.as_ref()
+    }
+
+    /// The loaded worlds that have portals.
+    pub fn with_portals(&self) -> impl Iterator<Item = (WorldNumber, &Arc<Table>)> {
+        let numbered = (0..).zip(&*self.loaded);
+        numbered.filter_map(|(index, slot)| {
+            let generation = slot.generation;
+            Some((WorldNumber { index, generation }, slot.portals.as_ref()?))
+        })
+    }
+
+    /// All portals.
+    pub const fn portals(&self) -> &Portals {
+        &self.portals
+    }
+
+    /// Changes the portals.
+    pub fn change_portals<R>(&mut self, edit: impl FnOnce(&mut Portals) -> R) -> R {
+        let result = edit(&mut self.portals);
+        self.renew();
+        result
+    }
+
+    /// Says whether the part of the plugin that looks after portals runs.
+    pub fn run_portals(&mut self, are_on: bool) {
+        self.has_portals = are_on;
+        self.renew();
     }
 
     /// Whether game rules, weather and difficulty of this world are its own to set.
@@ -215,6 +261,7 @@ impl View {
         if self.has_links && open.any(has_ours) {
             needs = needs.and(Need::Links);
         }
+        needs = self.with_portal_needs(needs);
         // The way through a linked portal is always looked at.
         let has_teleports = self.settings.teleport.teleport_intercept || needs.has(Need::Links);
         match (has_teleports, self.settings.world.enforce_access) {
@@ -222,6 +269,29 @@ impl View {
             (true, true) => needs.and(Need::Teleports),
             (true, false) => needs,
         }
+    }
+
+    fn with_portal_needs(&self, mut needs: Needs) -> Needs {
+        let usage = &self.settings.portals.portal_usage;
+        for (_, portals) in self.with_portals() {
+            needs = needs.and(Need::Portals);
+            if usage.teleport_vehicles {
+                needs = needs.and(Need::Riding);
+            }
+            if portals.takes_beings() && (usage.teleport_entities || usage.teleport_vehicles) {
+                needs = needs.and(Need::PortalBeings);
+            }
+            if self.settings.portals.portal_creation.bucket_filling {
+                needs = needs.and(Need::Filling);
+            }
+            if portals.is_filled(|filling| filling == Filling::Nether) {
+                needs = needs.and(Need::Purple);
+            }
+            if portals.is_filled(|filling| filling != Filling::Nether) {
+                needs = needs.and(Need::Fluids);
+            }
+        }
+        needs
     }
 
     /// Puts a world in, or replaces what is known about it.
@@ -289,20 +359,44 @@ impl View {
             numbered.filter_map(|(at, world)| Some((at, world, world.status.number()?)))
         };
         let end = loaded().map(|(.., number)| number.index as usize + 1).max();
-        let mut slots = vec![FREE; end.unwrap_or(0)];
+        let mut slots = vec![FREE.clone(); end.unwrap_or(0)];
+        let mut portals = self.portals_by_world();
         for (at, world, number) in loaded() {
+            let mut own = portals.remove(&world.entry.key).unwrap_or_default();
+            own.retain(|portal| !portal.is_lost(&world.entry));
             slots[number.index as usize] = Slot {
                 generation: number.generation,
                 world: u32::try_from(at).unwrap_or(NOBODY),
                 rules: Rules::of(&world.entry),
+                portals: self.table(number, own),
             };
         }
         self.loaded = slots.into();
+    }
+
+    fn portals_by_world(&self) -> HashMap<Key, Vec<Arc<Portal>>> {
+        let mut by_world: HashMap<_, Vec<_>> = HashMap::new();
+        for portal in self.portals.all().iter().filter(|_| self.has_portals) {
+            let own = by_world.entry(portal.world.clone()).or_default();
+            own.push(Arc::clone(portal));
+        }
+        by_world
+    }
+
+    /// The table of a world's portals. The present one stays if it is of the same.
+    fn table(&self, world: WorldNumber, portals: Vec<Arc<Portal>>) -> Option<Arc<Table>> {
+        if portals.is_empty() {
+            return None;
+        }
+        let now = self.portals_at(world).filter(|now| now.is_of(&portals));
+        Some(now.map_or_else(|| Arc::new(Table::new(portals)), Arc::clone))
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use soulkit::pos::{BlockBox, BlockPos};
+
     use super::*;
     use crate::name::new_world;
     use crate::world::Environment;
@@ -389,6 +483,34 @@ mod tests {
         settings.command.resolve_alias_name = false;
         view.settings = Arc::new(settings);
         assert!(view.find("the hall").is_none() && view.find("z").is_some());
+    }
+
+    #[test]
+    fn portals_belong_to_the_loaded_world_they_were_made_in() {
+        let mut view = view(&["arena", "b"]);
+        let area = BlockBox::new(BlockPos::new(0, 64, 0), BlockPos::new(2, 66, 0));
+        let mut portal = Portal::new("exit", key("arena"), area, &view);
+        view.change_portals(|all| all.set(portal.clone()));
+        let (here, there) = (number(1, 1), number(2, 1));
+        view.set_status(&key("arena"), Status::Open(here));
+        assert!(view.portals_at(here).is_none(), "the part is off");
+        view.run_portals(true);
+        view.set_status(&key("b"), Status::Open(there));
+        let table = Arc::clone(view.portals_at(here).unwrap());
+        assert!(view.portals_at(there).is_none() && view.portals_at(number(1, 2)).is_none());
+        let awake = Needs::default().and(Need::Portals).and(Need::Filling);
+        assert_eq!(view.needs().without(Need::Teleports), awake);
+
+        // Another change does not make the table again, one of the portal does.
+        view.edit(&key("arena"), |entry| entry.properties.play.pvp = false);
+        assert!(Arc::ptr_eq(&table, view.portals_at(here).unwrap()));
+        portal.filling = Some(Filling::Nether);
+        view.change_portals(|all| all.set(portal));
+        assert!(!Arc::ptr_eq(&table, view.portals_at(here).unwrap()));
+        assert!(view.needs().has(Need::Purple) && !view.needs().has(Need::Fluids));
+
+        view.set_status(&key("arena"), Status::Unloaded(Why::Empty));
+        assert!(!view.needs().has(Need::Portals) && view.portals().all().len() == 1);
     }
 
     #[test]

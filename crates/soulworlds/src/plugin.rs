@@ -11,6 +11,7 @@ use soulkit_server::{Kit, Wake};
 use soulworlds_commands::{NODES, Seen, commands};
 
 use crate::keep::Keeper;
+use crate::portals::Gates;
 use crate::server::Around;
 use crate::travel::Journeys;
 use crate::works::Works;
@@ -24,6 +25,7 @@ pub struct SoulWorlds {
     pub(crate) works: Works,
     pub(crate) journeys: Journeys,
     pub(crate) keeper: Keeper,
+    pub(crate) gates: Gates,
 }
 
 impl ConcurrentPlugin for SoulWorlds {
@@ -50,11 +52,14 @@ impl ConcurrentPlugin for SoulWorlds {
         let files = Arc::new(works.clone());
         let journeys = Journeys::new(worlds.clone());
         let travel = Arc::new(journeys.clone());
+        let gates = Gates::new(load, worlds.clone(), journeys.clone())?;
+        let portals = Arc::new(gates.clone());
         let seen = move |_| Seen {
             view: files.worlds().view(),
             files: Arc::clone(&files) as _,
             server: Arc::clone(&doing) as _,
             travel: Arc::clone(&travel) as _,
+            portals: Arc::clone(&portals) as _,
         };
         let commands = commands(&settings.parts);
         let kit = Kit::with("soulworlds", commands, seen, |effect, _| match effect {});
@@ -76,6 +81,7 @@ impl ConcurrentPlugin for SoulWorlds {
             works,
             journeys,
             keeper,
+            gates,
         })
     }
 

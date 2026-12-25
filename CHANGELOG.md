@@ -42,3 +42,9 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
   are kept in `links.toml`.
 - Whoever has to wait at an End portal or is refused there is put on safe ground beside it, and does not
   fall into the lava below.
+- Portals between places and worlds: a box, selected with `/worlds portals wand` or in SoulEdit, that takes
+  whoever enters it to a destination, runs a command or leads to another server. They have a price, a
+  right of their own, messages, and a filling of water, lava or purple blocks; vehicles and beings go
+  through if `portals.portal-usage` allows it. `p:<portal>` is a destination as well. They are kept in
+  `portals.toml`, and `parts.portals` switches them off.
+- Whoever comes to a world on a vehicle gets its game mode as everybody else.
