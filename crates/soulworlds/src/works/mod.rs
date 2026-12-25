@@ -100,11 +100,12 @@ impl Works {
         }))
     }
 
+    /// The worlds they are about.
+    pub fn worlds(&self) -> &Worlds {
+        &self.0.worlds
+    }
+
     /// Takes an operation, or says why it cannot be done. The answer comes to whoever asks.
-    #[cfg_attr(
-        not(feature = "trial"),
-        allow(dead_code, reason = "the commands on worlds ask")
-    )]
     pub fn ask(
         &self,
         operation: Box<dyn Operation>,
@@ -127,10 +128,6 @@ impl Works {
     }
 
     /// A seed for a new world, for one nobody has chosen.
-    #[cfg_attr(
-        not(feature = "trial"),
-        allow(dead_code, reason = "the command that makes a world asks")
-    )]
     pub fn draw_seed() -> i64 {
         // The standard library draws its keys from the system.
         RandomState::new().hash_one(()).cast_signed()

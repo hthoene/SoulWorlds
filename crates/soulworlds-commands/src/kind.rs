@@ -5,6 +5,7 @@ use soulkit::command::{Call, Caller, Fault, Kind, Offers};
 use soulkit::message::Message;
 use soulworlds_core::name::Key;
 use soulworlds_core::view::World;
+use soulworlds_core::world::property::{Choice, Properties, Property};
 
 use crate::{SoulWorlds, look};
 
@@ -22,18 +23,59 @@ impl Kind<SoulWorlds> for KnownWorld {
     }
 
     fn suggest(&self, caller: &dyn Caller<SoulWorlds>, offers: &mut Offers<'_>) {
-        let view = &caller.own().view;
-        for world in view
-            .worlds()
-            .iter()
-            .filter(|world| look::is_shown(world, caller))
-        {
-            offers.add(&look::typed_name(view, world));
-        }
+        offer_worlds(|_| true, caller, offers);
     }
 
     fn explain(&self) -> Message {
         Message::new("kind.world")
+    }
+}
+
+/// The same, where only worlds that are so are offered. Another one gets the answer why not.
+#[derive(Clone, Copy, Debug)]
+pub struct KnownWorldThat(pub fn(&World) -> bool);
+
+impl Kind<SoulWorlds> for KnownWorldThat {
+    type Value = Key;
+
+    fn parse(&self, text: &str, caller: &dyn Caller<SoulWorlds>) -> Result<Key, Fault> {
+        KnownWorld.parse(text, caller)
+    }
+
+    fn suggest(&self, caller: &dyn Caller<SoulWorlds>, offers: &mut Offers<'_>) {
+        offer_worlds(self.0, caller, offers);
+    }
+
+    fn explain(&self) -> Message {
+        Kind::explain(&KnownWorld)
+    }
+}
+
+fn offer_worlds(
+    is_wanted: impl Fn(&World) -> bool,
+    caller: &dyn Caller<SoulWorlds>,
+    offers: &mut Offers<'_>,
+) {
+    let view = &caller.own().view;
+    let worlds = view.worlds().iter().filter(|world| is_wanted(world));
+    for world in worlds.filter(|world| look::is_shown(world, caller)) {
+        offers.add(&look::typed_name(view, world));
+    }
+}
+
+/// Offers what a property can be.
+pub fn offer_values(
+    property: &Property<Properties>,
+    caller: &dyn Caller<SoulWorlds>,
+    offers: &mut Offers<'_>,
+) {
+    for choice in property.choices() {
+        match choice {
+            Choice::Word(word) => offers.add(word),
+            Choice::World => offer_worlds(|_| true, caller, offers),
+            // The server knows them, and nobody has asked for a list of them yet.
+            Choice::Being | Choice::Item => {}
+        }
     }
 }
 

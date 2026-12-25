@@ -11,6 +11,64 @@ Every command, permission and setting of SoulWorlds. How they work together is i
 
 `/worlds` can also be typed as `/soulworlds`, `/wo`.
 
+### `/worlds create <name> <environment> [--seed <seed>] [--generator <generator>] [--world-type <world_type>] [--no-structures] [--no-adjust-spawn] [--force-spawn-position <spawn>] [--properties <properties>]`
+
+Makes a new world.
+
+- `name` – a name of letters, digits, _, - and .
+- `environment` – one of: normal, nether, the_end
+- `--seed` – What the terrain comes from. Without it, a random one. (a number or a text)
+- `--generator` – What makes the terrain. /worlds generators lists them. (one of the server, such as void, or plugin:\<name>[:\<id>] or bukkit:\<name>[:\<id>])
+- `--world-type` – Another terrain of the game, only for normal worlds. (one of: normal, flat, amplified, large_biomes)
+- `--no-structures` – No villages, temples and so on.
+- `--no-adjust-spawn` – An unsafe spawn is not corrected.
+- `--force-spawn-position`, `-f` – Where the world begins, instead of a place that is searched. (x,y,z or x,y,z:pitch:yaw)
+- `--properties` – Properties it has from the first moment. (such as pvp=false,hunger=false)
+- Permission: `soulworlds.core.create`
+
+### `/worlds import <name> <environment> [--generator <generator>] [--no-adjust-spawn] [--skip-folder-check]`
+
+Takes in a world whose folder is there.
+
+- `name` – a name of letters, digits, _, - and .
+- `environment` – one of: normal, nether, the_end
+- `--generator` – What makes the terrain that is still to come. (one of the server, such as void, or plugin:\<name>[:\<id>] or bukkit:\<name>[:\<id>])
+- `--no-adjust-spawn` – An unsafe spawn is not corrected.
+- `--skip-folder-check` – The folder is not looked at before the server opens it.
+- Permission: `soulworlds.core.import`
+
+### `/worlds load <world> [--skip-folder-check]`
+
+Loads a world that is known.
+
+- `world` – the name, key or alias of a world
+- `--skip-folder-check` – The folder is not looked at before the server opens it.
+- Permission: `soulworlds.core.load`
+
+### `/worlds remove <world> [--remove-players] [--no-save] [--keep-loaded] [--no-unload-bukkit-world]`
+
+Forgets a world. Its folder stays.
+
+- `world` – the name, key or alias of a world
+- `--remove-players`, `-r` – Players in it go to the spawn of the main world first.
+- `--no-save` – What has changed since the last save is lost.
+- `--keep-loaded` – It stays loaded until the server stops.
+- `--no-unload-bukkit-world` – The same as --keep-loaded.
+- Permission: `soulworlds.core.remove`
+
+### `/worlds unload <world> [--remove-players] [--no-save]`
+
+Unloads a world. It stays known.
+
+- `world` – the name, key or alias of a world
+- `--remove-players`, `-r` – Players in it go to the spawn of the main world first.
+- `--no-save` – What has changed since the last save is lost.
+- Permission: `soulworlds.core.unload`
+
+## Lists
+
+`/worlds` can also be typed as `/soulworlds`, `/wo`.
+
 ### `/worlds generators [--page <page>] [--filter <filter>]`
 
 Lists what can make the terrain of a world.
@@ -159,13 +217,18 @@ Operators have all of them, nobody else has any.
 |---|---|---|
 | `soulworlds.core.config` | operators | `/worlds config` |
 | `soulworlds.core.confirm` | operators | `/worlds confirm` |
+| `soulworlds.core.create` | operators | `/worlds create` |
 | `soulworlds.core.debug` | operators | `/worlds debug` |
 | `soulworlds.core.generator` | operators | `/worlds generators` |
+| `soulworlds.core.import` | operators | `/worlds import` |
 | `soulworlds.core.info` | operators | `/worlds info` |
 | `soulworlds.core.list.who` | operators | `/worlds who` |
 | `soulworlds.core.list.worlds` | operators | `/worlds list` |
+| `soulworlds.core.load` | operators | `/worlds load` |
 | `soulworlds.core.modify` | operators | `/worlds modify` |
 | `soulworlds.core.reload` | operators | `/worlds reload` |
+| `soulworlds.core.remove` | operators | `/worlds remove` |
+| `soulworlds.core.unload` | operators | `/worlds unload` |
 | `soulworlds.core.version` | operators | `/worlds version` |
 | `soulworlds.core.who.all` | operators | `/worlds whoall` |
 | `soulworlds.help` | operators | `/worlds help` |

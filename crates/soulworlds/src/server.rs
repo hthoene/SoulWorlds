@@ -1,17 +1,27 @@
 //! What commands ask the server for.
 
 use soulkit::command::Sender;
+use soulkit::message::Message;
 use soulkit_server::sdk::abi::players::PlayerPosition;
 use soulkit_server::sdk::{Player, Uuid, World};
 use soulworlds_commands::{Person, Server};
 use soulworlds_core::name::Key;
 use soulworlds_core::view::{View, WorldNumber};
+use soulworlds_core::work::Operation;
 
-use crate::worlds::Worlds;
+use crate::works::Works;
 
-impl Server for Worlds {
+impl Server for Works {
     fn change(&self, edit: &mut dyn FnMut(&mut View)) {
-        Self::change(self, edit);
+        self.worlds().change(edit);
+    }
+
+    fn work(&self, operation: Box<dyn Operation>, asker: Sender) -> Result<(), Message> {
+        self.ask(operation, asker)
+    }
+
+    fn draw_seed(&self) -> i64 {
+        Self::draw_seed()
     }
 
     fn people(&self, asker: Sender) -> Vec<Person> {
@@ -22,7 +32,7 @@ impl Server for Worlds {
         // They have just left; nobody sees the answer.
         let hidden = hidden.unwrap_or_default().into_iter();
         let hidden: Vec<_> = hidden.map(Uuid::to_u128).collect();
-        let view = self.view();
+        let view = self.worlds().view();
         let person = |at: PlayerPosition| {
             let number = WorldNumber {
                 index: at.world.index,
@@ -40,6 +50,6 @@ impl Server for Worlds {
     }
 
     fn awake(&self) -> Vec<String> {
-        self.awake()
+        self.worlds().awake()
     }
 }

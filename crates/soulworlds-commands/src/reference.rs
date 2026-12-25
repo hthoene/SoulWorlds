@@ -7,11 +7,12 @@ use soulworlds_core::settings::Settings;
 use soulworlds_core::world::property::{self, Properties};
 
 use crate::testing::english;
-use crate::{COMMANDS, Command, admin, list, modify};
+use crate::{COMMANDS, Command, admin, list, modify, world};
 
 /// The areas of [`COMMANDS`] in the order of the page.
-const AREAS: [(&str, &str, &[&Command]); 3] = [
-    ("Worlds", "", list::COMMANDS),
+const AREAS: [(&str, &str, &[&Command]); 4] = [
+    ("Worlds", "", world::COMMANDS),
+    ("Lists", "", list::COMMANDS),
     ("Properties", PROPERTIES, modify::COMMANDS),
     ("Administration", "", admin::COMMANDS),
 ];

@@ -17,6 +17,7 @@ mod reference;
 mod seen;
 #[cfg(test)]
 mod testing;
+mod world;
 
 use soulkit::command::{self, App};
 
@@ -48,8 +49,12 @@ const WORLDS: Group = Group::new(&["worlds", "soulworlds"])
     .alone("help");
 
 /// The commands of each area, which has a folder here and in `lang/`.
-pub const COMMANDS: command::Commands<SoulWorlds> =
-    &[list::COMMANDS, modify::COMMANDS, admin::COMMANDS];
+pub const COMMANDS: command::Commands<SoulWorlds> = &[
+    world::COMMANDS,
+    list::COMMANDS,
+    modify::COMMANDS,
+    admin::COMMANDS,
+];
 
 #[cfg(test)]
 mod tests {
@@ -102,6 +107,18 @@ mod tests {
             "help",
             "debug",
             "confirm",
+            "create",
+            "import",
+            "load",
+            "unload",
+            "remove",
+            "normal",
+            "--seed",
+            "--properties",
+            "pvp=no,",
+            "-f",
+            "1,2,3",
+            "-r",
         ];
         let town = Town::new("random", &["arena", "overworld"]);
         check_random_lines(COMMANDS, &Somebody::player(town.seen()), &words);

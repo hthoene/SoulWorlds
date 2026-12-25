@@ -6,18 +6,26 @@ use soulkit::arguments;
 use soulkit::command::LongSetting;
 use soulkit::command::kind::PAGE;
 use soulkit::message::{Message, Tone};
+use soulworlds_core::view::View;
 
 use crate::pages::{Filter, List, OneFilter};
 use crate::{Command, SoulWorlds, WORLDS};
 
 /// The server's own, by what stands for them in an entry.
-const OWN: [(&str, &str); 5] = [
+pub const OWN: [(&str, &str); 5] = [
     ("normal", "list.generators.normal"),
     ("flat", "list.generators.flat"),
     ("amplified", "list.generators.amplified"),
     ("large_biomes", "list.generators.large-biomes"),
     ("void", "list.generators.void"),
 ];
+
+/// Those of plugins and dimensions that known worlds have.
+pub fn in_use(view: &View) -> BTreeSet<&str> {
+    let used = view.worlds().iter().map(|world| &*world.entry.generator);
+    used.filter(|used| !used.is_empty() && OWN.iter().all(|(own, _)| own != used))
+        .collect()
+}
 
 arguments! {
     struct Input for SoulWorlds {
@@ -35,10 +43,7 @@ pub const COMMAND: Command = Command::new(&["generators"], "soulworlds.core.gene
     };
     let mut lines: Vec<_> = OWN.iter().map(|(name, about)| line(name, *about)).collect();
     // The server does not tell which ones plugins have registered.
-    let used = call.own().view.worlds().iter().map(|world| &*world.entry.generator);
-    let used: BTreeSet<_> = used
-        .filter(|used| !used.is_empty() && OWN.iter().all(|(own, _)| own != used))
-        .collect();
+    let used = in_use(&call.own().view);
     lines.extend(used.into_iter().map(|used| line(used, "list.generators.used")));
     lines.push((String::new(), Message::new("list.generators.others")));
     let list = List {

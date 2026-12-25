@@ -151,7 +151,7 @@ The original's commands begin with `mv`, short for its name. Ours are not named 
 | `--world-type <normal, flat, amplified, large_biomes>` | only with `normal` [C] |
 | `--no-structures` | no villages, temples and so on |
 | `--no-adjust-spawn` | the spawn stays where the server puts it (8.1) |
-| `--force-spawn-position <x,y,z[:pitch:yaw]>` (`-f`) | the spawn is given, not searched. Also makes creating faster |
+| `--force-spawn-position <x,y,z[:pitch:yaw]>` (`-f`) | the spawn is given, not searched. Also makes creating faster. The pitch is read but has no effect: Soulshale keeps none for a spawn |
 | `--generate-bonus-chest` (`-c`) | *later*, Soulshale places none yet |
 | `--biome @single:<biome>` | one biome everywhere. *Later*, see 4.6 |
 | `--generator-settings <json>` | layers and biome of a flat world, in Vanilla's form. *Later*, see 4.6 |
@@ -159,6 +159,8 @@ The original's commands begin with `mv`, short for its name. Ours are not named 
 
 - An existing name, loaded or not, is refused **[O2]**, also a folder that already holds something: `import` is the way to that one. **The name of a deleted world is free,** whether that world is kept or not (5.4).
 - **The command answers at once.** The world is prepared beside the tick; players go on playing. When it is ready, the sender is told, with the time it took and a click that leads there.
+- *Until travel is there (section 7),* the answer has neither that click nor the time.
+- In `--properties`, a piece without `=` is a further value of the list before it: `world-blacklist=a,b,pvp=false`.
 - Until it is ready, the name is taken and a teleport there waits for it (7.4).
 - A server that dies in between makes the world again at the next start or removes the attempt; there is never half a world.
 - `world.create-limit-at-once` (1): further ones wait in a queue. **[ours]**
@@ -181,8 +183,9 @@ The original's commands begin with `mv`, short for its name. Ours are not named 
 
 - `unload` keeps the entry; the world comes back with `load`, and after a restart if `auto-load` is on [C].
 - With players inside it is refused with a hint at `--remove-players` **[O4]**. With it, they go to the destination or to the main world's spawn, **each on their own way without holding up anybody**; the world goes once the last one has left. A player who cannot leave within 10 seconds (loading screen, dead) stops the unloading with their name. **[ours]**
+- *Until travel is there (section 7),* `--remove-players` takes no destination: they go to the main world's spawn. The same for `remove`.
 - Also refused: the main world, while a backup or pregeneration works in the world, and if a plugin says no. The reason is told.
-- `--no-save` drops what has changed since the last save; the answer says how old that one is. **[ours]**
+- `--no-save` drops what has changed since the last save; the answer says how old that one is (*later*, Soulshale does not tell). **[ours]**
 
 > **`/worlds remove <world> [--remove-players [destination]] [--no-unload-bukkit-world] [--no-save]`** · `soulworlds.core.remove` · common · any
 
@@ -214,6 +217,7 @@ An idle world costs a little of every tick and some megabytes (18.3). Servers wi
 - Soulshale does not tell yet which generators plugins have registered. Until it does, the list has Soulshale's own ones and says so in its last line.
 - Soulshale has a `void` generator built in; the original needs another plugin or a flat world without layers [CR].
 - Generators of Java plugins (`Terra`, `VoidGen` …) work where Soulshale's layer for them runs; the name is the plugin's as in the original. A name without a colon is looked up among native ones first.
+  - *Until Soulshale tells which there are,* the kind has to be typed as for Soulshale itself: `plugin:<name>[:<id>]` for a native plugin, `bukkit:<Plugin>[:<id>]` for a Java plugin. The refusal of any other name says so.
 - **Flat worlds with layers of one's own and worlds of a single biome** wait for Soulshale: a plugin can only name the ready-made flat world. We could bring a generator of our own, but such a world would then need SoulWorlds for ever, although every other server can open it with Vanilla's settings.
 - Generators with settings for the suggestions, as plugins of the original offer them [WN], come *later*.
 

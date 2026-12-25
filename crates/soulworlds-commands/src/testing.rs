@@ -4,19 +4,25 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use soulkit::command::Sender;
+use soulkit::message::Message;
 use soulkit::testing::{English, folder};
 use soulworlds_core::name::{Key, new_world};
 use soulworlds_core::store::Known;
 use soulworlds_core::view::{Status, View, WorldNumber};
+use soulworlds_core::work::{Operation, check};
 use soulworlds_core::world::{Entry, Environment};
 
 use crate::{Person, Seen, Server};
+
+/// The seed that is drawn.
+pub const SEED: i64 = 7;
 
 /// Worlds and who is in them.
 #[derive(Clone, Debug)]
 pub struct Town {
     known: Arc<Known<()>>,
     people: Arc<Mutex<Vec<Person>>>,
+    asked: Arc<Mutex<Vec<String>>>,
     pub folder: PathBuf,
 }
 
@@ -39,6 +45,7 @@ impl Town {
         Self {
             known: Arc::new(known),
             people: Arc::default(),
+            asked: Arc::default(),
             folder,
         }
     }
@@ -81,6 +88,11 @@ impl Town {
         self.known.change(|view| view.is_closed = true);
     }
 
+    /// The operations that were handed over since this was asked last. None of them is done.
+    pub fn asked(&self) -> Vec<String> {
+        std::mem::take(&mut self.asked.lock().unwrap())
+    }
+
     /// Lets a player come into a world.
     pub fn enter(&self, name: &str, world: &str) {
         self.people.lock().unwrap().push(Person {
@@ -93,6 +105,16 @@ impl Town {
 impl Server for Town {
     fn change(&self, edit: &mut dyn FnMut(&mut View)) {
         self.known.change(|view| edit(view));
+    }
+
+    fn work(&self, operation: Box<dyn Operation>, _: Sender) -> Result<(), Message> {
+        check(&*operation, &self.known.view())?;
+        self.asked.lock().unwrap().push(format!("{operation:?}"));
+        Ok(())
+    }
+
+    fn draw_seed(&self) -> i64 {
+        SEED
     }
 
     fn people(&self, _: Sender) -> Vec<Person> {

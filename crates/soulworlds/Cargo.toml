@@ -13,7 +13,7 @@ bench = false
 crate-type = ["cdylib"]
 
 [features]
-# A command that does work on worlds, for scripts/trial_works.py. Never in a package for others.
+# A command that tells scripts/trial_works.py what no other does. Never in a package for others.
 trial = []
 
 [dependencies]

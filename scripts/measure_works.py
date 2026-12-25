@@ -26,12 +26,12 @@ def main():
         server.ask("worldstrial ticks", "longest tick")
         start = len(server.lines)
         if line:
-            server.say(f"worldstrial {line}")
+            server.say(f"worlds {line}")
             server.wait_for(pattern, 10, start)
         # What the server does right after it counts as well.
         time.sleep(0.3)
-        ms = re.search(r"longest tick ([\d.]+) ms(?:, ours (\d+))?", server.ask("worldstrial ticks", "longest tick"))
-        took.setdefault(what, []).append((float(ms[1]), int(ms[2] or 0)))
+        ms = re.search(r"longest tick ([\d.]+) ms", server.ask("worldstrial ticks", "longest tick"))
+        took.setdefault(what, []).append(float(ms[1]))
 
     for number in range(rounds + 1):
         if number == 1:
@@ -39,17 +39,16 @@ def main():
             took.clear()
         name = f"w{number}"
         one("nothing", None, None)
-        one("create", f"create {name}", f"{name} is ready")
+        one("create", f"create {name} normal", f"{name} is ready")
         one("unload", f"unload {name}", f"{name} is unloaded")
         one("load", f"load {name}", f"{name} is loaded")
         one("remove", f"remove {name}", f"{name} is not known")
-        one("import", f"import {name}", f"{name} is known now")
-        one("drop", f"drop {name}", f"{name} is unloaded")
+        one("import", f"import {name} normal", f"{name} is known now")
+        one("drop", f"unload {name} --no-save", f"{name} is unloaded")
     server.stop()
     print(f"load {os.getloadavg()[0]:.0f} on {os.cpu_count()} processors, {rounds} rounds")
     for what, ticks in took.items():
-        ms, ours = zip(*ticks)
-        print(f"{what:8} median {statistics.median(ms):6.2f} ms, longest {max(ms):6.2f} ms; ours at most {max(ours)} µs")
+        print(f"{what:8} median {statistics.median(ticks):6.2f} ms, longest {max(ticks):6.2f} ms")
 
 
 if __name__ == "__main__":

@@ -7,10 +7,10 @@ use soulkit::message::{Message, Tone};
 use soulworlds_core::name::Key;
 use soulworlds_core::store;
 use soulworlds_core::view::World;
-use soulworlds_core::world::property::{self, Choice as Offered, Form, Properties, Property};
+use soulworlds_core::world::property::{self, Form, Properties, Property};
 
 use super::NODE;
-use crate::kind::{KnownWorld, world_of};
+use crate::kind::{KnownWorld, offer_values, world_of};
 use crate::{Command, SoulWorlds, WORLDS, look};
 
 /// What to do with a property.
@@ -142,7 +142,6 @@ impl Kind<SoulWorlds> for NewValue {
         let Some(property) = property.filter(|_| !is_reset) else {
             return;
         };
-        let view = &caller.own().view;
         if property.form == Form::List {
             offers.from(offers.typed.rfind(',').map_or(0, |comma| comma + 1));
         }
@@ -152,18 +151,7 @@ impl Kind<SoulWorlds> for NewValue {
             }
             return;
         }
-        for choice in property.choices() {
-            match choice {
-                Offered::Word(word) => offers.add(word),
-                Offered::World => view
-                    .worlds()
-                    .iter()
-                    .filter(|world| look::is_shown(world, caller))
-                    .for_each(|world| offers.add(&look::typed_name(view, world))),
-                // The server knows them, and nobody has asked for a list of them yet.
-                Offered::Being | Offered::Item => {}
-            }
-        }
+        offer_values(property, caller, offers);
     }
 
     fn explain(&self) -> Message {
