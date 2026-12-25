@@ -11,6 +11,20 @@ Every command, permission and setting of SoulWorlds. How they work together is i
 
 `/worlds` can also be typed as `/soulworlds`, `/wo`.
 
+### `/worlds config <setting> [value]`
+
+Shows a setting of config.toml, or sets it.
+
+- `setting` – a setting such as messages.prefix
+- `value` – a text up to the end of the line
+- Permission: `soulworlds.core.config`
+
+### `/worlds reload`
+
+Reads settings, worlds and texts again after changes by hand, and names what is different.
+
+- Permission: `soulworlds.core.reload`
+
 ### `/worlds version`
 
 Shows version and origin of SoulWorlds.
@@ -23,6 +37,8 @@ Operators have all of them, nobody else has any.
 
 | Permission | Default | Allows |
 |---|---|---|
+| `soulworlds.core.config` | operators | `/worlds config` |
+| `soulworlds.core.reload` | operators | `/worlds reload` |
 | `soulworlds.core.version` | operators | `/worlds version` |
 
 ## Settings

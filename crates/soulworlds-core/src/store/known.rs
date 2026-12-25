@@ -222,14 +222,14 @@ impl<F: Follow<View> + Send + Sync> Files for Known<F> {
             return Err(problems);
         }
         let settings = self.settings.get();
-        let mut all = settings::values(&settings).into_iter();
-        let value = all.find(|(own, _)| own == key);
+        let mut all = settings::all(&settings).into_iter();
+        let value = all.find(|setting| setting.key == key);
         let is_at_start = settings::waiting(&self.at_start, &settings)
             .iter()
             .any(|own| own == key);
         self.change(|view| view.settings = settings);
         Ok(Configured {
-            value: value.map(|(_, value)| value).unwrap_or_default(),
+            value: value.map(|setting| setting.value).unwrap_or_default(),
             is_at_start,
         })
     }

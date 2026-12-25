@@ -61,19 +61,23 @@ pub const COMMANDS: command::Commands<SoulWorlds> = &[admin::COMMANDS];
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use soulkit::testing::{English, Somebody, check_commands, check_random_lines, folder};
     use soulworlds_core::store::Known;
 
     use super::*;
 
-    /// The worlds of a folder of this name, with files in it.
-    pub fn seen(name: &str) -> Seen {
-        let (known, problems) = Known::open(folder(name), ());
+    /// What commands see of a new folder, which is there as well.
+    pub fn seen(name: &str) -> (Seen, PathBuf) {
+        let folder = folder(name);
+        let (known, problems) = Known::open(folder.clone(), ());
         assert_eq!(problems, []);
-        Seen {
+        let seen = Seen {
             view: known.view(),
             files: Arc::new(known),
-        }
+        };
+        (seen, folder)
     }
 
     pub fn english() -> English {
@@ -87,7 +91,7 @@ mod tests {
         let source = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
         check_commands(
             COMMANDS,
-            &Somebody::player(seen("texts")),
+            &Somebody::player(seen("texts").0),
             &english(),
             source,
         );
@@ -109,6 +113,6 @@ mod tests {
             "\"",
             "-x",
         ];
-        check_random_lines(COMMANDS, &Somebody::player(seen("random")), &words);
+        check_random_lines(COMMANDS, &Somebody::player(seen("random").0), &words);
     }
 }
