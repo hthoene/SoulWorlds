@@ -1,0 +1,7 @@
+id = "worldstrial"
+name = "Worlds trial"
+version = "0.0.0"
+api = "1.0"
+library = "worldstrial"
+threading = "concurrent"
+separate-values = true

@@ -1,0 +1,19 @@
+# The trial of package SW2: never part of SoulWorlds, never on main. See README.md.
+[workspace]
+
+[package]
+name = "worldstrial"
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+soulshale-plugin = { git = "https://github.com/hthoene/soulshale", rev = "55dbc7e9d3e4d8713d77d433a0783e24406dd1dd" }
+libc = "0.2"
+
+[profile.release]
+debug = "line-tables-only"
