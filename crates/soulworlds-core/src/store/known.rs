@@ -13,6 +13,7 @@ use soulkit::folders::{Disk as _, RealDisk};
 use soulkit::message::Message;
 use soulkit::state::{Follow, State};
 
+use super::anchors::AnchorsFile;
 use super::worlds::{Change, FILE, Found, differences, read, told};
 use super::{versions, worlds};
 use crate::settings::{self, Settings};
@@ -44,6 +45,7 @@ pub struct Known<F> {
     /// The settings the plugin has started with.
     at_start: Arc<Settings>,
     file: Mutex<WorldsFile>,
+    anchors: Mutex<AnchorsFile>,
 }
 
 /// What commands do with the files. All of it touches files, so it belongs into the background.
@@ -61,7 +63,7 @@ pub trait Files: Send + Sync {
 pub struct Renewed {
     /// What is wrong with the settings.
     pub settings: Vec<Problem>,
-    /// What is wrong with the worlds.
+    /// What is wrong with the worlds and with the anchors.
     pub worlds: Vec<Problem>,
     /// What is different about worlds.
     pub changes: Vec<Change>,
@@ -92,6 +94,7 @@ impl<F: Follow<View>> Known<F> {
     /// [closed](View::is_closed) and the file stays as it is. Touches files.
     pub fn open(folder: PathBuf, follow: F) -> (Self, Vec<Problem>) {
         let (settings, mut problems) = Current::open(folder.join(settings::FILE));
+        let mut anchors = AnchorsFile::new(folder.clone());
         let mut file = WorldsFile {
             folder,
             saved: Vec::new(),
@@ -109,12 +112,16 @@ impl<F: Follow<View>> Known<F> {
                 view.is_closed = true;
             }
         }
+        let (found, wrong) = anchors.read();
+        view.anchors = found;
+        problems.extend(wrong);
         let known = Self {
             state: State::new(view),
             follow,
             at_start: settings.get(),
             settings,
             file: Mutex::new(file),
+            anchors: Mutex::new(anchors),
         };
         (known, problems)
     }
@@ -149,11 +156,38 @@ impl<F: Follow<View>> Known<F> {
         &self.follow
     }
 
-    /// Writes what has changed about worlds into `worlds.toml`, and nothing if nothing has. When
+    /// Writes what has changed about worlds into `worlds.toml` and about anchors into
+    /// `anchors.toml`, and nothing if nothing has. When
     /// this returns, it is on the disk. A damaged file stays as it is, which is an error if there
     /// was something to write. Touches files.
     pub fn save(&self) -> io::Result<()> {
-        self.file().save(&self.view())
+        let worlds = self.file().save(&self.view());
+        self.save_anchors()?;
+        worlds
+    }
+
+    /// The same only for the anchors, as long as `worlds.toml` is damaged. Touches files.
+    pub fn save_anchors(&self) -> io::Result<()> {
+        self.anchors().save(&self.view().anchors)
+    }
+
+    fn anchors(&self) -> MutexGuard<'_, AnchorsFile> {
+        self.anchors.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn renew_anchors(&self, renewed: &mut Renewed) {
+        let mut file = self.anchors();
+        // As for the worlds: what the file does not know yet is not taken back.
+        if let Err(error) = file.save(&self.view().anchors)
+            && error.kind() != ErrorKind::InvalidData
+        {
+            renewed
+                .worlds
+                .push(Problem::failed(super::anchors::FILE, &error));
+        }
+        let (anchors, problems) = file.read();
+        renewed.worlds.extend(problems);
+        self.change(|view| view.anchors = anchors);
     }
 
     fn file(&self) -> MutexGuard<'_, WorldsFile> {
@@ -205,6 +239,7 @@ impl<F: Follow<View> + Send + Sync> Files for Known<F> {
         renewed.at_start = settings::waiting(&self.at_start, &settings);
         self.change(|view| view.settings = settings);
         self.renew_worlds(&mut renewed);
+        self.renew_anchors(&mut renewed);
         renewed
     }
 
@@ -286,7 +321,7 @@ pub fn closed() -> Problem {
 }
 
 /// The text of a file, `None` if it is not there.
-fn text(path: &Path) -> io::Result<Option<String>> {
+pub(super) fn text(path: &Path) -> io::Result<Option<String>> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
@@ -295,7 +330,7 @@ fn text(path: &Path) -> io::Result<Option<String>> {
 }
 
 /// Puts a new text in the place of the old one, unless somebody has changed the file meanwhile.
-fn put(path: &Path, old: Option<&str>, new: &str) -> io::Result<()> {
+pub(super) fn put(path: &Path, old: Option<&str>, new: &str) -> io::Result<()> {
     // Otherwise a link would be replaced instead of the file it leads to.
     let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
     let mut file = NewFile::beside(&path)?;

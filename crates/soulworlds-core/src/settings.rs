@@ -17,6 +17,8 @@ settings! {
     pub struct Settings {
         commands: Commands,
         command: Typing,
+        world: Worlds,
+        teleport: Teleport,
         messages: Messages,
         colors: Colors,
         misc: Misc,
@@ -40,6 +42,9 @@ settings! {
     pub struct Typing {
         /// Whether a world can be named by its alias as well.
         resolve_alias_name: bool = true => Switch,
+        /// Whether only the names of worlds are suggested where a destination is typed, instead of
+        /// every kind of destination.
+        simplified_destination_tab_completion: bool = false => Switch,
         /// Who is asked before something that cannot be taken back: "enable" for everybody,
         /// "player_only", "disable_command_blocks" and "disable_console" for all but those, or
         /// "disable" for nobody.
@@ -48,6 +53,97 @@ settings! {
         use_confirm_otp: bool = true => Switch,
         /// How many seconds a question waits for its answer.
         confirm_timeout: u32 = 30 => Whole(1, 3600),
+    }
+}
+
+settings! {
+    /// What holds for all worlds.
+    pub struct Worlds {
+        /// Whether players need soulworlds.access.<world> to go to a world.
+        enforce_access: bool = false => Switch,
+    }
+}
+
+settings! {
+    /// How players are taken somewhere.
+    pub struct Teleport {
+        /// Whether the permission for a kind of destination is not enough, and the one for the very
+        /// destination is needed as well: soulworlds.teleport.self.w and soulworlds.teleport.self.w.arena.
+        use_finer_teleport_permissions: bool = true => Switch,
+        /// What happens to who rides on a player and to what the player rides. "default": what the
+        /// server does. "dismount_passengers", "dismount_vehicle" and "dismount_all": these get off
+        /// before. "retain_passengers", "retain_vehicle" and "retain_all": these come along, all
+        /// others get off. Other players on the same vehicle always get off.
+        passenger_mode: PassengerMode = PassengerMode::Server => PASSENGER_MODES,
+        /// How many players one command takes somewhere at most.
+        concurrent_teleport_limit: u32 = 50 => Whole(1, 10_000),
+        /// Whether access, player limit, entry fee and blacklist of a world also hold for teleports of
+        /// other plugins and of the game.
+        teleport_intercept: bool = true => Switch,
+        /// How many blocks to each side a safe place is looked for. 0: only right there.
+        // SoulKit looks no farther, so that it takes nine chunks at most.
+        safe_location_horizontal_search_radius: u32 = 3 => Whole(0, 16),
+        /// The same up and down.
+        safe_location_vertical_search_radius: u32 = 3 => Whole(0, 4096),
+        /// Whether a safe place is looked for with destinations that name a block (e: and ca:) as well.
+        check_exact: bool = false => Switch,
+        /// How many seconds a journey waits for a world and its chunks before it is given up.
+        wait_at_most: u32 = 20 => Whole(1, 600),
+    }
+}
+
+/// What happens to passengers and vehicles of somebody who is taken somewhere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PassengerMode {
+    /// What the server does.
+    Server,
+    /// Who rides on the player gets off.
+    DismountPassengers,
+    /// The player gets off.
+    DismountVehicle,
+    /// Both.
+    DismountAll,
+    /// Who rides on the player comes along, the vehicle stays.
+    RetainPassengers,
+    /// The vehicle comes along, who rides on the player stays.
+    RetainVehicle,
+    /// Both come along.
+    RetainAll,
+}
+
+const PASSENGER_MODES: Choice<PassengerMode> = Choice(&[
+    ("default", PassengerMode::Server),
+    ("dismount_passengers", PassengerMode::DismountPassengers),
+    ("dismount_vehicle", PassengerMode::DismountVehicle),
+    ("dismount_all", PassengerMode::DismountAll),
+    ("retain_passengers", PassengerMode::RetainPassengers),
+    ("retain_vehicle", PassengerMode::RetainVehicle),
+    ("retain_all", PassengerMode::RetainAll),
+]);
+
+impl PassengerMode {
+    /// Whether who rides on the player gets off before.
+    pub const fn drops_passengers(self) -> bool {
+        matches!(
+            self,
+            Self::DismountPassengers | Self::DismountAll | Self::RetainVehicle
+        )
+    }
+
+    /// Whether the player gets off before.
+    pub const fn drops_vehicle(self) -> bool {
+        matches!(
+            self,
+            Self::DismountVehicle | Self::DismountAll | Self::RetainPassengers
+        )
+    }
+
+    /// Whether something has to be taken along that the server would leave behind.
+    pub const fn keeps(self) -> bool {
+        matches!(
+            self,
+            Self::RetainPassengers | Self::RetainVehicle | Self::RetainAll
+        )
     }
 }
 

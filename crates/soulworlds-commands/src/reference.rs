@@ -7,11 +7,12 @@ use soulworlds_core::settings::Settings;
 use soulworlds_core::world::property::{self, Properties};
 
 use crate::testing::english;
-use crate::{COMMANDS, Command, admin, list, modify};
+use crate::{COMMANDS, Command, admin, list, modify, travel};
 
 /// The areas of [`COMMANDS`] in the order of the page.
-const AREAS: [(&str, &str, &[&Command]); 3] = [
+const AREAS: [(&str, &str, &[&Command]); 4] = [
     ("Worlds", "", list::COMMANDS),
+    ("Travel", TRAVEL, travel::COMMANDS),
     ("Properties", PROPERTIES, modify::COMMANDS),
     ("Administration", "", admin::COMMANDS),
 ];
@@ -27,7 +28,72 @@ Every command, permission and setting of SoulWorlds. How they work together is i
 const PERMISSIONS: &str = "Operators have all of them, nobody else has any.";
 
 /// Permissions besides those of the commands themselves.
-const EXTRA: &[(&str, &str)] = &[];
+const EXTRA: &[(&str, &str)] = &[
+    (
+        "soulworlds.access",
+        "With `.<world>` behind: going to this world, if `world.enforce-access` is on",
+    ),
+    (
+        "soulworlds.bypass.playerlimit",
+        "With `.<world>` behind: coming in although the world is full",
+    ),
+    (
+        "soulworlds.exempt",
+        "With `.<world>` behind: paying no entry fee",
+    ),
+    (
+        "soulworlds.core.spawn.self",
+        "`/worlds spawn`, with finer permissions also `.<world>`",
+    ),
+    ("soulworlds.core.spawn.other", "The same for others"),
+    ("soulworlds.teleport.self", FINER),
+    (
+        "soulworlds.teleport.self.w",
+        "Going to the spawn of a world",
+    ),
+    ("soulworlds.teleport.self.a", "Going to an anchor"),
+    ("soulworlds.teleport.self.e", "Going to a place"),
+    ("soulworlds.teleport.self.pl", "Going to a player"),
+    (
+        "soulworlds.teleport.self.ca",
+        "Going to a place and being thrown from there",
+    ),
+    ("soulworlds.teleport.self.r", "Going to a respawn point"),
+    (
+        "soulworlds.teleport.other",
+        "The same as `soulworlds.teleport.self` for others",
+    ),
+    (
+        "soulworlds.teleport.other.w",
+        "Sending others to the spawn of a world",
+    ),
+    ("soulworlds.teleport.other.a", "Sending others to an anchor"),
+    ("soulworlds.teleport.other.e", "Sending others to a place"),
+    ("soulworlds.teleport.other.pl", "Sending others to a player"),
+    (
+        "soulworlds.teleport.other.ca",
+        "Sending others to a place and having them thrown from there",
+    ),
+    (
+        "soulworlds.teleport.other.r",
+        "Sending others to a respawn point",
+    ),
+];
+
+const FINER: &str = "Only with the kind of the destination behind, as below. As long as \
+`teleport.use-finer-teleport-permissions` is on, the one with the name is needed as well, such as \
+`soulworlds.teleport.self.w.arena`; `soulworlds.teleport.self.w.*` gives all of a kind";
+
+const TRAVEL: &str = "\
+A destination is one of these:
+
+- `arena`, `w:arena`, `w:arena:se`: the spawn of a world, perhaps with the direction to look
+- `a:hub`: an anchor
+- `e:arena:10,64,-3`, `e:arena:~,~5,~:0:90`: exactly there, `~` counts from the player, and pitch and
+  yaw can follow; `e:@here` is where the player is
+- `pl:Kim`: to a player
+- `ca:arena:10,64,-3:-45:90:2`: there, and thrown with this pitch, yaw and speed
+- `r:Kim`, `r:@self`: where somebody respawns";
 
 const SETTINGS: &str = "They are in `plugins/soulworlds/config.toml`.";
 

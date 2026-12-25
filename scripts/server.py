@@ -25,6 +25,8 @@ import time
 import urllib.error
 import urllib.request
 
+import tester
+import trial_travel
 from project import ID, ROOT, TARGET, VERSION
 from side_by_side import claimed, free_port, launched, share_out, unpacked_once
 
@@ -186,7 +188,7 @@ def test():
             trial()
 
     # Each on servers of its own.
-    kinds = {trial.__name__: {trial.__name__: trial} for trial in (test_build, test_settings, test_files, test_worlds)}
+    kinds = {trial.__name__: {trial.__name__: trial} for trial in (test_build, test_settings, test_files, test_worlds, test_travel)}
     failed = share_out(kinds, one, TARGET / "server/took-test.json")
     for kind, _, error in failed:
         report("FAILED", f"{kind}:", error)
@@ -251,7 +253,7 @@ def test_worlds():
     server = Server(trial="-worlds", files={"worlds.toml": arena, "config.toml": "misc.global-debug = 3\n"})
     file = server.folder / "plugins" / ID / "worlds.toml"
     for command, answer in {
-        "worlds": "/worlds modify",
+        "worlds": "/worlds generators",
         "worlds help modify": "Permission: soulworlds.core.modify",
         "worlds list": "Arena · normal · not loaded",
         "worlds list --filter ^x": "Nothing fits",
@@ -280,6 +282,11 @@ def test_worlds():
     server.start()
     report("ok ", server.ask("worlds info arena --filter hunger", "hunger: false"))
     server.stop()
+
+
+def test_travel():
+    program = tester.build(ROOT, CACHE)
+    trial_travel.test(lambda files: Server(trial="-travel", files=files), program, report)
 
 
 def measure(commands):

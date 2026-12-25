@@ -1,0 +1,381 @@
+//! One player on the way.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use soulkit::command::{OnlinePlayer, Sender};
+use soulkit::message::{Message, Tone};
+use soulkit::place::{Footing, Search};
+use soulkit_server::sdk::abi::game_mode;
+use soulkit_server::sdk::{Owner, Player, Uuid, Vec3, scheduler};
+use soulkit_server::travel::{self, End, Go, Goal, Journey};
+use soulkit_server::{Paid, trouble};
+use soulworlds_core::access::{self, Number};
+use soulworlds_core::destination::{Spot, Target};
+use soulworlds_core::name::Key;
+use soulworlds_core::settings::PassengerMode;
+use soulworlds_core::view::View;
+
+use super::{Door, Journeys, here, may, riders, unpaid};
+
+/// The server takes no faster motion, in blocks per tick on each axis.
+const FASTEST: f64 = 10.0;
+
+/// Somebody who goes, and who has asked for it.
+#[derive(Debug)]
+pub struct Way {
+    player: OnlinePlayer,
+    asker: Sender,
+    tally: Arc<Tally>,
+}
+
+/// All who go because of one command. When the last way is over, whoever has sent several is told
+/// how many are there.
+#[derive(Debug)]
+pub struct Tally {
+    journeys: Journeys,
+    asker: Sender,
+    all: usize,
+    there: AtomicUsize,
+}
+
+/// What a way has come to so far.
+#[derive(Debug, Default)]
+struct Stake {
+    paid: Option<Paid>,
+    /// Why it was stopped.
+    why: Option<Message>,
+    /// Whether a vehicle or riders come along.
+    carries: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+struct Shared(Arc<Mutex<Stake>>);
+
+impl Shared {
+    fn lock(&self) -> MutexGuard<'_, Stake> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn stop(&self, why: Message, go: Go) {
+        self.lock().why = Some(why);
+        drop(go);
+    }
+}
+
+impl Way {
+    pub fn new(player: OnlinePlayer, asker: Sender, tally: Arc<Tally>) -> Self {
+        Self {
+            player,
+            asker,
+            tally,
+        }
+    }
+
+    fn uuid(&self) -> Uuid {
+        Uuid::from_u128(self.player.id)
+    }
+
+    /// Whether they have asked for it themselves.
+    fn is_own(&self) -> bool {
+        self.asker == Sender::Player(self.player.id)
+    }
+}
+
+impl Tally {
+    pub fn new(journeys: &Journeys, asker: Sender, all: usize) -> Self {
+        Self {
+            journeys: journeys.clone(),
+            asker,
+            all,
+            there: AtomicUsize::new(0),
+        }
+    }
+}
+
+impl Drop for Tally {
+    fn drop(&mut self) {
+        if self.all > 1 {
+            let there = self.there.load(Ordering::Relaxed);
+            let line = Message::new("travel.arrived.many").arg(there).arg(self.all);
+            self.journeys.tell(self.asker, line);
+        }
+    }
+}
+
+impl Journeys {
+    /// Whoever has asked is told why somebody does not go.
+    pub(super) fn refuse(&self, way: &Way, why: Message) {
+        let line = if way.is_own() {
+            why
+        } else {
+            Message::new("travel.other").arg(&*way.player.name).arg(why)
+        };
+        self.tell(way.asker, line.tone(Tone::Error));
+    }
+
+    /// Looks at whether somebody may go and can pay, and sends them on their way. Never waits.
+    pub(super) fn set_out(&self, way: Way, target: Target, is_unsafe: bool) {
+        let to = &target.world;
+        if !way.is_own()
+            && let Sender::Player(asker) = way.asker
+            && let Err(why) = access::has_access(&self.view(), to, &|node| may(asker, node))
+        {
+            // It is about them and not about the one who would go.
+            return self.tell(way.asker, why.message().tone(Tone::Error));
+        }
+        let price = match self.could_go(way.player.id, to) {
+            Ok(price) => price,
+            Err(why) => return self.refuse(&way, why),
+        };
+        let Some((price, till)) = price.zip(self.0.till.get().cloned()) else {
+            return self.begin(way, target, is_unsafe);
+        };
+        let me = self.clone();
+        let asked = scheduler::run_on(Owner::of_entity(way.uuid()), 0, move |ctx| {
+            match till.check(ctx, way.player.id, &price) {
+                Ok(()) => me.begin(way, target, is_unsafe),
+                Err(why) => me.refuse(&way, unpaid(&till, why, &price)),
+            }
+            Ok(())
+        });
+        if let Err(error) = asked {
+            trouble::note("looking at what a player has", &error);
+        }
+    }
+
+    fn begin(&self, way: Way, target: Target, is_unsafe: bool) {
+        let view = self.view();
+        let id = way.player.id;
+        let to = target.world.clone();
+        let name = access::name(&view, &to);
+        let door = Self::door(&view, &to);
+        let limit = here(&view, id).and_then(|here| {
+            let terms = access::terms(&view, &here.world, &to, &|node| may(id, node));
+            terms.ok()?.limit
+        });
+        let number = match door {
+            Door::Shut => Err(Message::new("travel.not-loaded").arg(&*name)),
+            Door::Open(world) => {
+                let place = self.take_place(id, (&to, Some(world)), limit, false);
+                place.map_err(|why| why.message())
+            }
+            Door::Opening => {
+                let place = self.take_place(id, (&to, None), limit, false);
+                place.map_err(|why| why.message())
+            }
+        };
+        let number = match number {
+            Ok(number) => number,
+            Err(why) => return self.refuse(&way, why),
+        };
+        let way = Arc::new(way);
+        let stake = Shared::default();
+        let journey = self.journey(&way, &target, is_unsafe, &view);
+        let journey = if matches!(door, Door::Opening) {
+            let (worlds, stake) = (self.0.worlds.clone(), stake.clone());
+            let closed = Message::new("travel.not-loaded").arg(&*name);
+            journey.first(move |go| {
+                worlds.when_settled(to, move |is_open| {
+                    if is_open {
+                        go.on();
+                    } else {
+                        stake.stop(closed, go);
+                    }
+                });
+            })
+        } else {
+            journey
+        };
+        let (me, world, mine) = (self.clone(), target.world.clone(), stake.clone());
+        let journey = journey.last(move |go| me.board(id, &world, number, mine, go));
+        let (uuid, mine) = (way.uuid(), stake.clone());
+        let journey = journey.over(move |to| {
+            let carries = mine.lock().carries;
+            if carries {
+                riders::carry(uuid, *to)
+            } else {
+                Player::new(uuid).move_to(to)
+            }
+        });
+        let me = self.clone();
+        let journey = journey.then(move |end| {
+            me.underway().end(id, number);
+            let done = std::mem::take(&mut *stake.lock());
+            me.ended(&way, &target, &name, end, done);
+        });
+        self.0.ways.go(journey);
+    }
+
+    /// The journey without what happens on the way.
+    fn journey(&self, way: &Way, target: &Target, is_unsafe: bool, view: &View) -> Journey {
+        let set = &view.settings.teleport;
+        let is_exact = target.is_exact && !set.check_exact;
+        let mode = Player::new(way.uuid()).info().map(|info| info.game_mode);
+        let is_floating = matches!(mode, Ok(game_mode::CREATIVE | game_mode::SPECTATOR));
+        let search = if is_unsafe || is_exact {
+            Search::EXACT
+        } else {
+            Search {
+                across: set.safe_location_horizontal_search_radius,
+                up_down: set.safe_location_vertical_search_radius,
+                footing: if is_floating {
+                    Footing::Room
+                } else {
+                    Footing::Safe
+                },
+            }
+        };
+        let place = match target.spot {
+            Spot::Spawn { .. } => travel::Place::Spawn,
+            Spot::At {
+                at: [x, y, z],
+                pitch,
+                yaw,
+            } => travel::Place::At {
+                x,
+                y: Some(y),
+                z,
+                yaw,
+                pitch,
+            },
+        };
+        let goal = Goal {
+            world: target.world.to_string().into(),
+            place,
+            search,
+        };
+        let (texts, uuid) = (self.0.worlds.texts().cloned(), way.uuid());
+        let line = Message::new("travel.slow").arg(access::name(view, &target.world));
+        let journey = Journey::new(way.player.id, goal)
+            .at_most(Duration::from_secs(set.wait_at_most.into()))
+            .slow(move || {
+                if let Some(texts) = &texts {
+                    // They have just left.
+                    let _ = Player::new(uuid).action_bar(texts.text(&line, Some(uuid)));
+                }
+            });
+        match target.spot {
+            Spot::Spawn { yaw: Some(yaw) } => journey.facing(yaw),
+            _ => journey,
+        }
+    }
+
+    /// The last look right before the step: whether they still may, then the fee, then what they
+    /// ride.
+    fn board(&self, player: u128, to: &Key, number: Number, stake: Shared, go: Go) {
+        let view = self.view();
+        let Some(from) = here(&view, player).map(|here| here.world) else {
+            return;
+        };
+        let terms = match access::terms(&view, &from, to, &|node| may(player, node)) {
+            Ok(terms) => terms,
+            Err(why) => return stake.stop(why.message(), go),
+        };
+        let mode = view.settings.teleport.passenger_mode;
+        let (me, mine, is_same) = (self.clone(), stake.clone(), from == *to);
+        let mount = move |go: Go| {
+            let leave = move |carries| {
+                mine.lock().carries = carries;
+                me.underway().let_go(player, number);
+                if !go.on() {
+                    // It has ended meanwhile, perhaps before the price was noted here.
+                    let paid = mine.lock().paid.take();
+                    drop(paid);
+                }
+            };
+            if mode == PassengerMode::Server {
+                return leave(false);
+            }
+            let uuid = Uuid::from_u128(player);
+            let asked = scheduler::run_on(Owner::of_entity(uuid), 0, move |ctx| {
+                leave(riders::part(ctx, uuid, mode, is_same)?);
+                Ok(())
+            });
+            if let Err(error) = asked {
+                trouble::note("letting a player go", &error);
+            }
+        };
+        let Some((price, till)) = terms.fee.zip(self.0.till.get().cloned()) else {
+            return mount(go);
+        };
+        let what = format!("entry to {}", access::name(&view, to));
+        let shown = price.clone();
+        let bank = till.clone();
+        till.charge(player, &price, &what, move |paid| match paid {
+            Ok(paid) => {
+                stake.lock().paid = Some(paid);
+                mount(go);
+            }
+            Err(why) => stake.stop(unpaid(&bank, why, &shown), go),
+        });
+    }
+
+    fn ended(&self, way: &Way, target: &Target, name: &str, end: End, stake: Stake) {
+        let Stake { paid, why, .. } = stake;
+        let why = match end {
+            End::Arrived(_) => {
+                let has_paid = paid.map(Paid::done).is_some();
+                if let Some(motion) = target.thrown {
+                    throw(way.uuid(), motion);
+                }
+                return self.arrived(way, target, name, has_paid);
+            }
+            End::Stopped => why,
+            End::NoWorld => Some(Message::new("travel.not-loaded").arg(name)),
+            End::NoPlace => Some(Message::new("travel.no-place")),
+            End::TooLong => Some(Message::new("travel.too-long").arg(name)),
+            End::Refused => Some(Message::new("travel.refused")),
+            End::Failed(error) => {
+                trouble::note("taking a player somewhere", &error);
+                Some(Message::new("travel.failed").arg(error.to_string()))
+            }
+            _ => None,
+        };
+        if let Some(why) = why {
+            self.refuse(way, why);
+        }
+    }
+
+    fn arrived(&self, way: &Way, target: &Target, name: &str, has_paid: bool) {
+        way.tally.there.fetch_add(1, Ordering::Relaxed);
+        let player = Sender::Player(way.player.id);
+        let line = if way.is_own() {
+            Message::new("travel.arrived").arg(name)
+        } else {
+            let by = match way.asker {
+                Sender::Player(id) => match Player::new(Uuid::from_u128(id)).name() {
+                    Ok(name) => Message::text(name),
+                    Err(_) => Message::new("travel.bring.somebody"),
+                },
+                Sender::Console => Message::new("travel.bring.console"),
+                _ => Message::new("travel.bring.somebody"),
+            };
+            Message::new("travel.arrived.by").arg(by).arg(name)
+        };
+        self.tell(player, line);
+        let view = self.view();
+        let price = view
+            .get(&target.world)
+            .and_then(|world| access::fee(&world.entry));
+        if let Some((price, till)) = price.filter(|_| has_paid).zip(self.0.till.get()) {
+            self.tell(player, Message::new("travel.paid").arg(till.shown(&price)));
+        }
+        if !way.is_own() && way.tally.all == 1 {
+            let line = Message::new("travel.arrived.other");
+            self.tell(way.asker, line.arg(&*way.player.name).arg(name));
+        }
+    }
+}
+
+/// Throws somebody who has just arrived.
+fn throw(player: Uuid, motion: [f64; 3]) {
+    let [x, y, z] = motion.map(|axis| axis.clamp(-FASTEST, FASTEST));
+    let asked = scheduler::run_on(Owner::of_entity(player), 0, move |ctx| {
+        ctx.entity(player).set_velocity(Vec3 { x, y, z })
+    });
+    if let Err(error) = asked {
+        trouble::note("throwing a player", &error);
+    }
+}
