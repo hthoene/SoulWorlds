@@ -153,7 +153,15 @@ pub fn left(disk: &dyn Disk, places: &Places) -> Left {
             for name in names {
                 match name {
                     Err(error) => problems.push(problem(&folder, &error)),
-                    Ok(name) => numbers.extend(take(&name.to_string_lossy())),
+                    Ok(name) => {
+                        let text = name.to_string_lossy();
+                        if number(&text, ".toml.part").is_some() {
+                            // Cut off while it was written, so nothing had begun. The next one with
+                            // this number would replace it as well.
+                            let _ = disk.remove_file(&folder.join(&name));
+                        }
+                        numbers.extend(take(&text));
+                    }
                 }
             }
         }
@@ -263,6 +271,7 @@ mod tests {
         assert_eq!((left.problems.len(), left.next), (4, 6));
         assert!(tree.has("plugins/soulworlds/work/2.damaged"));
         assert!(!tree.has("plugins/soulworlds/work/2.toml"));
+        assert!(!tree.has("plugins/soulworlds/work/9.toml.part"));
         assert!(tree.has("world/dimensions/minecraft/arena"));
         assert_eq!(super::left(&tree, &places()).next, 6);
     }

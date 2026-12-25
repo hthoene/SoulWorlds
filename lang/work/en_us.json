@@ -20,7 +20,7 @@
   "soulworlds.work.intent.missing": "This unfinished work lacks `%s`. The file is put aside, and no world is touched because of it.",
   "soulworlds.work.intent.unknown": "This version does not know such unfinished work. The file is put aside, and no world is touched because of it.",
   "soulworlds.work.leaving": "This waits for players who still have to leave: %s.",
-  "soulworlds.work.left-behind": "Its folder `%s` is still there: %s",
+  "soulworlds.work.left-behind": "(its folder `%s` is still there: %s)",
   "soulworlds.work.load.closing": "%s is being unloaded. Try again in a moment.",
   "soulworlds.work.load.done": "%s is loaded.",
   "soulworlds.work.load.failed": "%s could not be loaded: %s",

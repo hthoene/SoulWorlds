@@ -3,8 +3,8 @@
 
 use soulkit::message::Message;
 
-use super::Load;
 use super::import::Check;
+use super::{Load, cannot_open};
 use crate::name::Key;
 use crate::settings::Settings;
 use crate::view::{Status, View, Why, WorldNumber};
@@ -111,6 +111,14 @@ pub fn loads(view: &View) -> Vec<Load> {
         .collect()
 }
 
+/// One of them cannot even be tried. Answers what an operator has to know.
+pub fn cannot_load(view: &mut View, key: &Key, why: Message) -> Message {
+    cannot_open(view, key, &why);
+    let name = view.get(key).map_or(key.short(), |world| &world.entry.name);
+    let name = Message::text(name);
+    Message::new("work.load.failed").arg(name).arg(why)
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -207,6 +215,9 @@ mod tests {
         });
         view.set_status(&key("b"), Status::Opening);
         assert_eq!(loads(&view).len(), 1);
+        cannot_load(&mut view, &key("c"), Message::text("no folder"));
+        assert!(loads(&view).is_empty());
+        view.set_status(&key("c"), Status::Unloaded(Why::NotYet));
         view.is_closed = true;
         assert!(loads(&view).is_empty());
     }

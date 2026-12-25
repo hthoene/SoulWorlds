@@ -9,8 +9,8 @@ use soulkit::{message_settings, settings};
 /// The name of the file.
 pub const FILE: &str = "config.toml";
 
-/// The tables whose settings count from the next start on.
-const AT_START: &[&str] = &["commands"];
+/// The settings that count from the next start on, alone or with their whole table.
+const AT_START: &[(&str, Option<&str>)] = &[("commands", None), ("world", Some("wait-for-worlds"))];
 
 settings! {
     /// SoulWorlds' settings. A wrong value is reported with its line, and its default stays in force.
@@ -152,8 +152,12 @@ pub(crate) fn waiting(at_start: &Settings, now: &Settings) -> Vec<String> {
     let differ = both.filter(|(before, now)| before != now);
     let keys = differ.map(|(_, now)| now.key);
     keys.filter(|key| {
-        let table = key.split_once('.').map(|(table, _)| table);
-        table.is_some_and(|table| AT_START.contains(&table))
+        key.split_once('.').is_some_and(|(table, name)| {
+            let is_meant = |(its, only): &(&str, Option<&str>)| {
+                *its == table && only.is_none_or(|only| only == name)
+            };
+            AT_START.iter().any(is_meant)
+        })
     })
     .collect()
 }
