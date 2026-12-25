@@ -61,9 +61,9 @@ impl Field {
     /// What such a change has replaced, once for each.
     const BEFORE: Self = Self(9);
     /// Items on their way to somebody else, once for each.
-    const OWED: Self = Self(10);
+    const OWED: Self = Self(11);
     /// The numbers of the items that have come from somebody else.
-    const GOT: Self = Self(11);
+    const GOT: Self = Self(12);
 }
 
 /// A field with its bytes.

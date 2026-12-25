@@ -16,13 +16,19 @@ mod data;
 mod dressing;
 mod joining;
 mod lasts;
+pub mod menu;
 pub mod notice;
+pub mod noting;
 mod outfit;
+mod passing;
+pub mod reach;
 mod respawning;
+mod saved;
 mod seek;
 
 use std::collections::HashMap;
 use std::fmt;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -31,6 +37,7 @@ use soulkit::message::Message;
 use soulkit_server::sdk::nbt::Compound;
 use soulkit_server::sdk::{Ctx, Location, Owner, Player, Result, Uuid, World, scheduler};
 use soulkit_server::trouble;
+use soulworlds_core::carried::changes::Change as Noting;
 use soulworlds_core::carried::{Change, LastPlace, Now, Record, settle};
 use soulworlds_core::destination::Place;
 use soulworlds_core::group::{Share, Wants};
@@ -42,7 +49,11 @@ use self::closet::Closet;
 use self::dressing::{Came, home};
 use self::joining::Plan;
 pub use self::lasts::Lasts;
+use self::menu::Looking;
+use self::noting::Noted;
 use self::outfit::Goods;
+use self::passing::Passing;
+use self::reach::Gate;
 use crate::opened::{About, find};
 use crate::rest::{Hold, Rests};
 use crate::server::key_of;
@@ -76,6 +87,21 @@ struct Shared {
     closets: Mutex<HashMap<u128, Closet>>,
     /// The items of the server, once somebody has needed them.
     goods: OnceLock<Goods>,
+    /// Whose saved data are being changed.
+    gate: Gate,
+    noted: Noted,
+    passing: Passing,
+    looking: Looking,
+}
+
+impl Shared {
+    fn newest(&self) -> u64 {
+        self.noted.newest()
+    }
+
+    fn changes(&self) -> Arc<[Arc<Noting>]> {
+        self.noted.all()
+    }
 }
 
 impl fmt::Debug for Players {
@@ -122,7 +148,14 @@ pub fn saved_point(view: &View, saved: &Compound) -> Option<Place> {
 
 impl Players {
     /// Nobody is there yet.
-    pub fn new(worlds: Worlds, spawns: Spawns, rests: Rests, lasts: Lasts) -> Self {
+    pub fn new(
+        (worlds, folder): (Worlds, &Path),
+        spawns: Spawns,
+        rests: Rests,
+        lasts: Lasts,
+    ) -> Self {
+        let (noted, problems) = Noted::open(folder);
+        worlds.log(&problems);
         Self(Arc::new(Shared {
             worlds,
             spawns,
@@ -135,6 +168,10 @@ impl Players {
             lasts,
             closets: Mutex::default(),
             goods: OnceLock::new(),
+            gate: Gate::default(),
+            noted,
+            passing: Passing::new(folder),
+            looking: Looking::default(),
         }))
     }
 
@@ -144,6 +181,7 @@ impl Players {
 
     /// Somebody is in the game now. On their owner.
     pub fn joined(&self, ctx: &Ctx<'_>, player: Uuid) {
+        self.0.gate.joined(player.to_u128());
         let plan = lock(&self.0.plans).remove(&player.to_u128());
         self.let_go(player);
         let (kept, was) = plan.map_or((None, None), |plan| (plan.kept, plan.was));
@@ -170,6 +208,10 @@ impl Players {
             self.dress(ctx, player, record, view, came)
         });
         self.write_down(ctx, player);
+        let owes = data::record(ctx, player).is_ok_and(|(record, _)| !record.owed().is_empty());
+        if owes {
+            self.look_at_owed(player.to_u128());
+        }
     }
 
     /// They are in a world again, or gone: no other one waits for them.

@@ -9,7 +9,7 @@ use soulworlds_core::name::Key;
 
 /// Under which name the record is kept, and what comes before it in the player's file.
 pub const RECORD: &str = "record";
-const VALUES: &str = "BukkitValues";
+pub const VALUES: &str = "BukkitValues";
 const SPACE: &str = "soulworlds";
 
 /// The record in what the server has saved. A damaged one counts as none until its player is there.
@@ -21,6 +21,28 @@ pub fn saved_record(data: &Compound) -> Record {
     };
     let bytes: Vec<_> = bytes.iter().map(|byte| byte.cast_unsigned()).collect();
     Record::read(&bytes).unwrap_or_default()
+}
+
+/// The values beside it with another record, for the server to save.
+pub fn with_record(data: &Compound, record: &Record) -> Compound {
+    let values = data.get(VALUES).and_then(Nbt::as_compound);
+    let mut values = values.cloned().unwrap_or_default();
+    let bytes = record.to_bytes().into_iter().map(u8::cast_signed);
+    values.insert(format!("{SPACE}:{RECORD}"), Nbt::ByteArray(bytes.collect()));
+    values
+}
+
+/// Whether there is a record in it that cannot be read.
+pub fn is_damaged(data: &Compound) -> bool {
+    let values = data.get(VALUES).and_then(Nbt::as_compound);
+    let Some(value) = values.and_then(|values| values.get(&format!("{SPACE}:{RECORD}"))) else {
+        return false;
+    };
+    let Nbt::ByteArray(bytes) = value else {
+        return true;
+    };
+    let bytes: Vec<_> = bytes.iter().map(|byte| byte.cast_unsigned()).collect();
+    Record::read(&bytes).is_err()
 }
 
 /// The record of a player in the game; if it cannot be read, under which name it is set aside now.

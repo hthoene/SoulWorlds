@@ -27,6 +27,10 @@ pub struct Change {
     pub who: Who,
     /// What becomes of their sets.
     pub what: What,
+    /// Whether everybody of these players has it.
+    pub is_done: bool,
+    /// Whether it belongs to a change of groups, so that it alone cannot be taken back.
+    pub is_fixed: bool,
 }
 
 /// Whom a change concerns.

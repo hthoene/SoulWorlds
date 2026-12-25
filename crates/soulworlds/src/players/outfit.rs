@@ -116,6 +116,99 @@ impl Goods {
     pub const fn is_current(&self, version: i32) -> bool {
         self.version == version
     }
+
+    /// The version of the server's data.
+    pub const fn version(&self) -> i32 {
+        self.version
+    }
+
+    /// How an item is stored.
+    pub fn form(&self, stack: &Thing, closet: &mut Closet) -> Result<Form> {
+        match stack {
+            Thing::Plain(kind) => {
+                let name = self.names.get(*kind as usize);
+                let name = name.ok_or_else(|| Error::msg("an item without a name"))?;
+                Ok(Form::Plain(Arc::clone(name)))
+            }
+            Thing::Whole(piece) => {
+                let form = piece.form()?;
+                closet.keep(piece);
+                Ok(Form::Whole(form))
+            }
+        }
+    }
+
+    /// The way back.
+    pub fn stack(&self, version: i32, form: &Form, closet: &mut Closet) -> Option<Thing> {
+        let form: Arc<[u8]> = match form {
+            Form::Plain(name) if self.is_current(version) => {
+                return self.numbers.get(name).copied().map(Thing::Plain);
+            }
+            // It may have another name now.
+            Form::Plain(name) => {
+                let mut one = Compound::new();
+                one.insert("id", Nbt::String(name.to_string()));
+                one.insert("count", Nbt::Int(1));
+                let form = one.to_bytes();
+                let stack = self.read(version, &form)?;
+                let name = stack.kind().ok()?.name().ok()?;
+                return self.numbers.get(&*name).copied().map(Thing::Plain);
+            }
+            Form::Whole(form) => Arc::clone(form),
+        };
+        let is_current = self.is_current(version);
+        if is_current && let Some(piece) = closet.formed(&form) {
+            return Some(Thing::Whole(piece));
+        }
+        let stack = self.read(version, &form)?;
+        let piece = Arc::new(Piece::read(stack, is_current.then_some(form)).ok()?);
+        closet.keep(&piece);
+        Some(Thing::Whole(piece))
+    }
+
+    /// How many of it fit into a slot.
+    pub fn most(&self, stack: &Thing) -> u32 {
+        let most = |stack: &ItemStack| {
+            let most = stack.component("minecraft:max_stack_size").ok()?;
+            most.parse().ok()
+        };
+        let most = match stack {
+            Thing::Plain(_) => self.make(stack, 1).ok().as_ref().and_then(most),
+            Thing::Whole(piece) => most(&piece.stack),
+        };
+        most.unwrap_or(1)
+    }
+
+    /// An item of the server with this number.
+    pub fn make(&self, stack: &Thing, count: u32) -> Result<ItemStack> {
+        match stack {
+            Thing::Plain(kind) => {
+                let name = self.names.get(*kind as usize);
+                ItemStack::of(name.map_or("", |name| name), count)
+            }
+            Thing::Whole(piece) => {
+                let stack = piece.stack.try_clone()?;
+                stack.set_count(count)?;
+                Ok(stack)
+            }
+        }
+    }
+
+    /// The way back, with how many there are; `None` for no item.
+    pub fn thing(&self, stack: ItemStack) -> Result<Option<(u32, Thing)>> {
+        if stack.is_empty() {
+            return Ok(None);
+        }
+        let (count, kind) = (stack.count()?, stack.kind()?.name()?);
+        // So that it can lie with others of its kind.
+        let is_plain = ItemStack::of(&kind, 1)?.same(&stack)?;
+        let number = self.numbers.get(&*kind).filter(|_| is_plain);
+        let thing = match number {
+            Some(number) => Thing::Plain(*number),
+            None => Thing::Whole(Arc::new(Piece::new(stack, count))),
+        };
+        Ok(Some((count, thing)))
+    }
 }
 
 /// An item without its number.
@@ -125,6 +218,19 @@ pub enum Thing {
     Plain(u32),
     /// One that has more to it.
     Whole(Arc<Piece>),
+}
+
+impl Thing {
+    /// Whether both can lie in one slot.
+    pub fn is_same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Plain(one), Self::Plain(other)) => one == other,
+            (Self::Whole(one), Self::Whole(other)) => {
+                Arc::ptr_eq(one, other) || one.stack.same(&other.stack).unwrap_or(false)
+            }
+            _ => false,
+        }
+    }
 }
 
 /// The numbers a player has at the moment.
@@ -183,6 +289,8 @@ pub struct Wearer<'a, 'c> {
     /// The server's stamps, once they were asked for.
     stamps: Option<[u64; STAMPS]>,
     numbers: Numbers,
+    /// Whether something was written since they were read.
+    is_stale: bool,
     /// Which slots that are read one by one are known to be empty.
     empty: [bool; STAMPS],
     /// Plain items that were put into such slots.
@@ -208,11 +316,17 @@ impl<'a, 'c> Wearer<'a, 'c> {
             closet,
             stamps: None,
             numbers,
+            is_stale: false,
             empty: [false; STAMPS],
             laid: Vec::new(),
             had: Vec::new(),
             noted: None,
         }
+    }
+
+    /// Their game mode.
+    pub fn mode(&self) -> Mode {
+        self.numbers.mode()
     }
 
     fn holder(&self) -> Holder {
@@ -564,71 +678,19 @@ impl Stacks for Wearer<'_, '_> {
     }
 
     fn form(&mut self, stack: &Thing) -> Result<Form> {
-        match stack {
-            Thing::Plain(kind) => {
-                let name = self.goods.names.get(*kind as usize);
-                let name = name.ok_or_else(|| Error::msg("an item without a name"))?;
-                Ok(Form::Plain(Arc::clone(name)))
-            }
-            Thing::Whole(piece) => {
-                let form = piece.form()?;
-                self.closet.keep(piece);
-                Ok(Form::Whole(form))
-            }
-        }
+        self.goods.form(stack, self.closet)
     }
 
     fn stack(&mut self, version: i32, form: &Form) -> Option<Thing> {
-        let form: Arc<[u8]> = match form {
-            Form::Plain(name) if self.goods.is_current(version) => {
-                return self.goods.numbers.get(name).copied().map(Thing::Plain);
-            }
-            // It may have another name now.
-            Form::Plain(name) => {
-                let mut one = Compound::new();
-                one.insert("id", Nbt::String(name.to_string()));
-                one.insert("count", Nbt::Int(1));
-                let form = one.to_bytes();
-                let stack = self.goods.read(version, &form)?;
-                let name = stack.kind().ok()?.name().ok()?;
-                return self.goods.numbers.get(&*name).copied().map(Thing::Plain);
-            }
-            Form::Whole(form) => Arc::clone(form),
-        };
-        let is_current = self.goods.is_current(version);
-        if is_current && let Some(piece) = self.closet.formed(&form) {
-            return Some(Thing::Whole(piece));
-        }
-        let stack = self.goods.read(version, &form)?;
-        let piece = Arc::new(Piece::read(stack, is_current.then_some(form)).ok()?);
-        self.closet.keep(&piece);
-        Some(Thing::Whole(piece))
+        self.goods.stack(version, form, self.closet)
     }
 
     fn most(&self, stack: &Thing) -> u32 {
-        let most = |stack: &ItemStack| {
-            let most = stack.component("minecraft:max_stack_size").ok()?;
-            most.parse().ok()
-        };
-        let most = match stack {
-            Thing::Plain(kind) => {
-                let name = self.goods.names.get(*kind as usize);
-                let one = name.and_then(|name| ItemStack::of(name, 1).ok());
-                one.as_ref().and_then(most)
-            }
-            Thing::Whole(piece) => most(&piece.stack),
-        };
-        most.unwrap_or(1)
+        self.goods.most(stack)
     }
 
     fn is_same(&self, one: &Thing, other: &Thing) -> bool {
-        match (one, other) {
-            (Thing::Plain(one), Thing::Plain(other)) => one == other,
-            (Thing::Whole(one), Thing::Whole(other)) => {
-                Arc::ptr_eq(one, other) || one.stack.same(&other.stack).unwrap_or(false)
-            }
-            _ => false,
-        }
+        one.is_same(other)
     }
 }
 
@@ -652,6 +714,9 @@ impl Body for Wearer<'_, '_> {
     }
 
     fn read(&mut self, shares: Shares) -> Result<Worn<Thing>> {
+        if std::mem::take(&mut self.is_stale) {
+            self.numbers = Numbers::read(self.ctx, self.player)?;
+        }
         let mut worn = Vec::new();
         if ROWS.iter().any(|(share, ..)| shares.has(*share)) {
             worn = self.rows(shares)?;
@@ -677,6 +742,7 @@ impl Body for Wearer<'_, '_> {
 
     fn write(&mut self, new: &Outfit<Thing>) -> Result<()> {
         let one = self.ctx.entity(self.player);
+        self.is_stale = true;
         // Once something was written nobody knows what is there.
         let had = std::mem::take(&mut self.had);
         let of = |share: Share| {
@@ -735,4 +801,4 @@ impl Body for Wearer<'_, '_> {
 }
 
 /// The attribute that says how much health somebody can have.
-const MOST_HEALTH: &str = "minecraft:max_health";
+pub const MOST_HEALTH: &str = "minecraft:max_health";

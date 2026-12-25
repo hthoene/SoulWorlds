@@ -18,7 +18,7 @@ use super::{Bytes, Field, NotRead, Record};
 use crate::group::{Mode, Owner, Share, Shares, Whose};
 
 /// So many numbers of items that have come are kept.
-const MOST_GOT: usize = 256;
+const MOST_GOT: usize = 1024;
 
 /// A slot in a set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -279,6 +279,10 @@ fn receive<B: Body>(
     if record.has_got(owed.number) {
         return Ok(Told::Done);
     }
+    // Without closing a menu, if there is room.
+    if owed.spot.is_none() && pocket(record, owed, body)? == Told::Done {
+        return Ok(Told::Done);
+    }
     let worn = seat.worn(record);
     let carried = worn
         .iter()
@@ -289,7 +293,7 @@ fn receive<B: Body>(
         slot: u8::MAX,
     }));
     let Some(spot) = spot else {
-        return pocket(record, owed, body);
+        return Ok(Told::Left(1));
     };
     let is_meant = |whose, share| (whose, share) == (spot.whose, spot.share);
     mend(record, seat, is_meant, body, |drawers, body| {
@@ -338,7 +342,7 @@ fn receive<B: Body>(
     Ok(Told::Done)
 }
 
-/// Puts items into an inventory that belongs to no set, because nobody touches it where its player is.
+/// Puts items into the inventory as it is, whosever it is.
 fn pocket<B: Body>(record: &mut Record, owed: &Owed, body: &mut B) -> Result<Told, B::Error> {
     let own = Shares::of(&[Share::InventoryContents]);
     let old = body.read(own)?;
@@ -351,7 +355,7 @@ fn pocket<B: Body>(record: &mut Record, owed: &Owed, body: &mut B) -> Result<Tol
     let mut items = items.clone();
     let left = fit(&mut items, 36, more, body);
     if !left.is_empty() {
-        return Ok(Told::Left(left.iter().map(|item| item.count).sum()));
+        return Ok(Told::Left(1));
     }
     let mut next = record.clone();
     next.note_got(owed.number);

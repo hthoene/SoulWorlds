@@ -1,0 +1,276 @@
+//! Changes of the sets of many players: noted first, then done for everybody who can be reached, some in
+//! each tick, and for all others when they join. See `core::carried::changes`.
+
+use std::io;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::time::{Duration, Instant};
+
+use soulkit::command::Sender;
+use soulkit::files::Problem;
+use soulkit::message::{Message, Tone};
+use soulkit_server::sdk::{Owner, Player, World, scheduler};
+use soulkit_server::trouble;
+use soulworlds_core::carried::changes::{Change, What, Who};
+use soulworlds_core::store::Changes;
+
+use super::reach::{Ask, Failed};
+use super::{Players, lock};
+use crate::works;
+
+/// So many players are changed at a time. For those in the game that is in one tick.
+const AT_ONCE: usize = 10;
+/// After so long somebody wants to know how far it is, and as often from then on.
+const TELL: Duration = Duration::from_secs(5);
+
+/// All changes that are noted.
+#[derive(Debug)]
+pub struct Noted {
+    file: Mutex<Changes>,
+    all: RwLock<Arc<[Arc<Change>]>>,
+    newest: AtomicU64,
+}
+
+impl Noted {
+    /// Reads them.
+    pub fn open(folder: &Path) -> (Self, Vec<Problem>) {
+        let (file, problems) = Changes::open(folder);
+        let noted = Self {
+            all: RwLock::new(Arc::clone(file.all())),
+            newest: AtomicU64::new(0),
+            file: Mutex::new(file),
+        };
+        noted.follow(&lock(&noted.file));
+        (noted, problems)
+    }
+
+    /// The number of the newest one.
+    pub fn newest(&self) -> u64 {
+        self.newest.load(Ordering::Acquire)
+    }
+
+    pub fn all(&self) -> Arc<[Arc<Change>]> {
+        Arc::clone(&self.all.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn follow(&self, file: &Changes) {
+        let mut all = self.all.write().unwrap_or_else(PoisonError::into_inner);
+        *all = Arc::clone(file.all());
+        let newest = all.last().map_or(0, |change| change.number);
+        drop(all);
+        self.newest.store(newest, Ordering::Release);
+    }
+
+    fn add(&self, who: Who, what: What) -> io::Result<Arc<Change>> {
+        let mut file = lock(&self.file);
+        let change = file.add(who, what, works::now())?;
+        self.follow(&file);
+        Ok(change)
+    }
+
+    fn finish(&self, number: u64) -> io::Result<()> {
+        let mut file = lock(&self.file);
+        file.finish(number)?;
+        self.follow(&file);
+        Ok(())
+    }
+
+    /// The newest one that can be taken back.
+    pub fn last(&self) -> Option<Arc<Change>> {
+        lock(&self.file).last(works::now()).cloned()
+    }
+}
+
+/// A change on its way through the players.
+struct Round {
+    players: Players,
+    number: u64,
+    /// Whether these are all it concerns.
+    is_all: bool,
+    asker: Sender,
+    began: Instant,
+    whole: usize,
+    state: Mutex<State>,
+}
+
+struct State {
+    left: Vec<u128>,
+    running: usize,
+    done: usize,
+    /// Who could not be reached, and will have it later.
+    later: usize,
+    failed: usize,
+    told: Instant,
+    is_over: bool,
+}
+
+impl Players {
+    /// Notes a change and does it. When this returns, it will be done, whatever happens. Touches files,
+    /// so only beside the tick.
+    pub fn change_all(&self, who: Who, what: What, asker: Sender) -> Result<usize, Message> {
+        let change = self.note_change(who, what)?;
+        Ok(self.begin_round(&change, asker))
+    }
+
+    /// Only notes it.
+    pub fn note_change(&self, who: Who, what: What) -> Result<Arc<Change>, Message> {
+        self.0.noted.add(who, what).map_err(|why| {
+            if why.kind() == io::ErrorKind::InvalidData {
+                Message::new("inventory.changes.is-closed")
+            } else {
+                Message::new("inventory.changes.not-noted").arg(why.to_string())
+            }
+        })
+    }
+
+    /// Changes that were not done for everybody when the server stopped go on.
+    pub fn go_on_changing(&self) {
+        for change in self.0.changes().iter() {
+            if change.who != Who::All && !change.is_done {
+                self.begin_round(change, Sender::Console);
+            }
+        }
+    }
+
+    /// Does it for everybody who can be reached, and answers how many that are.
+    fn begin_round(&self, change: &Arc<Change>, asker: Sender) -> usize {
+        let (mut left, is_all) = match &change.who {
+            Who::These(players) => (players.clone(), true),
+            Who::All => {
+                let here = Player::online().unwrap_or_default().into_iter();
+                (here.map(|player| player.uuid().to_u128()).collect(), false)
+            }
+        };
+        left.reverse();
+        let now = Instant::now();
+        let whole = left.len();
+        let round = Arc::new(Round {
+            players: self.clone(),
+            number: change.number,
+            is_all,
+            asker,
+            began: now,
+            whole,
+            state: Mutex::new(State {
+                left,
+                running: 0,
+                done: 0,
+                later: 0,
+                failed: 0,
+                told: now,
+                is_over: false,
+            }),
+        });
+        round.go_on();
+        whole
+    }
+
+    /// Gives everybody in these worlds what belongs there now, some in each tick.
+    pub fn dress_again(&self, worlds: Vec<World>) {
+        let here = Player::positions().unwrap_or_default().into_iter();
+        let here = here.filter(|at| worlds.iter().any(|world| world.0 == at.world));
+        for (at, player) in here.enumerate() {
+            let (me, player) = (self.clone(), player.player);
+            let delay = u64::try_from(at / AT_ONCE).unwrap_or(0);
+            let asked = scheduler::run_on(Owner::of_entity(player), delay, move |ctx| {
+                let here = ctx.entity(player).location()?.world;
+                me.came(ctx, player, World(here));
+                Ok(())
+            });
+            if let Err(why) = asked {
+                trouble::note("the inventories of a world", &why);
+            }
+        }
+    }
+}
+
+impl Round {
+    fn go_on(self: &Arc<Self>) {
+        loop {
+            let mut state = lock(&self.state);
+            if state.running >= AT_ONCE {
+                return;
+            }
+            let Some(player) = state.left.pop() else {
+                let is_last = state.running == 0 && !state.is_over;
+                state.is_over |= is_last;
+                drop(state);
+                if is_last {
+                    self.end();
+                }
+                return;
+            };
+            state.running += 1;
+            drop(state);
+            let me = Arc::clone(self);
+            self.players
+                .reach(player, Ask::CatchUp, move |_, result| me.one(result.err()));
+        }
+    }
+
+    /// Somebody has it, or not.
+    fn one(self: &Arc<Self>, failed: Option<Failed>) {
+        let mut state = lock(&self.state);
+        state.running -= 1;
+        match failed {
+            // Who was never here has nothing.
+            None | Some(Failed::Unknown) => state.done += 1,
+            Some(Failed::Busy) => state.later += 1,
+            Some(Failed::Refused(_)) => state.failed += 1,
+            Some(Failed::Over) => {
+                // It goes on after the start.
+                state.left.clear();
+                state.is_over = true;
+                return;
+            }
+        }
+        let is_time = state.told.elapsed() > TELL;
+        if is_time {
+            state.told = Instant::now();
+        }
+        let done = state.done;
+        drop(state);
+        if is_time {
+            let line = Message::new("inventory.changes.progress");
+            let line = line.arg(done).arg(self.whole);
+            self.players.0.worlds.tell(self.asker, line);
+        }
+        self.go_on();
+    }
+
+    fn end(self: &Arc<Self>) {
+        let state = lock(&self.state);
+        let (done, later, failed) = (state.done, state.later, state.failed);
+        drop(state);
+        if self.whole > 0 || !self.is_all {
+            let took = self.began.elapsed().as_secs_f32();
+            let line = Message::new(if self.is_all {
+                "inventory.changes.done"
+            } else {
+                "inventory.changes.done-here"
+            });
+            let line = line.arg(done).arg(format!("{took:.1}"));
+            self.players.0.worlds.tell(self.asker, line);
+        }
+        if later + failed > 0 {
+            let line = Message::new("inventory.changes.later").arg(later + failed);
+            let tone = if failed > 0 { Tone::Error } else { Tone::Plain };
+            self.players.0.worlds.tell(self.asker, line.tone(tone));
+            return;
+        }
+        if !self.is_all {
+            return;
+        }
+        let me = Arc::clone(self);
+        let asked = scheduler::run_async(move || {
+            if let Err(why) = me.players.0.noted.finish(me.number) {
+                // They have it, so doing it again after the next start changes nothing.
+                trouble::note("the list of changes", &why);
+            }
+        });
+        if let Err(why) = asked {
+            trouble::note("the list of changes", &why);
+        }
+    }
+}

@@ -50,6 +50,8 @@ fn change(number: u64, what: What) -> Arc<Change> {
         made: number,
         who: Who::All,
         what,
+        is_done: false,
+        is_fixed: false,
     })
 }
 

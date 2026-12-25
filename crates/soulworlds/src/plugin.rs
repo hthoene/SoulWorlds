@@ -6,7 +6,7 @@ use soulkit::command::spec::Familiar;
 use soulkit_server::normal::Normal;
 use soulkit_server::sdk::abi::commands::permission_default;
 use soulkit_server::sdk::prelude::*;
-use soulkit_server::sdk::{Concurrent, data_dir, raw};
+use soulkit_server::sdk::{Concurrent, data_dir, raw, scheduler};
 use soulkit_server::{Kit, Wake};
 use soulworlds_commands::{NODES, Seen, commands};
 use soulworlds_core::group;
@@ -45,7 +45,7 @@ impl ConcurrentPlugin for SoulWorlds {
         handler::register(load, &mut wake)?;
         let folder = data_dir()?;
         let is_first = !folder.join(group::FILE).exists();
-        let (worlds, problems) = Worlds::open(folder, wake);
+        let (worlds, problems) = Worlds::open(folder.clone(), wake);
         let settings = Arc::clone(&worlds.view().settings);
         let short_names = if settings.commands.short_names {
             Familiar::With
@@ -63,7 +63,12 @@ impl ConcurrentPlugin for SoulWorlds {
         let spawns = Spawns::default();
         let lasts = Lasts::default();
         let journeys = Journeys::new(worlds.clone(), spawns.clone(), rests.clone(), lasts.clone());
-        let players = Players::new(worlds.clone(), spawns.clone(), rests.clone(), lasts);
+        let players = Players::new(
+            (worlds.clone(), &folder),
+            spawns.clone(),
+            rests.clone(),
+            lasts,
+        );
         let travel = Arc::new(journeys.clone());
         let gates = Gates::new(load, worlds.clone(), journeys.clone())?;
         let portals = Arc::new(gates.clone());
@@ -110,6 +115,11 @@ impl ConcurrentPlugin for SoulWorlds {
         notice::others(&self.worlds);
         notice::conflicts(&self.worlds);
         self.works.start(ctx)?;
+        if self.worlds.read().has_inventories {
+            self.players.go_on_changing();
+            let players = self.players.clone();
+            scheduler::run_async(move || players.go_on())?;
+        }
         for world in World::all()? {
             self.spawns.opened(ctx, world);
         }

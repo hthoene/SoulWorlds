@@ -78,12 +78,26 @@ impl Changes {
         let mut all = self.all.iter().rev();
         all.find(|one| {
             let is_open = now <= one.made.saturating_add(UNDO);
-            is_open && !matches!(one.what, What::Undo(_)) && !is_undone(one.number)
+            is_open && !one.is_fixed && !matches!(one.what, What::Undo(_)) && !is_undone(one.number)
         })
     }
 
     /// Notes a change. When this returns, it is on the disk. Touches files.
     pub fn add(&mut self, who: Who, what: What, now: u64) -> io::Result<Arc<Change>> {
+        self.note((who, what), false, now)
+    }
+
+    /// The same for one that belongs to a change of groups, so nobody can take it back alone.
+    pub fn add_fixed(&mut self, what: What, now: u64) -> io::Result<Arc<Change>> {
+        self.note((Who::All, what), true, now)
+    }
+
+    fn note(
+        &mut self,
+        (who, what): (Who, What),
+        is_fixed: bool,
+        now: u64,
+    ) -> io::Result<Arc<Change>> {
         if self.is_closed {
             return Err(io::ErrorKind::InvalidData.into());
         }
@@ -94,6 +108,8 @@ impl Changes {
             made: now,
             who,
             what,
+            is_done: false,
+            is_fixed,
         });
         if let What::Put(sets) = &change.what {
             files::write(&self.sets_file(change.number), &sets.to_bytes())?;
@@ -106,24 +122,25 @@ impl Changes {
 
     /// Everybody a change concerns has it. Touches files.
     pub fn finish(&mut self, number: u64) -> io::Result<()> {
-        let is_it = |one: &&Arc<Change>| one.number == number && one.who != Who::All;
-        if !self.all.iter().any(|one| is_it(&one)) {
+        let is_it = |one: &Arc<Change>| one.number == number && one.who != Who::All && !one.is_done;
+        if !self.all.iter().any(is_it) {
             return Ok(());
         }
         let done = self.all.iter().map(|one| {
-            if !is_it(&one) {
+            if !is_it(one) {
                 return Arc::clone(one);
             }
-            // The number stays, so that it can be taken back.
-            Arc::new(Change {
-                who: Who::These(Vec::new()),
-                what: What::Clear {
+            let mut one = Change::clone(one);
+            one.is_done = true;
+            // The number stays, so that it can be taken back, but nobody needs the sets.
+            if matches!(one.what, What::Put(_)) {
+                one.what = What::Clear {
                     of: Some(Vec::new()),
                     shares: Shares::NONE,
                     modes: Vec::new(),
-                },
-                ..Change::clone(one)
-            })
+                };
+            }
+            Arc::new(one)
         });
         let done = done.collect();
         self.put(done)
@@ -169,10 +186,16 @@ fn tidied(all: Vec<Arc<Change>>, now: u64) -> Vec<Arc<Change>> {
     let is_undone = |number: u64| all.iter().any(|one| one.what == What::Undo(number));
     let is_needless = |(at, change): (usize, &Arc<Change>)| {
         let later = all.get(at + 1..).unwrap_or_default();
-        if !is_old(change) || matches!(change.what, What::Undo(_)) {
+        if !is_old(change) {
             return false;
         }
-        if change.who == Who::These(Vec::new()) || is_undone(change.number) {
+        if change.is_done {
+            return true;
+        }
+        if matches!(change.what, What::Undo(_)) {
+            return false;
+        }
+        if is_undone(change.number) {
             return true;
         }
         let What::Clear { of, shares, modes } = &change.what else {
@@ -238,6 +261,12 @@ fn write(change: &Change) -> Table {
         let players = players.iter().map(|player| format!("{player:032x}"));
         set("players", Array::from_iter(players).into());
     }
+    if change.is_done {
+        set("done", true.into());
+    }
+    if change.is_fixed {
+        set("fixed", true.into());
+    }
     let owners = |all: &[Owner]| Array::from_iter(all.iter().map(|owner| owner_text(*owner)));
     let numbers = |modes: &[Mode]| Array::from_iter(modes.iter().map(|mode| i64::from(mode.0)));
     match &change.what {
@@ -295,6 +324,7 @@ fn read(text: &str, folder: &Path) -> Result<Vec<Arc<Change>>, Message> {
 
 fn read_one(table: &dyn TableLike, folder: &Path) -> Option<Change> {
     let number = |key: &str| u64::try_from(table.get(key)?.as_integer()?).ok();
+    let is = |key: &str| table.get(key).and_then(Item::as_bool).unwrap_or(false);
     let texts = |key: &str| -> Option<Vec<&str>> {
         let all = table.get(key)?.as_array()?;
         all.iter().map(Value::as_str).collect()
@@ -356,6 +386,8 @@ fn read_one(table: &dyn TableLike, folder: &Path) -> Option<Change> {
         made: number("made")?,
         who,
         what,
+        is_done: is("done"),
+        is_fixed: is("fixed"),
     })
 }
 
@@ -389,7 +421,8 @@ mod tests {
             to: vec![(world, Shares::read(["inventory"]).unwrap())],
             modes: vec![Mode(0), Mode(1)],
         };
-        let copied = changes.add(Who::All, copy, 101).unwrap();
+        let copied = changes.add(Who::All, copy.clone(), 101).unwrap();
+        assert!(changes.add_fixed(copy, 101).unwrap().is_fixed);
         let put = changes.add(anna, What::Put(Arc::default()), 101).unwrap();
         assert_eq!(changes.last(101), Some(&put));
         changes.add(Who::All, What::Undo(put.number), 101).unwrap();
@@ -407,7 +440,7 @@ mod tests {
 
         changes.finish(put.number).unwrap();
         assert!(!sets_file(&folder.join(FOLDER), put.number).exists());
-        assert_eq!(changes.all().len(), 5);
+        assert_eq!(changes.all().len(), 6);
 
         fs::write(folder.join(FOLDER).join(FILE), "[[changes]]\nnumber = 1\n").unwrap();
         let (mut damaged, problems) = Changes::open(&folder);
