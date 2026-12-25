@@ -5,8 +5,9 @@ usage: trial_works.py [<trial>...]       build | start | people | travel | rules
                                          links-terms | links-things | links-off |
                                          links-lava | links-lava-waiting |
                                          links-lava-things | portals | portals-worlds |
-                                         portals-things | portals-fill | beside | editor |
-                                         cut-<operation>; all but beside and editor without
+                                         portals-things | portals-fill | kept | kept-people |
+                                         kept-refused | beside | editor | cut-<operation>;
+                                         all but beside and editor without
 
 Servers run side by side. Builds the package with `/worldstrial` first, which tells what no
 command does; SKIP_BUILD=1 takes the one in dist/, and SERVER names the program of the server.
@@ -25,6 +26,7 @@ import threading
 import time
 
 import tester
+import trial_kept
 import trial_links
 import trial_portals
 import trial_rules
@@ -330,12 +332,15 @@ def cut(operation):
 def main():
     trials = {"build": trial_build, "start": trial_start, "people": trial_people, "travel": trial_travel}
     trials["rules"] = lambda: trial_rules.rules(Worlds, PLAYER)
-    for name, trial in (trial_links.TRIALS | trial_portals.TRIALS).items():
+    others = trial_links.TRIALS | trial_portals.TRIALS | trial_kept.TRIALS
+    for name, trial in others.items():
         trials[name] = lambda trial=trial: trial(Worlds, PLAYER)
     trials["beside"] = lambda: trial_rules.beside(Worlds, PLAYER, os.environ["SOULGUARD"])
     trials["editor"] = lambda: trial_portals.editor(Worlds, PLAYER, os.environ["SOULEDIT"])
     for operation in ("create", "import", "load", "unload", "remove"):
         trials[f"cut-{operation}"] = lambda operation=operation: cut(operation)
+    for operation in trial_kept.CUTS:
+        trials[f"cut-{operation}"] = lambda operation=operation: trial_kept.cut(Worlds, operation, ROUNDS)
     wanted = sys.argv[1:] or [name for name in trials if name not in ("beside", "editor")]
     if set(wanted) - set(trials):
         sys.exit(__doc__)

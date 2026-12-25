@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The longest tick while worlds are created, loaded, unloaded and removed, how long it takes until
+"""The longest tick while worlds are created, loaded, unloaded, copied, made anew and so on, how long it takes until
 somebody has arrived in a new one, and in how many ticks they are in a loaded one.
 
 usage: measure_works.py [<rounds> [<players>]]       10 rounds without, and nobody else
@@ -48,7 +48,7 @@ class Many:
 
 def main():
     rounds, players = [int(word) for word in sys.argv[1:]] + [10, 0][len(sys.argv) - 1 :]
-    server = trial_works.Worlds(trial="-measure", files={"config.toml": "misc.global-debug = 1\n"})
+    server = trial_works.Worlds(trial="-measure", files={"config.toml": "misc.global-debug = 1\ncommand.confirm-mode = 'disable_console'\n"})
     program = tester.build(ROOT, CACHE) / "player"
     took, seconds, ticks_until = {}, [], []
     others = Many(program, server, players) if players else None
@@ -120,6 +120,15 @@ def main():
         arrive(f"create n{number} normal", f"n{number} is ready", f"n{number}")
         home()
         one(None, f"remove n{number}", f"n{number} is not known")
+        one("load", f"load {name}", f"{name} is loaded")
+        one("clone", f"clone {name} c{number}", f"c{number} is there")
+        server.settled()
+        one("regenerate", f"regen {name} --seed {number}", f"{name} is new")
+        one("exchange", f"restore {name} exchange", f"{name} is back")
+        one("purge", f"purge-deleted {name}", "is gone for good")
+        one("delete", f"delete {name}", f"{name} is deleted")
+        one("restore", f"restore {name}", f"{name} is back")
+        one("delete now", f"delete {name} --now", f"{name} is deleted for good")
     anna.leave()
     server.stop()
     print(f"load {os.getloadavg()[0]:.0f} on {os.cpu_count()} processors, {rounds} rounds, {players} players")
