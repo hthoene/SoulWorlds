@@ -839,9 +839,9 @@ After the rules all our plugins share: list and data of worlds, properties, crea
 
 | Operation | Beside the tick | In the tick | Goal per tick | Soulshale today |
 |---|---|---|---|---|
-| **Create** | search of the spawn, first chunks, files | registering the world | 2 ms | preparing runs on its own thread; starting the generator does not and takes 50 to 170 ms |
-| **Import, load** | look at the folder, read spawn and settings | registering | 2 ms | as above, 40 to 130 ms. **A conversion of the format would run in the tick;** 4.2 excludes it |
-| **Unload** | writing the chunks | taking the world out | 5 ms | the world is written while the ticks go on; the tick that takes it out saves once more and waits for the disk: tens of ms, on a slow disk seconds |
+| **Create** | search of the spawn, first chunks, files | registering the world | 2 ms | preparing runs on threads of its own; one table that is written for each new world does not and takes 12 to 16 ms |
+| **Import, load** | look at the folder, read spawn and settings | registering | 2 ms | 1.5 ms. **A conversion of the format would run in the tick;** 4.2 excludes it |
+| **Unload** | writing the chunks | taking the world out | 5 ms | 1.4 to 2.8 ms; the world is written while the ticks go on, also on a slow disk |
 | **Clone** | copying | hand-out of a consistent state | 2 ms | **no way to get one from a loaded world:** 5.2 |
 | **Regenerate** | the same as unload and create | renaming the folder; registering | as these | |
 | **Delete, restore** | deleting files, hours later | renaming the folder; unload and load | as these | deleting for good is a call of the server; keeping and restoring a plugin does with the files itself. The name is free at once (5.4) |
@@ -894,7 +894,7 @@ Seen on 2026-12-24 (Paper 26.1.2, two processor cores, no players or one), as th
 | regenerate it | **11.5 s** | 5 ms |
 | delete a small world | 0.05 s | 1 ms |
 
-Whether the goals can be met depends partly on Soulshale (18.1). They count for SoulWorlds' own part in any case. On 2026-12-25 it does not allow those for creating, loading and unloading with a save, nor T2 for a normal world.
+Whether the goals can be met depends partly on Soulshale (18.1). They count for SoulWorlds' own part in any case. On 2026-12-25 it allows those for loading and unloading, and T2, but not the one for creating: that takes 12 to 16 ms.
 
 ### 19.2 Targets
 
