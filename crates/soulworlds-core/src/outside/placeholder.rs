@@ -1,5 +1,7 @@
 //! The values of placeholders: `%soulworlds_<name>[_<world>]%`.
 
+use std::fmt::Write as _;
+
 use crate::group::{Group, Shares};
 use crate::name::Key;
 use crate::named::Named as _;
@@ -21,8 +23,6 @@ pub trait Around {
     fn time(&self, world: &Key) -> Option<i64>;
     /// `clear`, `rain` or `thunder`, if the world is loaded.
     fn weather(&self, world: &Key) -> Option<&'static str>;
-    /// The difficulty, if the world is loaded.
-    fn difficulty(&self, world: &Key) -> Option<&'static str>;
 }
 
 /// Who asks, and what is known.
@@ -108,8 +108,8 @@ const fn group(
     }
 }
 
-fn spawns(world: &World, kind: property::Beings) -> Option<String> {
-    Some(world.entry.properties.spawning[kind].spawn.to_string())
+fn spawns(world: &World, kind: property::Beings) -> String {
+    world.entry.properties.spawning[kind].spawn.to_string()
 }
 
 fn time(world: &World, pattern: &str, asked: &Asked<'_>) -> Option<String> {
@@ -126,7 +126,7 @@ impl Placeholder {
             |world, _| Some(world.entry.shown().to_owned()),
         ),
         world("animalspawn", "Whether animals may appear", |world, _| {
-            spawns(world, property::Beings::Animal)
+            Some(spawns(world, property::Beings::Animal))
         }),
         property(
             "autoheal",
@@ -143,10 +143,11 @@ impl Placeholder {
             "entryfee-currency",
             "What the entry fee is paid in",
         ),
-        world("difficulty", "The difficulty", |world, asked| {
-            let there = asked.around.difficulty(&world.entry.key);
-            there.map(str::to_owned).or_else(|| of(world, "difficulty"))
-        }),
+        property(
+            "difficulty",
+            "difficulty",
+            "The difficulty that is set for it",
+        ),
         property(
             "entryfee",
             "entryfee-enabled",
@@ -201,7 +202,7 @@ impl Placeholder {
         world(
             "monstersspawn",
             "Whether monsters may appear",
-            |world, _| spawns(world, property::Beings::Monster),
+            |world, _| Some(spawns(world, property::Beings::Monster)),
         ),
         world("name", "Its name", |world, _| {
             Some(world.entry.name.to_string())
@@ -281,10 +282,10 @@ impl Placeholder {
             Answer::With(answer) => {
                 // The longest world that fits, so that a word may have an underscore as well.
                 let splits = rest.match_indices('_').map(|(at, _)| at);
-                let splits = splits.map(|at| (&rest[..at], &rest[at + 1..]));
+                let mut splits = splits.map(|at| (&rest[..at], &rest[at + 1..]));
                 let world =
                     |(word, name): (&str, &str)| Some((named_only(asked, name)?, word.to_owned()));
-                let found = splits.filter_map(world).next();
+                let found = splits.find_map(world);
                 let (world, word) = match found {
                     Some(found) => found,
                     None if named_only(asked, rest).is_some() => (named(rest)?, String::new()),
@@ -390,7 +391,8 @@ fn clock(ticks: i64, pattern: &str) -> Option<String> {
         };
         // Nobody needs more digits, and a text must not grow without a bound.
         let width = count.min(4);
-        text.push_str(&format!("{number:0width$}"));
+        // Writing into a text does not fail.
+        let _ = write!(text, "{number:0width$}");
         rest = after;
     }
     Some(text)
@@ -425,10 +427,6 @@ mod tests {
 
         fn weather(&self, _: &Key) -> Option<&'static str> {
             Some("rain")
-        }
-
-        fn difficulty(&self, _: &Key) -> Option<&'static str> {
-            None
         }
     }
 

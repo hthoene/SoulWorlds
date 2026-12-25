@@ -9,7 +9,7 @@ use soulworlds_core::world::property::{Beings, Choice, Form, Property, Spawn, UN
 
 use super::NODE;
 use crate::kind::{KnownWorld, world_of};
-use crate::modify::{ACTIONS, Action, at_value, edit, needed};
+use crate::modify::{ACTIONS, Action, ask, at_value, edit, needed};
 use crate::{Command, SoulWorlds, WORLDS};
 
 arguments! {
@@ -33,8 +33,10 @@ pub const COMMAND: Command = Command::new(&["entity-spawn-config modify"], NODE,
     let world = world_of(call, world)?;
     let typed = needed(call, action, typed)?;
     let mut tried = world.entry.properties.spawning[kind].clone();
-    let tried = action.apply(property, &mut tried, &typed);
-    tried.map_err(|why| at_value(call, &typed, why))?;
+    let applied = action.apply(property, &mut tried, &typed);
+    applied.map_err(|why| at_value(call, &typed, why))?;
+    let name = format!("spawning.{}.{}", kind.word(), property.name());
+    ask(call, &world, &name, Some(&property.get(&tried)))?;
     let now = edit(call, &world, |entry| {
         let spawn = &mut entry.properties.spawning[kind];
         action.apply(property, spawn, &typed)?;

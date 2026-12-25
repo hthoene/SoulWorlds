@@ -7,7 +7,7 @@ use soulkit::message::{Message, Tone};
 use soulworlds_core::name::Key;
 use soulworlds_core::world::NotMeta;
 
-use super::{Action, at_value, edit};
+use super::{Action, ask, at_value, edit};
 use crate::kind::{KnownWorld, world_of};
 use crate::{Command, SoulWorlds, WORLDS};
 
@@ -40,6 +40,9 @@ pub const COMMAND: Command = Command::new(&["meta modify"], NODE, |given, call| 
             return Err(at_value(call, &value, Message::new("common.surplus")));
         }
         let missing = || Message::new("modify.meta.not-there").arg(&*key).arg(name);
+        if world.entry.meta.get(&key).is_some() {
+            ask(call, &world, &format!("meta.{key}"), None)?;
+        }
         edit(call, &world, |entry| {
             entry.meta.remove(&key).then_some(()).ok_or_else(missing)
         })?;
@@ -47,6 +50,9 @@ pub const COMMAND: Command = Command::new(&["meta modify"], NODE, |given, call| 
     }
     let missing = || Fault::end(Message::new("common.missing").arg("value"));
     let value = value.ok_or_else(missing)?;
+    let mut tried = world.entry.meta.clone();
+    tried.set(&key, &value).map_err(NotMeta::message)?;
+    ask(call, &world, &format!("meta.{key}"), Some(&value))?;
     edit(call, &world, |entry| {
         entry.meta.set(&key, &value).map_err(NotMeta::message)
     })?;

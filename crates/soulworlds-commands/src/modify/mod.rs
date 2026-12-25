@@ -1,8 +1,9 @@
 //! What holds in a world: showing and changing it.
 
 use soulkit::command::kind::Choice;
-use soulkit::command::{Call, Failure, Fault};
+use soulkit::command::{Call, Failure, Fault, Sender};
 use soulkit::message::{Message, Tone};
+use soulworlds_core::outside;
 use soulworlds_core::store;
 use soulworlds_core::view::World;
 use soulworlds_core::world::Entry;
@@ -67,6 +68,33 @@ pub fn needed(
         (_, None) => Err(Fault::end(Message::new("common.missing").arg("value")).into()),
         (_, Some(value)) => Ok(value),
     }
+}
+
+/// Asks other plugins whether a property or a text may have another value, `None` if it goes.
+pub fn ask(
+    call: &Call<'_, SoulWorlds>,
+    world: &World,
+    property: &str,
+    value: Option<&str>,
+) -> Result<(), Failure> {
+    let server = &call.own().server;
+    let Some(number) = server.open_question() else {
+        return Ok(());
+    };
+    let player = match call.sender() {
+        Sender::Player(id) => Some(id),
+        _ => None,
+    };
+    let lines = outside::ask(number, "property", player, &(&*world.entry).into());
+    let lines = lines.with("property", property).with_some("value", value);
+    let is_refused = call
+        .caller()
+        .is_refused(outside::ASK, lines.as_str().as_bytes());
+    let why = server.close_question(number);
+    if is_refused {
+        return Err(why.tone(Tone::Error).into());
+    }
+    Ok(())
 }
 
 /// Changes what is known about a world, whatever has become of it since the line was typed.

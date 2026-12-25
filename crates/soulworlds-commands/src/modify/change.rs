@@ -8,7 +8,7 @@ use soulworlds_core::name::Key;
 use soulworlds_core::view::World;
 use soulworlds_core::world::property::{self, Form, Properties, Property};
 
-use super::{ACTIONS, Action, NODE, at_value, edit, needed};
+use super::{ACTIONS, Action, NODE, ask, at_value, edit, needed};
 use crate::kind::{KnownWorld, offer_values, world_of};
 use crate::{Command, SoulWorlds, WORLDS, look};
 
@@ -32,7 +32,9 @@ pub const COMMAND: Command = Command::new(&["modify"], NODE, |given, call| {
     let value = needed(call, action, value)?;
     let apply = |to: &mut Properties| action.apply(property, to, &value);
     // A mistake touches nothing.
-    apply(&mut world.entry.properties.clone()).map_err(|why| at_value(call, &value, why))?;
+    let mut tried = world.entry.properties.clone();
+    apply(&mut tried).map_err(|why| at_value(call, &value, why))?;
+    ask(call, &world, &property.name(), Some(&property.get(&tried)))?;
     let now = edit(call, &world, |entry| {
         apply(&mut entry.properties).map(|()| look::value(property, entry))
     })?;
@@ -175,6 +177,11 @@ mod tests {
             assert_eq!(told[0].replace('`', ""), why.replace('`', ""), "{line}");
             assert!(told[1].contains(place), "{line} {told:?}");
         }
+        let mut kept = Somebody::player(town.seen());
+        kept.plugins.refuse = vec!["property=pvp\n".into()];
+        let told = type_line(COMMANDS, "/worlds modify arena set pvp no", &kept, &english());
+        assert_eq!(told.lines, ["arena does not allow it: A match is on."]);
+        assert!(kept.plugins.heard()[0].1.ends_with("property=pvp\nvalue=false\n"));
         assert_eq!(town.entry("arena"), before);
         town.close();
         let anna = Somebody::player(town.seen());

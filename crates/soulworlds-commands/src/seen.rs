@@ -37,6 +37,12 @@ pub trait Server: Send + Sync {
     /// not ask the server for anything. `by` is who has asked for it.
     fn change(&self, by: Sender, edit: &mut dyn FnMut(&mut View));
 
+    /// The number of a question to other plugins, if one wants to be asked.
+    fn open_question(&self) -> Option<u64>;
+
+    /// The question is over. Answers why it was refused, if it was.
+    fn close_question(&self, number: u64) -> Message;
+
     /// Takes an operation on a world, or says why it cannot be done. It is done beside the tick, and
     /// the asker is told how it has ended.
     fn work(&self, operation: Box<dyn Operation>, asker: Sender) -> Result<(), Message>;

@@ -19,7 +19,9 @@ trial = []
 [dependencies]
 serde_json.workspace = true
 soulkit = { workspace = true, features = ["commands", "config", "folders"] }
+soulkit-api.workspace = true
 soulkit-server.workspace = true
+soulworlds-api.workspace = true
 soulworlds-commands.workspace = true
 soulworlds-core.workspace = true
 

@@ -18,6 +18,7 @@ use soulworlds_core::store::{Configured, FILE, Files, Known, Renewed};
 use soulworlds_core::view::{Need, View};
 
 use crate::needs::Handlers;
+use crate::offer::Others;
 use crate::players::notice;
 
 /// A command that changes much is written once, and nothing is missing for long.
@@ -35,6 +36,8 @@ pub struct Worlds {
     /// the worlds themselves.
     texts: Arc<OnceLock<Arc<Texts>>>,
     followers: Arc<RwLock<Vec<Follower>>>,
+    /// The plugins that ask and hear what becomes of them.
+    others: Others,
 }
 
 /// Looks at the worlds after each change, on the thread that has made it.
@@ -48,7 +51,7 @@ impl fmt::Debug for Follower {
 
 impl Worlds {
     /// Reads the files and puts the handlers to rest that nobody needs.
-    pub fn open(folder: PathBuf, wake: Wake<Need>) -> (Self, Vec<Problem>) {
+    pub fn open(folder: PathBuf, wake: Wake<Need>, others: Others) -> (Self, Vec<Problem>) {
         let (known, problems) = Known::open(folder, Handlers(wake));
         known.follow().after(&known.view());
         let known = Arc::new(known);
@@ -69,8 +72,14 @@ impl Worlds {
             saving,
             texts: Arc::default(),
             followers: Arc::default(),
+            others,
         };
         (worlds, problems)
+    }
+
+    /// The plugins that ask and hear what becomes of them.
+    pub const fn others(&self) -> &Others {
+        &self.others
     }
 
     /// The worlds for one question, to be let go soon.
@@ -94,7 +103,18 @@ impl Worlds {
     pub fn change_for<R>(&self, by: Option<Sender>, edit: impl FnOnce(&mut View) -> R) -> R {
         let level = self.read().settings.misc.global_debug;
         let before = (level > 0).then(|| self.view());
-        let result = self.known.change(edit);
+        let is_told = self.others.hear_properties();
+        // Under the lock, so that two changes at the same moment are not told twice.
+        let mut changed = None;
+        let result = self.known.change(|view| {
+            let old = is_told.then(|| view.clone());
+            let result = edit(view);
+            changed = old.map(|old| (old, view.clone()));
+            result
+        });
+        if let Some((old, new)) = changed {
+            self.others.tell_changes(&old, &new, by);
+        }
         if let Some(before) = before {
             self.tell_changes(&before, by, level);
         }
@@ -205,7 +225,11 @@ impl Worlds {
 
 impl Files for Worlds {
     fn reload(&self) -> Renewed {
+        let before = self.others.hear_properties().then(|| self.view());
         let renewed = self.known.reload();
+        if let Some(before) = before {
+            self.others.tell_changes(&before, &self.view(), None);
+        }
         self.look_again();
         // What could not be written into a file that was damaged until now.
         self.saving.ask();

@@ -113,6 +113,14 @@ impl Server for Around {
         self.keeper.purge(world, purge, asker)
     }
 
+    fn open_question(&self) -> Option<u64> {
+        self.works.worlds().others().open()
+    }
+
+    fn close_question(&self, number: u64) -> Message {
+        self.works.worlds().others().close(number)
+    }
+
     fn work(&self, operation: Box<dyn Operation>, asker: Sender) -> Result<(), Message> {
         self.works.ask(operation, asker)
     }

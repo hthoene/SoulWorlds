@@ -937,6 +937,18 @@ How much SoulWorlds does at a time.
 |---|---|---|
 | `tick-time` | `2` | How many milliseconds of a tick work on many beings takes at most. The rest goes on in the next tick. |
 
+### `[api]`
+
+What other plugins can do with SoulWorlds, as docs/api.md in its repository describes it.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `enabled` | `true` | Whether other plugins may use the functions of this one, and add things to it. Without them it still answers whether something is allowed, fills in placeholders and tells its events. |
+| `denied-plugins` | `[]` | The ids of plugins that may not, each in quotes. |
+| `max-open-orders` | `64` | How many orders of one plugin may wait or run at a time. An order is what takes longer than a moment. |
+| `log-changes` | `false` | Whether each change another plugin makes is a line in the log. |
+| `placeholders` | `true` | Whether placeholders such as %soulworlds_alias% are filled in, for scoreboards and chat plugins. Those that begin with multiverse-core_ and multiverse-inventories_ are as well, as long as no other plugin does it. |
+
 ### `[messages]`
 
 | Setting | Default | What it does |

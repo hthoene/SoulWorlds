@@ -16,13 +16,14 @@ use std::time::Instant;
 use soulkit::command::Sender;
 use soulkit::files::Problem;
 use soulkit::folders::RealDisk;
-use soulkit::message::Message;
+use soulkit::message::{Message, Tone};
 use soulkit_server::sdk::{
     Ctx, Location, Owner, Player, Result, Uuid, Vec3, World, error, scheduler,
 };
 use soulkit_server::trouble;
 use soulworlds_core::kept::number_of;
 use soulworlds_core::name::Key;
+use soulworlds_core::outside::{Deed, What, World as Named};
 use soulworlds_core::store::{Configured, Files, Renewed};
 use soulworlds_core::view::{Status, View, Why, WorldNumber};
 use soulworlds_core::work::start::{arrive, cannot_load, loads};
@@ -31,6 +32,7 @@ use soulworlds_core::work::{
 };
 
 use crate::folders;
+use crate::offer::{PATIENCE, player};
 use crate::opened::{self, About};
 use crate::rest::Link;
 use crate::usage::timed;
@@ -98,6 +100,15 @@ enum Asker {
     Visitor,
     /// The world goes because nobody is in it. Whoever looks after that knows what is worth a line.
     Rest,
+}
+
+impl Asker {
+    const fn player(self) -> Option<u128> {
+        match self {
+            Self::Sender(sender) => player(sender),
+            Self::Start | Self::Visitor | Self::Rest => None,
+        }
+    }
 }
 
 /// An operation on its way.
@@ -271,12 +282,18 @@ impl Works {
 
     /// Does something beside the tick, so many ticks later.
     fn beside(&self, key: &Key, ticks: u64, what: impl FnOnce() + Send + 'static) {
-        self.later(Owner::Background, key, ticks, what);
+        self.later(Owner::Background, key, ticks, |_| what());
     }
 
-    fn later(&self, owner: Owner, key: &Key, ticks: u64, what: impl FnOnce() + Send + 'static) {
-        let asked = scheduler::run_on(owner, ticks, move |_| {
-            what();
+    fn later(
+        &self,
+        owner: Owner,
+        key: &Key,
+        ticks: u64,
+        what: impl FnOnce(&Ctx<'_>) + Send + 'static,
+    ) {
+        let asked = scheduler::run_on(owner, ticks, move |ctx| {
+            what(ctx);
             Ok(())
         });
         if let Err(why) = asked {
@@ -292,6 +309,7 @@ impl Works {
         // That was about something else.
         let keys = what.operation.keys();
         lock(&self.0.refused).retain(|key, _| !keys.contains(key));
+        let is_new = what.resumed.is_none() && matches!(what.asker, Asker::Sender(_));
         let run = if let Some(number) = what.resumed {
             Ok(Run::resume(what.operation, number))
         } else {
@@ -300,6 +318,9 @@ impl Works {
         };
         let asker = what.asker;
         match run {
+            Ok(run) if is_new && self.0.worlds.others().are_asked() => {
+                self.ask_others(Job { run, asker });
+            }
             Ok(run) => self.carry_on(Job { run, asker }, ctx),
             Err(why) => {
                 lock(&self.0.queue).over(&key);
@@ -317,6 +338,55 @@ impl Works {
         }
     }
 
+    /// Asks other plugins whether it may be done, before anything is. Nobody waits long for them.
+    fn ask_others(&self, job: Job) {
+        let view = self.0.worlds.view();
+        let (deed, player) = (job.run.operation().deed(&view), job.asker.player());
+        let about = Message::text(&*deed.world.name);
+        let (me, late) = (self.clone(), self.0.worlds.clone());
+        self.0.worlds.others().refuse_beside(
+            move |number| deed.question(number, player),
+            move || {
+                let line = Message::new("work.silent").arg(PATIENCE.as_secs());
+                late.tell(Sender::Console, line.arg(about).tone(Tone::Error));
+            },
+            move |refused| {
+                if let Some(why) = refused {
+                    lock(&me.0.queue).over(job.run.operation().key());
+                    me.tell(job.asker, why.tone(Tone::Error), true);
+                } else {
+                    me.carry_on(job, None);
+                }
+                me.go_on(None);
+            },
+        );
+    }
+
+    /// Tells other plugins what has been done and then goes on: so they hear it again if the server
+    /// crashes before the end.
+    fn tell_others(&self, job: Job, deed: &Deed) {
+        let event = self.0.worlds.others().world;
+        let news = deed.news(job.asker.player(), &self.0.worlds.view());
+        let (key, works) = (job.run.operation().key().clone(), self.clone());
+        self.later(Owner::Global, &key.clone(), 0, move |ctx| {
+            event.tell(ctx, news.as_str());
+            works.clone().beside(&key, 0, move || {
+                works.carry_on(job, None);
+                works.go_on(None);
+            });
+        });
+    }
+
+    /// Tells other plugins that a world was opened or closed by somebody else.
+    fn tell_of(&self, what: What, key: &Key) {
+        let event = self.0.worlds.others().world;
+        let view = self.0.worlds.view();
+        if event.is_heard() && view.get(key).is_some() && !lock(&self.0.queue).has(key) {
+            let deed = Deed::new(what, Named::of(&view, key));
+            event.tell_soon(vec![deed.news(None, &view)]);
+        }
+    }
+
     /// Does steps until one has to wait, or all are done.
     fn carry_on(&self, mut job: Job, ctx: Option<&Ctx<'_>>) {
         let key = job.run.operation().key().clone();
@@ -329,13 +399,24 @@ impl Works {
             }
             match turn {
                 Turn::Again => {}
+                Turn::Tell(deed) => {
+                    let is_heard = self.0.worlds.others().world.is_heard();
+                    // What SoulWorlds opens by itself is no news.
+                    if is_heard && matches!(job.asker, Asker::Sender(_)) {
+                        if ctx.is_none() {
+                            return self.tell_others(job, &deed);
+                        }
+                        let news = deed.news(job.asker.player(), &self.0.worlds.view());
+                        self.0.worlds.others().world.tell_soon(vec![news]);
+                    }
+                }
                 // This is the server's thread already.
                 Turn::OnTick if ctx.is_some() => {
                     self.with(ctx, |around| job.run.shift(around));
                 }
                 Turn::OnTick => {
                     let works = self.clone();
-                    self.later(Owner::Global, &key.clone(), 0, move || {
+                    self.later(Owner::Global, &key.clone(), 0, move |_| {
                         timed("admin.usage.shift", || {
                             works.with(None, |around| job.run.shift(around));
                         });
@@ -452,6 +533,7 @@ impl Works {
         }
         self.opened(world);
         if let Some(key) = world.dimension().ok().and_then(|id| Key::parse(&id)) {
+            self.tell_of(What::Load, &key);
             self.0.away.come_back(&key, world, self.0.began.elapsed());
         }
     }
@@ -510,12 +592,17 @@ impl Works {
         let gone = key.clone();
         self.beside(&gone, 1, move || {
             if matches!(opened::find(&key), Ok(None)) {
-                works.0.worlds.change(|view| {
+                let has_gone = works.0.worlds.change(|view| {
                     let status = view.get(&key).map(|world| &world.status);
-                    if status == Some(&Status::Closing(number)) {
+                    let has_gone = status == Some(&Status::Closing(number));
+                    if has_gone {
                         view.set_status(&key, Status::Unloaded(Why::ByHand));
                     }
+                    has_gone
                 });
+                if has_gone {
+                    works.tell_of(What::Unload, &key);
+                }
                 return;
             }
             // It may have come back, or an operation has taken it.

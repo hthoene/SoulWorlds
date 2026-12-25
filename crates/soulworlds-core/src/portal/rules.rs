@@ -14,6 +14,17 @@ pub enum ActionType {
     Server,
 }
 
+impl ActionType {
+    /// The word for it.
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Destination => "destination",
+            Self::Command => "command",
+            Self::Server => "server",
+        }
+    }
+}
+
 /// The second word is the one of the original for the first.
 const TYPES: OneOf<ActionType> = OneOf(&[
     ("destination", ActionType::Destination),

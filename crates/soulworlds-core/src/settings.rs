@@ -4,7 +4,7 @@
 use soulkit::config::{Choice, Colors, List, Rule, Section, Switch, Text, Value, Whole};
 use soulkit::files::Problem;
 use soulkit::message::Message;
-use soulkit::{message_settings, settings};
+use soulkit::{api_settings, message_settings, settings};
 
 use crate::group::{Share, Shares};
 use crate::name::Key;
@@ -34,6 +34,7 @@ settings! {
         deleted_worlds: DeletedWorlds,
         files: FileWork,
         limits: Limits,
+        api: Api,
         messages: Messages,
         colors: Colors,
         misc: Misc,
@@ -375,6 +376,16 @@ settings! {
         /// Whether every journey into a world leads to the last location there. Without it only the
         /// destination ll:<world> does.
         apply_last_location_for_all_teleports: bool = true => Switch,
+    }
+}
+
+api_settings! {
+    /// What other plugins can do with SoulWorlds, as docs/api.md in its repository describes it.
+    pub struct Api {
+        /// Whether placeholders such as %soulworlds_alias% are filled in, for scoreboards and chat
+        /// plugins. Those that begin with multiverse-core_ and multiverse-inventories_ are as well, as
+        /// long as no other plugin does it.
+        placeholders: bool = true => Switch,
     }
 }
 

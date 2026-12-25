@@ -13,8 +13,13 @@ use soulworlds_core::world::{Entry, Environment};
 
 use crate::{SoulWorlds, modify};
 
-/// Whether a world is in lists for this sender. Whoever can change a hidden one has to find it.
+/// Whether a world is in lists for this sender. Whoever can change a hidden one has to find it; one
+/// another plugin looks after is nobody's here.
 pub fn is_shown(world: &World, caller: &dyn Caller<SoulWorlds>) -> bool {
+    let claims = &caller.own().view.claims;
+    if claims.of(&world.entry.name, &world.entry.key).is_some() {
+        return false;
+    }
     !world.entry.properties.look.hidden || caller.may(modify::NODE)
 }
 

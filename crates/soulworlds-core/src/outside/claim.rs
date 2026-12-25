@@ -27,8 +27,18 @@ impl Claims {
         all.extend(claims);
     }
 
-    /// Who looks after the world with this name and key.
+    /// Whether a plugin claims anything else than before.
+    pub fn differ(&self, plugin: &str, claims: &[Claim]) -> bool {
+        let known = self.0.iter().filter(|claim| *claim.plugin == *plugin);
+        !known.eq(claims)
+    }
+
+    /// Who looks after the world with this name and key. The main world, its Nether and its End are
+    /// nobody's.
     pub fn of(&self, name: &str, key: &Key) -> Option<&Claim> {
+        if key.is_main() {
+            return None;
+        }
         let is_meant =
             |claim: &&Claim| fits(&claim.worlds, name) || fits(&claim.worlds, key.as_str());
         self.0.iter().find(is_meant)
@@ -58,6 +68,9 @@ mod tests {
         assert_eq!(whose(&claims, "plot_7").as_deref(), Some("plots"));
         assert_eq!(whose(&claims, "sky:a").as_deref(), Some("plots"));
         assert_eq!(whose(&claims, "a"), None);
+        assert_eq!(whose(&claims, "overworld"), None);
+        assert!(!claims.differ("arena", &[claim("arena", "*_7")]));
+        assert!(claims.differ("arena", &[]) && !claims.differ("shops", &[]));
         claims.set("plots", []);
         assert_eq!(whose(&claims, "plot_7").as_deref(), Some("arena"));
         assert_eq!(whose(&claims, "sky:a"), None);

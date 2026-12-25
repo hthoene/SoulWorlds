@@ -65,7 +65,7 @@ fn newcomer(view: &View, world: &Arrival) -> Option<Entry> {
         "minecraft" => world.key.path().into(),
         space => format!("{space}_{}", world.key.path()).into(),
     };
-    if !is_main && view.claims.of(&name, &world.key).is_some() {
+    if view.claims.of(&name, &world.key).is_some() {
         return None;
     }
     let is_ignored = |pattern: &String| fits(pattern, &name) || fits(pattern, world.key.as_str());

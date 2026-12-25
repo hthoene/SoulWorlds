@@ -6,6 +6,7 @@ mod folders;
 mod handler;
 mod keep;
 mod needs;
+mod offer;
 mod opened;
 mod players;
 mod plugin;

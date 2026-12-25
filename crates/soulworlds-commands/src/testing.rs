@@ -13,6 +13,7 @@ use soulworlds_core::belongings::Belongings;
 use soulworlds_core::destination::{Place, Read};
 use soulworlds_core::kept::{AllKept, Kept, Reason};
 use soulworlds_core::name::{Key, new_world};
+use soulworlds_core::outside::{Claim, Questions};
 use soulworlds_core::portal::{Portal, Selected};
 use soulworlds_core::rule::Purge;
 use soulworlds_core::rule::border::Border;
@@ -43,6 +44,7 @@ pub struct Town {
     rules: Arc<Mutex<BTreeMap<String, String>>>,
     selected: Arc<Mutex<Option<Selected>>>,
     chosen: Arc<Mutex<Option<String>>>,
+    questions: Arc<Mutex<Questions>>,
     pub folder: PathBuf,
 }
 
@@ -80,6 +82,7 @@ impl Town {
             rules: Arc::default(),
             selected: Arc::default(),
             chosen: Arc::default(),
+            questions: Arc::default(),
             folder,
         }
     }
@@ -127,6 +130,16 @@ impl Town {
     /// As if the file of the worlds could not be read.
     pub fn close(&self) {
         self.known.change(|view| view.is_closed = true);
+    }
+
+    /// Another plugin looks after the worlds with such names.
+    pub fn claim(&self, plugin: &str, worlds: &str) {
+        let claim = Claim {
+            plugin: plugin.into(),
+            worlds: worlds.into(),
+            group: None,
+        };
+        self.known.change(|view| view.claims.set(plugin, [claim]));
     }
 
     /// Keeps a world with this number and name, deleted so many hours ago.
@@ -236,6 +249,17 @@ impl Server for Town {
 
     fn change(&self, _: Sender, edit: &mut dyn FnMut(&mut View)) {
         self.known.change(|view| edit(view));
+    }
+
+    fn open_question(&self) -> Option<u64> {
+        Some(self.questions.lock().unwrap().open())
+    }
+
+    /// Whoever refuses here is always the arena.
+    fn close_question(&self, number: u64) -> Message {
+        let mut questions = self.questions.lock().unwrap();
+        assert!(questions.explain(number, "arena", "A match is on."));
+        questions.close(number)
     }
 
     fn work(&self, operation: Box<dyn Operation>, _: Sender) -> Result<(), Message> {
