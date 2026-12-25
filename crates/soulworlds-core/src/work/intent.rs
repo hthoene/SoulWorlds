@@ -5,92 +5,13 @@ use std::path::{Path, PathBuf};
 
 use soulkit::files::Problem;
 use soulkit::folders::{self, Disk};
-use soulkit::message::Message;
-use toml_edit::{Array, DocumentMut, Item, Value};
 
 use super::place::Places;
 use super::{KINDS, Operation};
-use crate::name::Key;
-use crate::store::{entry_from_text, entry_to_text};
-use crate::world::{Entry, Identity};
+use crate::fields::{Fields, NotRead};
 
 /// The kind of operation.
 const OPERATION: &str = "operation";
-
-/// What stands in an intent.
-#[derive(Clone, Debug, Default)]
-pub struct Fields(DocumentMut);
-
-/// Why an intent cannot be read.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum NotRead {
-    /// It is no TOML, or no text at all.
-    Damaged,
-    /// This is missing or wrong.
-    Missing(&'static str),
-    /// Nobody here knows such an operation.
-    Unknown,
-}
-
-impl NotRead {
-    fn message(&self) -> Message {
-        match self {
-            Self::Damaged => Message::new("work.intent.damaged"),
-            Self::Missing(field) => Message::new("work.intent.missing").arg(*field),
-            Self::Unknown => Message::new("work.intent.unknown"),
-        }
-    }
-}
-
-impl Fields {
-    pub(super) fn put(&mut self, name: &str, text: &str) {
-        self.0[name] = Item::Value(text.into());
-    }
-
-    pub(super) fn put_numbers(&mut self, name: &str, numbers: &[f64]) {
-        let numbers: Array = numbers.iter().copied().collect();
-        self.0[name] = Item::Value(Value::Array(numbers));
-    }
-
-    /// A world with everything known about it, as `worlds.toml` has it.
-    pub(super) fn put_entry(&mut self, name: &str, entry: &Entry) {
-        self.put(name, &entry_to_text(entry));
-    }
-
-    pub(super) fn text(&self, name: &'static str) -> Result<&str, NotRead> {
-        let text = self.0.get(name).and_then(Item::as_str);
-        text.ok_or(NotRead::Missing(name))
-    }
-
-    pub(super) fn key(&self, name: &'static str) -> Result<Key, NotRead> {
-        Key::parse(self.text(name)?).ok_or(NotRead::Missing(name))
-    }
-
-    /// `None` if there is none.
-    pub(super) fn identity(&self, name: &'static str) -> Result<Option<Identity>, NotRead> {
-        if !self.0.contains_key(name) {
-            return Ok(None);
-        }
-        let identity = Identity::parse(self.text(name)?);
-        identity.map(Some).ok_or(NotRead::Missing(name))
-    }
-
-    /// `None` if there are none.
-    pub(super) fn numbers(&self, name: &'static str) -> Result<Option<Vec<f64>>, NotRead> {
-        let Some(item) = self.0.get(name) else {
-            return Ok(None);
-        };
-        let numbers = item.as_array().and_then(|numbers| {
-            let numbers = numbers.iter().map(Value::as_float);
-            numbers.collect::<Option<Vec<_>>>()
-        });
-        numbers.map(Some).ok_or(NotRead::Missing(name))
-    }
-
-    pub(super) fn entry(&self, name: &'static str) -> Result<Entry, NotRead> {
-        entry_from_text(self.text(name)?).map_err(|_| NotRead::Missing(name))
-    }
-}
 
 fn file(places: &Places, number: u64) -> PathBuf {
     places.work().join(format!("{number}.toml"))
@@ -106,7 +27,7 @@ pub(super) fn write(
     let mut fields = Fields::default();
     fields.put(OPERATION, operation.kind().word);
     operation.write(&mut fields);
-    let text = fields.0.to_string();
+    let text = fields.to_string();
     folders::write(disk, &file(places, number), text.as_bytes())
 }
 
@@ -199,7 +120,7 @@ fn number(name: &str, end: &str) -> Option<u64> {
 
 fn read(text: &[u8]) -> Result<Box<dyn Operation>, NotRead> {
     let text = str::from_utf8(text).map_err(|_| NotRead::Damaged)?;
-    let fields = Fields(text.parse().map_err(|_| NotRead::Damaged)?);
+    let fields = Fields::read(text)?;
     let word = fields.text(OPERATION)?;
     let kind = KINDS.iter().find(|kind| kind.word == word);
     let read = kind.and_then(|kind| kind.read).ok_or(NotRead::Unknown)?;
@@ -222,7 +143,7 @@ mod tests {
     use super::super::{Create, Spawn};
     use super::*;
     use crate::name::new_world;
-    use crate::world::Environment;
+    use crate::world::{Entry, Environment};
 
     fn places() -> Places {
         Places {

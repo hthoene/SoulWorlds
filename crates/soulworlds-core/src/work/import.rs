@@ -4,11 +4,11 @@ use std::io;
 
 use soulkit::message::Message;
 
-use super::intent::{Fields, NotRead};
 use super::{
     Around, Did, Ending, Found, Kind, Loaded, Opening, Operation, Place, Step, Until, Weight,
     removed, shown,
 };
+use crate::fields::{Fields, NotRead};
 use crate::name::Key;
 use crate::view::View;
 use crate::world::{Entry, Identity};

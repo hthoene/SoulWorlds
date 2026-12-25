@@ -23,5 +23,8 @@ soulkit-server.workspace = true
 soulworlds-commands.workspace = true
 soulworlds-core.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
 [lints]
 workspace = true

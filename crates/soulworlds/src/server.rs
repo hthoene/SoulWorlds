@@ -1,12 +1,14 @@
 //! What commands ask the server for.
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use soulkit::command::Sender;
 use soulkit::message::Message;
 use soulkit_server::sdk::abi::players::PlayerPosition;
-use soulkit_server::sdk::{Player, Uuid, World, WorldHandle};
-use soulworlds_commands::{AtBorder, Person, Server};
+use soulkit_server::sdk::nbt::Compound;
+use soulkit_server::sdk::{OfflinePlayer, Player, Uuid, World, WorldHandle};
+use soulworlds_commands::{AtBorder, Counted, Person, Server, Weighed};
 use soulworlds_core::destination::Place;
 use soulworlds_core::name::Key;
 use soulworlds_core::rule::Purge;
@@ -16,7 +18,48 @@ use soulworlds_core::work::Operation;
 
 use crate::keep::{Keeper, game};
 use crate::opened::{find, number};
-use crate::works::Works;
+use crate::works::{self, Works};
+
+/// How long the size of a world is looked up, and until when players are counted behind it.
+const WEIGHING: Duration = Duration::from_secs(1);
+const COUNTING: Duration = Duration::from_secs(2);
+
+/// Those who have their last position or their bed in a world, the newest players first.
+fn players_of(world: &Key, is_late: &dyn Fn() -> bool) -> Counted {
+    let mut all = OfflinePlayer::all().unwrap_or_default();
+    all.sort_unstable_by_key(|(player, _)| std::cmp::Reverse(player.last_seen));
+    let there = find(world).ok().flatten();
+    let here = Player::positions().unwrap_or_default().into_iter();
+    let here = here.filter(|at| there.is_some_and(|there| at.world == there.0));
+    let here: Vec<_> = here.map(|at| at.player.to_u128()).collect();
+    let mut number = 0;
+    for (player, _) in all {
+        if is_late() {
+            return Counted {
+                number,
+                is_all: false,
+            };
+        }
+        // Whose data cannot be read is not counted.
+        let data = player.saved_data().ok().flatten();
+        let data = data.and_then(|data| Compound::from_bytes(&data).ok());
+        // What is saved of somebody in the game may be older.
+        let is_there = here.iter().any(|own| *own == player.uuid.to_u128());
+        let is_home = is_there || data.is_some_and(|data| is_at_home(&data, world));
+        number += u64::from(is_home);
+    }
+    Counted {
+        number,
+        is_all: true,
+    }
+}
+
+fn is_at_home(data: &Compound, world: &Key) -> bool {
+    let is_it = |id: Option<&str>| id.and_then(Key::parse).as_ref() == Some(world);
+    let bed = data.get("respawn").and_then(|bed| bed.as_compound());
+    is_it(data.get("Dimension").and_then(|id| id.as_str()))
+        || is_it(bed.and_then(|bed| bed.get("dimension")?.as_str()))
+}
 
 /// The key of a loaded world, also of one SoulWorlds does not know.
 pub fn key_of(view: &View, world: WorldHandle) -> Option<Key> {
@@ -71,6 +114,19 @@ impl Server for Around {
 
     fn work(&self, operation: Box<dyn Operation>, asker: Sender) -> Result<(), Message> {
         self.works.ask(operation, asker)
+    }
+
+    fn weigh(&self, world: &Key) -> Weighed {
+        let began = Instant::now();
+        let (number, is_all) = self.works.weigh(world, &|| began.elapsed() > WEIGHING);
+        Weighed {
+            bytes: Counted { number, is_all },
+            players: players_of(world, &|| began.elapsed() > COUNTING),
+        }
+    }
+
+    fn now(&self) -> u64 {
+        works::now()
     }
 
     fn draw_seed(&self) -> i64 {

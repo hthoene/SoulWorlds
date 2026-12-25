@@ -31,6 +31,8 @@ serde_json = "1.0.157"
 # The filter of lists takes regular expressions, as the original does. This one needs no tables, runs in
 # linear time and is bounded in size, so nobody can hold up a thread with an expression.
 regex-lite = { version = "0.1", default-features = false, features = ["std", "string"] }
+# How much room is left on a disk, which the standard library does not tell. SoulKit has it already.
+rustix = { version = "1.1", default-features = false, features = ["fs", "std"] }
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 
 [workspace.lints.rust]

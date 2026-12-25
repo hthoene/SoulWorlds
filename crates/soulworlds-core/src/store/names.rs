@@ -18,7 +18,7 @@ use crate::named::{All, Named};
 const VERSION: i64 = 1;
 
 /// Something with a name that stands in a file of its own kind.
-pub(super) trait Kept: Named + PartialEq + Sized {
+pub(crate) trait Kept: Named + PartialEq + Sized {
     /// The name of the file.
     const FILE: &'static str;
     /// The table that holds all of them.
@@ -108,6 +108,23 @@ impl<T: Kept> NamesFile<T> {
         self.saved = now.clone();
         Ok(())
     }
+}
+
+/// These as they stand in their file, for another file of ours.
+pub(crate) fn names_to_text<T: Kept>(all: &[Arc<T>]) -> String {
+    let mut file = DocumentMut::new();
+    let table = table_in(file.as_table_mut(), T::TABLE);
+    for one in all {
+        let own = table_in(table, one.name());
+        one.write(&mut |name, value| drop(own.insert(name, value)));
+    }
+    file.to_string()
+}
+
+/// The way back; `None` if one of them cannot be read.
+pub(crate) fn names_from_text<T: Kept>(text: &str) -> Option<All<T>> {
+    let (all, problems) = read(text).ok()?;
+    problems.is_empty().then_some(all)
 }
 
 /// Takes out the table with this name, in any case.

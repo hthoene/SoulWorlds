@@ -20,4 +20,5 @@ mod versions;
 mod worlds;
 
 pub use known::{Configured, Files, Known, Renewed, closed};
+pub(crate) use names::{names_from_text, names_to_text};
 pub use worlds::{Change, FILE, What, entry_from_text, entry_to_text};

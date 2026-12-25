@@ -13,13 +13,17 @@ use soulkit::folders::{self, Disk, Work};
 use soulkit::message::Message;
 use soulkit::testing::{Loss, Tree};
 
+use super::keeping::RECORD;
 use super::nbt::{self, Tag};
 use super::start::{Arrival, arrive};
 use super::*;
+use crate::belongings::Belongings;
+use crate::kept::Reason;
 use crate::store::{entry_from_text, entry_to_text};
 use crate::view::{Status, WorldNumber};
 use crate::world::Identity;
 
+const DELETED: &str = "plugins/soulworlds/deleted";
 const TABLES: &str = "plugins/soulworlds/worlds.toml";
 const DIMENSIONS: &str = "world/dimensions/minecraft";
 
@@ -30,7 +34,8 @@ pub(super) struct Case {
 }
 
 /// The world with this name as everybody finds it: `lobby` is loaded, `mine` is not, `copy` is a
-/// copy of it and `found` a world from elsewhere, both of which nobody knows. `gone` was removed.
+/// copy of it and `found` a world from elsewhere, both of which nobody knows. `gone` was removed, and
+/// `old` was deleted.
 pub(super) fn entry(name: &str) -> Entry {
     let key = Key::parse(name).unwrap();
     let mut entry = Entry::new(name, key, Environment::Normal);
@@ -39,6 +44,7 @@ pub(super) fn entry(name: &str) -> Entry {
         "mine" | "copy" => 2,
         "found" => 3,
         "gone" => 4,
+        "old" => 5,
         _ => return entry,
     };
     entry.identity = Some(Identity(number));
@@ -49,6 +55,29 @@ pub(super) fn entry(name: &str) -> Entry {
 
 pub(super) fn key(name: &str) -> Key {
     Key::parse(name).unwrap()
+}
+
+/// The worlds that are kept: 5 is `old`, 6 is what `lobby` was once, and 7 is a copy of `mine`.
+pub(super) fn kept(number: u64) -> Kept {
+    let entry = match number {
+        5 => entry("old"),
+        6 => entry("lobby"),
+        _ => Entry {
+            identity: Some(Identity(2)),
+            ..entry("former")
+        },
+    };
+    Kept {
+        number,
+        reason: Reason::Deleted,
+        entry,
+        belongings: Belongings::default(),
+        since: 1000 * number,
+        bytes: 10,
+        was_loaded: true,
+        has_own_folder: false,
+        is_damaged: false,
+    }
 }
 
 fn places() -> Places {
@@ -79,14 +108,27 @@ fn settings_file(environment: Environment) -> Vec<u8> {
 }
 
 fn tree() -> Tree {
-    let mut tree = Tree::new().folder(DIMENSIONS).folder("plugins/soulworlds");
-    for name in ["lobby", "mine", "copy", "found", "gone"] {
-        let folder = PathBuf::from(DIMENSIONS).join(name);
-        let entry = entry(name);
+    fill(Tree::new().folder("plugins/soulworlds"))
+}
+
+fn fill(mut tree: Tree) -> Tree {
+    let there = ["lobby", "mine", "copy", "found", "gone"];
+    let there = there.map(|name| (Path::new(DIMENSIONS).join(name), entry(name), name));
+    let deleted = [5, 6, 7].map(|number| {
+        let folder = Path::new(DELETED).join(number.to_string());
+        (folder.join("world"), kept(number).entry, "kept")
+    });
+    for number in [5, 6, 7] {
+        let record = Path::new(DELETED).join(number.to_string()).join(RECORD);
+        tree = tree.file(record, kept(number).to_text());
+    }
+    for (folder, entry, name) in there.into_iter().chain(deleted) {
         let settings = settings_file(entry.environment);
         tree = tree
             .file(folder.join("level.dat"), "7")
             .file(folder.join("region/r.0.0.swr"), name)
+            .file(folder.join("data/minecraft/game_rules.dat"), name)
+            .file(folder.join("data/minecraft/world_border.dat"), name)
             .file(
                 folder.join("data/minecraft/world_gen_settings.dat"),
                 settings,
@@ -129,9 +171,12 @@ struct Fake {
     people: RefCell<Vec<Box<str>>>,
     are_stuck: Cell<bool>,
     is_backing_up: Cell<bool>,
-    refusal: Refusal,
+    refusal: Cell<Refusal>,
     tables: Tables,
     opened: Cell<u32>,
+    clock: Cell<u32>,
+    room: Cell<u64>,
+    is_sweeping: Cell<bool>,
 }
 
 impl Fake {
@@ -142,7 +187,9 @@ impl Fake {
         for text in text.split('\0').filter(|text| !text.is_empty()) {
             view.put(entry_from_text(text).unwrap());
         }
-        Self {
+        let places = places();
+        let left = intent::left(&tree, &places).operations;
+        let fake = Self {
             tree,
             view: RefCell::new(Arc::new(view)),
             loaded: RefCell::default(),
@@ -151,10 +198,17 @@ impl Fake {
             people: RefCell::default(),
             are_stuck: Cell::new(false),
             is_backing_up: Cell::new(false),
-            refusal,
+            refusal: Cell::new(refusal),
             tables,
             opened: Cell::new(0),
-        }
+            clock: Cell::new(0),
+            room: Cell::new(1_000_000),
+            is_sweeping: Cell::new(false),
+        };
+        let (kept, problems) = fake.around(&places).kept(&left);
+        assert!(problems.is_empty(), "{problems:?}");
+        Arc::make_mut(&mut fake.view.borrow_mut()).kept = kept;
+        fake
     }
 
     /// The same some time later, when `lobby` is open.
@@ -189,7 +243,7 @@ impl Fake {
     /// What the server does between two turns. Answers why it has not done what it was asked for.
     fn tick(&self) -> Option<Message> {
         if let Some((key, how)) = self.opening.take() {
-            let done = match self.refusal {
+            let done = match self.refusal.get() {
                 Refusal::OpenLater => {
                     // It has written a part by then.
                     let part = Path::new(DIMENSIONS).join(key.path()).join("level.dat");
@@ -206,7 +260,7 @@ impl Fake {
             }
         }
         if let Some(key) = self.leaving.take() {
-            if self.refusal == Refusal::UnloadLater || !self.people.borrow().is_empty() {
+            if self.refusal.get() == Refusal::UnloadLater || !self.people.borrow().is_empty() {
                 return Some(Message::text("refused"));
             }
             self.loaded.borrow_mut().remove(&key);
@@ -243,9 +297,15 @@ impl Fake {
             let level = tree.content(folder.join("level.dat"));
             str::from_utf8(&level).unwrap().parse().unwrap()
         };
-        let new = Identity(100 + u128::from(seed.cast_unsigned()));
+        let given = folder.join("uid.dat");
+        let new = if tree.has(&given) {
+            let given = tree.content(&given).try_into().unwrap();
+            Identity(u128::from_be_bytes(given))
+        } else {
+            Identity(100 + u128::from(seed.cast_unsigned()))
+        };
         write("level.dat", seed.to_string().as_bytes())?;
-        write("region/r.0.0.swr", key.path().as_bytes())?;
+        write("region/r.0.0.swr", b"new")?;
         let settings = settings_file(how.environment);
         write("data/minecraft/world_gen_settings.dat", &settings)?;
         write("data/paper/metadata.dat", &identity_file(new))?;
@@ -255,7 +315,11 @@ impl Fake {
         }
         let file = tree.content(folder.join("data/paper/metadata.dat"));
         let is = |identity: &Identity| identity_file(*identity) == file;
-        let known = [1, 2, 3, 4].map(Identity).into_iter().chain([new]).find(is);
+        let known = [1, 2, 3, 4, 5]
+            .map(Identity)
+            .into_iter()
+            .chain([new])
+            .find(is);
         let identity = known.unwrap();
         // The server refuses two worlds with the same one.
         let mut loaded = self
@@ -286,8 +350,17 @@ impl Fake {
             if self.tree.is_cut() {
                 return None;
             }
+            if run.has_new_going() && self.is_sweeping.get() {
+                self.sweep();
+            }
             match turn {
                 Turn::Again => {}
+                Turn::OnTick => {
+                    run.shift(&self.around(&places));
+                    if self.tree.is_cut() {
+                        return None;
+                    }
+                }
                 Turn::Later { ticks, why } => {
                     said.extend(why);
                     failed = self.tick();
@@ -296,7 +369,15 @@ impl Fake {
                         self.is_backing_up.set(false);
                     }
                 }
-                Turn::Over(ending, _) => return Some((ending, said)),
+                Turn::Over(ending, _) => {
+                    // What refused it does so no longer.
+                    self.refusal.set(Refusal::Nothing);
+                    for load in run.after(&self.around(&places), &ending).loads {
+                        let (loaded, _) = self.run(Box::new(load))?;
+                        assert_eq!(loaded, Ending::Done, "after {run:?}");
+                    }
+                    return Some((ending, said));
+                }
             }
         }
         panic!("{run:?} never ends");
@@ -309,6 +390,17 @@ impl Fake {
         }
     }
 
+    /// Deletes what nobody needs any more.
+    fn sweep(&self) {
+        let places = places();
+        while let Some((_, work)) = self.around(&places).going(&[]) {
+            work.run(&self.tree).unwrap();
+        }
+        let left = self.tree.below(places.work());
+        let is_left = |path: &PathBuf| path.to_string_lossy().contains("going-");
+        assert!(!left.keys().any(is_left), "{:?}", left.keys());
+    }
+
     /// Everything on the disk that has to be right, and which worlds are open for players.
     fn outcome(&self) -> (BTreeMap<PathBuf, Option<Vec<u8>>>, Vec<Key>) {
         let mut files = self.tree.below("");
@@ -316,8 +408,27 @@ impl Fake {
         files.retain(|path, content| {
             let is_part = path.extension().is_some_and(|end| end == "part");
             // Which number a copy gets is up to the server, also if it gives up later.
-            let is_drawn = path.starts_with("world/dimensions/minecraft/copy/data/paper");
-            content.is_some() && !is_part && !is_drawn
+            let drawn = [
+                "world/dimensions/minecraft/copy",
+                "plugins/soulworlds/deleted/7/world",
+            ];
+            let mut drawn = drawn
+                .map(|world| Path::new(world).join("data/paper"))
+                .into_iter();
+            let is_drawn = drawn.any(|drawn| path.starts_with(drawn));
+            // What nobody needs any more goes later, and a number is never given twice.
+            let is_going = path.starts_with("plugins/soulworlds/work")
+                && path
+                    .iter()
+                    .any(|name| name.to_string_lossy().starts_with("going-"));
+            let is_last = path == &Path::new(DELETED).join("last");
+            content.is_some() && !is_part && !is_drawn && !is_going && !is_last
+        });
+        // The next start takes a record away that has no world.
+        let all = files.clone();
+        files.retain(|path, _| {
+            let world = path.with_file_name("world");
+            !path.ends_with(RECORD) || all.keys().any(|other| other.starts_with(&world))
         });
         let view = self.view();
         let open = view.worlds().iter().filter(|world| world.is_open());
@@ -339,7 +450,7 @@ impl Server for Fake {
     }
 
     fn open(&self, key: &Key, how: &Opening) -> Result<(), String> {
-        if self.refusal == Refusal::OpenAtOnce {
+        if self.refusal.get() == Refusal::OpenAtOnce {
             return Err("refused".into());
         }
         self.opening.replace(Some((key.clone(), how.clone())));
@@ -347,7 +458,7 @@ impl Server for Fake {
     }
 
     fn unload(&self, key: &Key, _is_saved: bool) -> Result<(), String> {
-        if self.refusal == Refusal::UnloadAtOnce {
+        if self.refusal.get() == Refusal::UnloadAtOnce {
             return Err("refused".into());
         }
         self.leaving.replace(Some(key.clone()));
@@ -379,6 +490,19 @@ impl Server for Fake {
 
     fn is_backing_up(&self) -> bool {
         self.is_backing_up.get()
+    }
+
+    fn now(&self) -> u64 {
+        9000
+    }
+
+    fn room(&self, _folder: &Path) -> Option<u64> {
+        Some(self.room.get())
+    }
+
+    fn clock(&self) -> Duration {
+        self.clock.set(self.clock.get() + 1);
+        Duration::from_millis(self.clock.get().into())
     }
 
     fn view(&self) -> Arc<View> {
@@ -440,9 +564,14 @@ fn a_cut_leaves_what_was_or_what_was_asked_for() {
                 let left = intent::left(&again.tree, &places());
                 assert!(left.problems.is_empty(), "{what}: {left:?}");
                 for (number, operation) in left.operations {
+                    let is_clone = operation.kind().word == "clone";
                     let (ending, _) = again.drive(Run::resume(operation, number)).unwrap();
-                    assert_eq!(ending, Ending::Done, "{what}");
+                    // The world it was to be a copy of may have changed since.
+                    let cut = Ending::Failed(Message::new("work.clone.cut"));
+                    let is_cut = is_clone && ending == cut && again.outcome().0 == before;
+                    assert!(is_cut || ending == Ending::Done, "{what}: {ending:?}");
                 }
+                again.sweep();
                 let found = again.outcome().0;
                 let is_right = found == after || !is_done && found == before;
                 assert!(is_right, "{what}: {:?}", found.keys());
@@ -495,8 +624,16 @@ fn what_the_server_refuses_is_taken_back() {
             let (ending, _) = fake.run((case.operation)()).unwrap();
             if let Ending::Failed(why) = ending {
                 assert_eq!(why, Message::text("refused"));
-                let is_right = fake.outcome() == before;
-                assert!(is_right, "{} {refusal:?}", case.name);
+                let found = fake.outcome();
+                let is_other = |path: &&PathBuf| found.0.get(*path) != before.0.get(*path);
+                let others = found.0.keys().chain(before.0.keys()).filter(is_other);
+                let others = others.collect::<Vec<_>>();
+                let is_right = others.is_empty() && found.1 == before.1;
+                assert!(
+                    is_right,
+                    "{} {refusal:?}: {others:?} {:?}",
+                    case.name, found.1
+                );
                 times.fetch_add(1, Relaxed);
             }
         }
@@ -620,4 +757,111 @@ fn an_import_gives_back_what_was_known_and_a_copy_gets_a_number_of_its_own() {
     assert_eq!(**known("gone"), entry("gone"));
     assert_ne!(known("copy").identity, known("mine").identity);
     assert!(known("copy").properties.play.pvp);
+}
+
+#[test]
+fn a_world_that_is_made_anew_has_nothing_of_the_old_one_but_what_it_shall_keep() {
+    let fake = Fake::running(tree(), Refusal::Nothing, Tables::AtTheEnd);
+    let unload = Unload::new(key("lobby"), "lobby", People::Leave);
+    let resets = Resets {
+        border: true,
+        ..Resets::default()
+    };
+    let regenerate = Regenerate::new(unload, NewSeed::Of(9), resets);
+    fake.run(Box::new(regenerate)).unwrap();
+    let new = Path::new(DIMENSIONS).join("lobby");
+    let old = Path::new(DELETED).join("8/world");
+    assert_eq!(fake.tree.content(new.join("region/r.0.0.swr")), b"new");
+    assert_eq!(fake.tree.content(old.join("region/r.0.0.swr")), b"lobby");
+    let rules = new.join("data/minecraft/game_rules.dat");
+    assert_eq!(fake.tree.content(rules), b"lobby");
+    assert!(!fake.tree.has(new.join("data/minecraft/world_border.dat")));
+    let view = fake.view();
+    let world = view.get(&key("lobby")).unwrap();
+    assert!(world.is_open());
+    assert_eq!(
+        (world.entry.identity, world.entry.seed),
+        (Some(Identity(1)), Some(9))
+    );
+    assert!(!world.entry.properties.play.pvp);
+    assert_eq!(view.kept.find(8).unwrap().entry.seed, Some(7));
+}
+
+#[test]
+fn a_name_is_free_at_once_and_a_number_is_never_given_twice() {
+    let fake = Fake::running(tree(), Refusal::Nothing, Tables::AtTheEnd);
+    let run = |operation| assert_eq!(fake.run(operation).unwrap().0, Ending::Done);
+    let region = Path::new(DIMENSIONS).join("lobby/region/r.0.0.swr");
+    for number in 8..18 {
+        let unload = Unload::new(key("lobby"), "lobby", People::Leave);
+        run(Box::new(Delete::new(unload)));
+        assert!(fake.view().get(&key("lobby")).is_none());
+        let mut entry = entry("lobby");
+        entry.identity = None;
+        run(Box::new(Create::new(entry, 5)));
+        assert_eq!(fake.tree.content(&region), b"new");
+        let kept = fake.view().kept.find(number).unwrap().clone();
+        run(Box::new(Purge::new(&kept).unwrap()));
+    }
+    fake.sweep();
+    assert_eq!(fake.view().kept.all().len(), 3);
+}
+
+#[test]
+fn a_world_comes_back_as_it_was() {
+    let fake = Fake::running(tree(), Refusal::Nothing, Tables::AtTheEnd);
+    let before = fake.outcome();
+    let unload = Unload::new(key("lobby"), "lobby", People::Leave);
+    fake.run(Box::new(Delete::new(unload))).unwrap();
+    let kept = fake.view().kept.find(8).unwrap().clone();
+    fake.run(Box::new(Restore::new(&kept).unwrap())).unwrap();
+    assert_eq!(fake.outcome(), before);
+}
+
+#[test]
+fn a_full_disk_leaves_no_part_of_a_copy() {
+    let clone = || {
+        let unload = Unload::new(key("lobby"), "lobby", People::Leave);
+        Box::new(CloneWorld::new(
+            unload,
+            "twin",
+            key("twin"),
+            Resets::default(),
+        ))
+    };
+    // It is refused if that is known before.
+    let fake = Fake::running(tree(), Refusal::Nothing, Tables::AtTheEnd);
+    fake.room.set(20);
+    let refused = Run::begin(clone(), 1, &fake.around(&places())).unwrap_err();
+    assert!(format!("{refused:?}").contains("work.clone.room"));
+
+    // Others may fill it meanwhile.
+    let mut has_failed = false;
+    for room in (10_000..30_000).step_by(1000) {
+        let big = Path::new(DIMENSIONS).join("lobby/region/r.1.0.swr");
+        let tree = tree().file(big, vec![7; 20_000]).room(room);
+        let fake = Fake::running(tree, Refusal::Nothing, Tables::AtTheEnd);
+        let before = fake.outcome();
+        let run = Run::begin(clone(), 1, &fake.around(&places())).unwrap();
+        fake.is_sweeping.set(true);
+        let (ending, _) = fake.drive(run).unwrap();
+        if ending == Ending::Done {
+            continue;
+        }
+        has_failed = true;
+        fake.sweep();
+        assert_eq!(fake.outcome(), before, "{room}");
+    }
+    assert!(has_failed);
+}
+
+#[test]
+fn a_world_on_another_disk_stays_where_it_is() {
+    let tree = fill(Tree::new().disk("world", 2));
+    let fake = Fake::running(tree, Refusal::Nothing, Tables::AtTheEnd);
+    let before = fake.outcome();
+    let unload = Unload::new(key("lobby"), "lobby", People::Leave);
+    let (ending, _) = fake.run(Box::new(Delete::new(unload))).unwrap();
+    assert_eq!(ending, Ending::Failed(Message::new("work.shift.disks")));
+    assert_eq!(fake.outcome(), before);
 }

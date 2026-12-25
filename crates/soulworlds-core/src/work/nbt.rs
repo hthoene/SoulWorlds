@@ -13,6 +13,7 @@ const DEEPEST: usize = 64;
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Tag {
     Number(i64),
+    Angle(f32),
     Text(String),
     Numbers(Vec<i32>),
     Group(Vec<(String, Tag)>),
@@ -97,7 +98,7 @@ impl<'a> Reader<'a> {
             2 => Tag::Number(i16::from_be_bytes(self.array()?).into()),
             3 => Tag::Number(i32::from_be_bytes(self.array()?).into()),
             4 => Tag::Number(i64::from_be_bytes(self.array()?)),
-            5 => self.take(4).map(|_| Tag::Other)?,
+            5 => Tag::Angle(f32::from_be_bytes(self.array()?)),
             6 => self.take(8).map(|_| Tag::Other)?,
             7 => self.pass(1)?,
             8 => Tag::Text(self.text()?),
@@ -146,6 +147,7 @@ pub(super) fn write(tag: &Tag) -> Vec<u8> {
     fn kind(tag: &Tag) -> u8 {
         match tag {
             Tag::Number(_) => 4,
+            Tag::Angle(_) => 5,
             Tag::Text(_) => 8,
             Tag::Numbers(_) => 11,
             Tag::Group(_) => 10,
@@ -155,6 +157,7 @@ pub(super) fn write(tag: &Tag) -> Vec<u8> {
     fn value(tag: &Tag, out: &mut Vec<u8>) {
         match tag {
             Tag::Number(number) => out.extend(number.to_be_bytes()),
+            Tag::Angle(angle) => out.extend(angle.to_be_bytes()),
             Tag::Text(own) => text(own, out),
             Tag::Numbers(numbers) => {
                 out.extend(u32::try_from(numbers.len()).unwrap().to_be_bytes());
@@ -191,6 +194,7 @@ mod tests {
             ("list".to_owned(), Tag::Other),
             ("uuid".to_owned(), uuid),
             ("seed".to_owned(), Tag::Number(-5)),
+            ("yaw".to_owned(), Tag::Angle(-90.5)),
             ("name".to_owned(), Tag::Text("Arena".to_owned())),
         ];
         Tag::Group(vec![("data".to_owned(), Tag::Group(data))])

@@ -12,13 +12,13 @@ use crate::name::Key;
 use crate::world::{Entry, Environment, Identity};
 
 /// The server writes it before anything else of a new world, and deletes it when all is there.
-const UNFINISHED: &str = "soulshale-unfinished-world";
+pub(super) const UNFINISHED: &str = "soulshale-unfinished-world";
 /// One of these is there if a world is.
-const SIGNS: [&str; 3] = ["level.dat", SETTINGS, "region"];
+pub(super) const SIGNS: [&str; 3] = ["level.dat", SETTINGS, "region"];
 /// Seed and generator.
-const SETTINGS: &str = "data/minecraft/world_gen_settings.dat";
+pub(super) const SETTINGS: &str = "data/minecraft/world_gen_settings.dat";
 /// The identity, as the server writes it now and as older ones did.
-const IDENTITY: [&str; 2] = ["data/paper/metadata.dat", "uid.dat"];
+pub(super) const IDENTITY: [&str; 2] = ["data/paper/metadata.dat", "uid.dat"];
 /// Larger ones are not what they are called.
 const LARGEST: u64 = 16 << 20;
 
@@ -55,7 +55,7 @@ pub enum Place {
 impl Places {
     /// Where the server looks for a world: among the dimensions of the main world, where it makes
     /// new ones, and in a folder of its own, as older servers did.
-    fn of(&self, key: &Key) -> (PathBuf, Option<PathBuf>) {
+    pub(super) fn of(&self, key: &Key) -> (PathBuf, Option<PathBuf>) {
         let dimensions = self.level.join("dimensions").join(key.namespace());
         let has_own = key.namespace() == "minecraft" && !key.path().contains('/');
         let own = has_own.then(|| self.server.join(key.path()));
@@ -83,7 +83,7 @@ impl Around<'_> {
         Ok(there)
     }
 
-    fn look_at(&self, path: &Path) -> Result<Place, Message> {
+    pub(super) fn look_at(&self, path: &Path) -> Result<Place, Message> {
         let found = self.disk.look(path).map_err(failed(path))?;
         let is_folder = matches!(found, Some(Found::Folder { .. }));
         if found.is_none() || is_folder && self.is_empty(path).map_err(failed(path))? {
@@ -118,7 +118,7 @@ impl Around<'_> {
     }
 
     /// The content of a small file; `None` if there is none that can be read.
-    fn small(&self, file: &Path) -> Option<Vec<u8>> {
+    pub(super) fn small(&self, file: &Path) -> Option<Vec<u8>> {
         match self.disk.look(file) {
             Ok(Some(Found::File { bytes: ..=LARGEST })) => self.disk.read(file).ok(),
             _ => None,
@@ -166,7 +166,7 @@ impl Around<'_> {
     }
 
     /// The kinds of the dimensions in a folder; empty if one is of a kind the game does not have.
-    fn kinds(&self, folder: &Path) -> Option<Vec<Environment>> {
+    pub(super) fn kinds(&self, folder: &Path) -> Option<Vec<Environment>> {
         let settings = Tag::read(&self.small(&folder.join(SETTINGS))?)?;
         let dimensions = settings.at(&["data", "dimensions"])?.entries().iter();
         let kind = |(_, dimension): &(String, Tag)| match dimension.at(&["type"])? {

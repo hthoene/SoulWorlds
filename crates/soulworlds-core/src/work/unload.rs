@@ -87,6 +87,10 @@ impl Operation for Unload {
         }
     }
 
+    fn stays_unloaded(&self) -> bool {
+        true
+    }
+
     fn next(&self, found: &Found) -> Step {
         if found.loaded == Loaded::Gone {
             return Step::End(Ending::Done);

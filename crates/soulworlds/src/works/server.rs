@@ -1,8 +1,10 @@
 //! What the steps ask of the server. All of it can be called from any thread.
 
 use std::io;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use soulkit_server::sdk::abi::worlds::{environment, world_create_flag};
 use soulkit_server::sdk::{Ctx, NewWorld, Owner, Player, Result, Vec3, World, error, scheduler};
@@ -91,6 +93,7 @@ impl Server for Here<'_> {
     }
 
     fn send_away(&self, key: &Key) {
+        self.works.0.away.note(key);
         if let Err(why) = send_to_main(key.clone()) {
             trouble::note("sending players away", &why);
             error!("players stay in {}: {why}", key.as_str());
@@ -103,6 +106,19 @@ impl Server for Here<'_> {
 
     fn is_backing_up(&self) -> bool {
         self.works.0.is_backing_up.load(Ordering::Relaxed)
+    }
+
+    fn now(&self) -> u64 {
+        now()
+    }
+
+    fn room(&self, folder: &Path) -> Option<u64> {
+        // It may still have to be made.
+        room(folder.ancestors().find(|folder| folder.is_dir())?)
+    }
+
+    fn clock(&self) -> Duration {
+        self.works.0.began.elapsed()
     }
 
     fn view(&self) -> Arc<View> {
@@ -118,8 +134,26 @@ impl Server for Here<'_> {
     }
 }
 
+/// The seconds since 1970.
+pub fn now() -> u64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH);
+    since.map_or(0, |since| since.as_secs())
+}
+
+/// The bytes left for us on the disk of a folder.
+#[cfg(unix)]
+fn room(folder: &Path) -> Option<u64> {
+    let disk = rustix::fs::statvfs(folder).ok()?;
+    disk.f_bavail.checked_mul(disk.f_frsize)
+}
+
+#[cfg(not(unix))]
+fn room(_folder: &Path) -> Option<u64> {
+    None
+}
+
 /// The players in a world.
-fn players_in(key: &Key) -> impl Iterator<Item = Player> + use<> {
+pub(super) fn players_in(key: &Key) -> impl Iterator<Item = Player> + use<> {
     let world = find(key).ok().flatten();
     let online = world.map(|_| Player::online().unwrap_or_default());
     let is_there = move |player: &Player| {

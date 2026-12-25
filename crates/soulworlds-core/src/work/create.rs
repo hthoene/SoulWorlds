@@ -2,11 +2,11 @@
 
 use soulkit::message::Message;
 
-use super::intent::{Fields, NotRead};
 use super::{
     Around, Did, Ending, Found, Kind, Loaded, Opening, Operation, Place, Spawn, Step, Until,
     Weight, cannot_open, shown,
 };
+use crate::fields::{Fields, NotRead};
 use crate::name::Key;
 use crate::view::View;
 use crate::world::Entry;
@@ -48,20 +48,7 @@ impl Create {
     fn read(fields: &Fields) -> Result<Self, NotRead> {
         let entry = fields.entry("world")?;
         let seed = entry.seed.ok_or(NotRead::Missing("seed"))?;
-        let numbers = fields.numbers("spawn")?;
-        let spawn = match numbers.as_deref() {
-            None => None,
-            #[allow(
-                clippy::cast_possible_truncation,
-                reason = "it was written from an `f32`"
-            )]
-            Some(&[x, y, z, pitch, yaw]) => Some(Spawn {
-                at: [x, y, z],
-                pitch: pitch as f32,
-                yaw: yaw as f32,
-            }),
-            Some(_) => return Err(NotRead::Missing("spawn")),
-        };
+        let spawn = Spawn::read(fields)?;
         Ok(Self { entry, seed, spawn })
     }
 }
@@ -87,17 +74,7 @@ impl Operation for Create {
     }
 
     fn prepare(&mut self, around: &Around<'_>, _view: &View) -> Result<(), Message> {
-        if around.server.find(self.key()) != Loaded::Gone {
-            return Err(Message::new("work.create.exists").arg(shown(&self.entry)));
-        }
-        match around.look(self.key())? {
-            // The server could not finish what is there, so nobody has built in it, and it begins anew.
-            Place::Empty | Place::Unfinished(_) => Ok(()),
-            Place::Other(path) | Place::World { path, .. } => {
-                let path = Message::text(path.display().to_string());
-                Err(Message::new("work.create.folder").arg(path))
-            }
-        }
+        around.expect_empty(self.key(), &self.entry.name)
     }
 
     fn next(&self, found: &Found) -> Step {
@@ -143,9 +120,8 @@ impl Operation for Create {
 
     fn write(&self, into: &mut Fields) {
         into.put_entry("world", &self.entry);
-        if let Some(Spawn { at, pitch, yaw }) = self.spawn {
-            let [x, y, z] = at;
-            into.put_numbers("spawn", &[x, y, z, pitch.into(), yaw.into()]);
+        if let Some(spawn) = &self.spawn {
+            spawn.write(into);
         }
     }
 

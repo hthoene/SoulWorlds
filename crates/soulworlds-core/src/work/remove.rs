@@ -4,9 +4,9 @@ use std::io;
 
 use soulkit::message::Message;
 
-use super::intent::{Fields, NotRead};
 use super::load::unknown;
 use super::{Around, Ending, Found, Kind, Operation, People, Step, Unload, Weight, removed};
+use crate::fields::{Fields, NotRead};
 use crate::name::Key;
 use crate::view::View;
 

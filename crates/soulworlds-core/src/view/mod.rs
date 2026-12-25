@@ -17,6 +17,7 @@ pub const SEPARATE: &str = "separate-values = true";
 pub use rules::{Need, Needs, Rule, Rules};
 
 use crate::anchor::Anchors;
+use crate::kept::AllKept;
 use crate::link::{self, Links};
 use crate::name::{Key, without_colors};
 use crate::portal::{Filling, Portal, Portals, Table};
@@ -48,6 +49,8 @@ pub struct View {
     pub anchors: Anchors,
     /// Where portals lead.
     pub links: Links,
+    /// Deleted worlds that can still be brought back.
+    pub kept: AllKept,
     /// Whether the part of the plugin that looks after them runs.
     pub has_links: bool,
     /// Boxes that do something with whoever enters them.

@@ -28,6 +28,8 @@ settings! {
         teleport: Teleport,
         netherportals: NetherPortals,
         portals: Portals,
+        deleted_worlds: DeletedWorlds,
+        files: FileWork,
         limits: Limits,
         messages: Messages,
         colors: Colors,
@@ -334,6 +336,28 @@ settings! {
         apply_entity_spawn_limit: bool = true => Switch,
         /// Whether beings that may not appear in a world are removed each time it is loaded.
         auto_purge_entities: bool = false => Switch,
+    }
+}
+
+settings! {
+    /// Worlds that are deleted or made anew are kept for a while, so that /worlds restore can bring
+    /// them back.
+    pub struct DeletedWorlds {
+        /// How many hours they are kept. 0: a deleted world is gone at once, and the old state of one that
+        /// is made anew goes as soon as the new one is there.
+        keep_for: u32 = 24 => Whole(0, 87_600),
+        /// How many gigabytes they take together at most. The oldest go first, but the newest never within
+        /// its first hour. 0: no limit.
+        at_most: u32 = 20 => Whole(0, 1_000_000),
+    }
+}
+
+settings! {
+    /// Work on the folders of worlds.
+    pub struct FileWork {
+        /// How many megabytes a second are copied at most, so that saving the other worlds is not held up.
+        /// 0: no limit.
+        copy_speed: u32 = 200 => Whole(0, 100_000),
     }
 }
 

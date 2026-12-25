@@ -12,18 +12,26 @@
 //! A new operation is one file here, with what it is tried with in its tests, and one line in
 //! `KINDS`. Queue, crash safety, progress and the test that cuts it off everywhere come with that.
 
+mod clone;
 mod create;
 #[cfg(test)]
 mod cut_tests;
+mod delete;
+mod displace;
 mod import;
 pub mod intent;
+mod keeping;
 mod load;
 mod nbt;
 mod place;
+mod purge;
 mod queue;
+mod regenerate;
 mod remove;
 mod removed;
+mod restore;
 mod run;
+mod spot;
 pub mod start;
 mod unload;
 
@@ -33,19 +41,26 @@ use std::sync::Arc;
 
 use soulkit::message::Message;
 
+pub use clone::{Clone as CloneWorld, Resets};
 pub use create::Create;
+pub use delete::{Delete, size};
 pub use import::{Check, Import};
 pub use load::Load;
 pub use place::{Place, Places};
+pub use purge::Purge;
 pub use queue::{Busy, Queue, Turns, Weight};
+pub use regenerate::{NewSeed, Regenerate};
 pub use remove::Remove;
-pub use run::{Around, Loaded, Run, Server, Turn};
+pub use restore::Restore;
+pub use run::{After, Around, Loaded, Run, Server, Turn};
+pub use spot::Spot;
 pub use unload::{People, Unload};
 
+use crate::fields::{Fields, NotRead};
+use crate::kept::Kept;
 use crate::name::Key;
 use crate::view::{Status, View, Why};
-use crate::world::{Entry, Environment};
-use intent::{Fields, NotRead};
+use crate::world::{Entry, Environment, Identity};
 
 /// Every kind of operation.
 const KINDS: &[Kind] = &[
@@ -54,6 +69,11 @@ const KINDS: &[Kind] = &[
     load::KIND,
     unload::KIND,
     remove::KIND,
+    clone::KIND,
+    regenerate::KIND,
+    delete::KIND,
+    restore::KIND,
+    purge::KIND,
 ];
 
 /// Reads an operation from its intent.
@@ -79,6 +99,26 @@ pub trait Operation: Debug + Send {
     /// The world. No other operation gets it meanwhile.
     fn key(&self) -> &Key;
 
+    /// All worlds no other operation gets meanwhile.
+    fn keys(&self) -> Vec<Key> {
+        vec![self.key().clone()]
+    }
+
+    /// The world the next steps are about, if it is not always the same.
+    fn focus(&self, _past: Past, _is_resumed: bool) -> &Key {
+        self.key()
+    }
+
+    /// The places besides that of the world it has to know about.
+    fn spots(&self) -> Vec<Spot> {
+        Vec::new()
+    }
+
+    /// What [`Step::Keep`] writes.
+    fn keeps(&self) -> Option<&Kept> {
+        None
+    }
+
     /// What it may run beside.
     fn weight(&self) -> Weight;
 
@@ -98,6 +138,19 @@ pub trait Operation: Debug + Send {
     /// What others see from now on. Done again after a crash.
     fn begin(&self, _view: &mut View) {}
 
+    /// What has to be known about a world before the server opens it.
+    fn before_open(&self, _view: &mut View) {}
+
+    /// Where the players who were sent away come back to once the world is there again.
+    fn back(&self) -> Back {
+        Back::Nowhere
+    }
+
+    /// Whether a world it has unloaded stays so when all is done.
+    fn stays_unloaded(&self) -> bool {
+        false
+    }
+
     /// Writes files of its own at the end, before the tables. Done again after a crash.
     fn files(&self, _around: &Around<'_>, _view: &View) -> io::Result<()> {
         Ok(())
@@ -116,6 +169,18 @@ pub trait Operation: Debug + Send {
     fn failed(&self, why: Message) -> Message;
 }
 
+/// Where players come back to who were sent out of a world.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Back {
+    /// They stay where they are now.
+    #[default]
+    Nowhere,
+    /// To its spawn, because it is another world inside.
+    Spawn,
+    /// To where they were.
+    Place,
+}
+
 /// What is there when an operation asks for its next step.
 #[derive(Clone, Debug, Default)]
 pub struct Found {
@@ -125,6 +190,8 @@ pub struct Found {
     pub loaded: Loaded,
     /// What lies in its place.
     pub place: Place,
+    /// What lies in the other places the operation has asked for.
+    pub spots: Vec<Place>,
     /// The names of the players in it.
     pub people: Vec<Box<str>>,
     /// Whether the players have been waited for long enough.
@@ -159,6 +226,35 @@ pub enum Step {
     },
     /// The folder is deleted for good.
     Delete,
+    /// What is known about a world that goes is written down, so that it can come back.
+    Keep,
+    /// That is taken away again.
+    Forget(u64),
+    /// The folder of the world is copied, piece by piece.
+    Copy {
+        /// To this place.
+        to: Spot,
+        /// These files besides those that no copy gets.
+        without: Vec<&'static str>,
+    },
+    /// A folder is renamed, in one step on the server's thread.
+    Shift {
+        /// From here.
+        from: Spot,
+        /// To here.
+        to: Spot,
+    },
+    /// The folder of the world gets an identity and some files, whether it is there or not.
+    Equip {
+        /// Its identity.
+        identity: Option<Identity>,
+        /// Where these files come from.
+        from: Option<Spot>,
+        /// Their names.
+        files: Vec<&'static str>,
+        /// Where it goes.
+        to: Spot,
+    },
     /// Nothing to do until something has happened.
     Wait(Until),
     /// The tables are changed and written.
@@ -219,6 +315,30 @@ pub struct Spawn {
     pub yaw: f32,
 }
 
+impl Spawn {
+    fn write(&self, into: &mut Fields) {
+        let [x, y, z] = self.at;
+        into.put_numbers("spawn", &[x, y, z, self.pitch.into(), self.yaw.into()]);
+    }
+
+    fn read(fields: &Fields) -> Result<Option<Self>, NotRead> {
+        let numbers = fields.numbers("spawn")?;
+        Ok(match numbers.as_deref() {
+            None => None,
+            #[allow(
+                clippy::cast_possible_truncation,
+                reason = "it was written from an `f32`"
+            )]
+            Some(&[x, y, z, pitch, yaw]) => Some(Spawn {
+                at: [x, y, z],
+                pitch: pitch as f32,
+                yaw: yaw as f32,
+            }),
+            Some(_) => return Err(NotRead::Missing("spawn")),
+        })
+    }
+}
+
 impl Opening {
     /// Opens a world that is there.
     fn old(entry: &Entry) -> Self {
@@ -256,6 +376,16 @@ pub enum Did {
     Settle,
     /// [`Step::Strike`].
     Strike,
+    /// [`Step::Keep`].
+    Keep,
+    /// [`Step::Forget`].
+    Forget,
+    /// [`Step::Copy`].
+    Copy,
+    /// [`Step::Shift`].
+    Shift,
+    /// [`Step::Equip`].
+    Equip,
 }
 
 /// The steps that are done.
@@ -287,13 +417,25 @@ impl Step {
             Self::Delete => Did::Delete,
             Self::Settle(_) => Did::Settle,
             Self::Strike => Did::Strike,
+            Self::Keep => Did::Keep,
+            Self::Forget(_) => Did::Forget,
+            Self::Copy { .. } => Did::Copy,
+            Self::Shift { .. } => Did::Shift,
+            Self::Equip { .. } => Did::Equip,
             Self::Wait(_) | Self::End(_) => return None,
         })
     }
 
     /// Whether it changes a folder a backup may be reading.
     const fn waits_for_backup(&self) -> bool {
-        matches!(self, Self::Renumber | Self::Delete)
+        matches!(
+            self,
+            Self::Renumber
+                | Self::Delete
+                | Self::Copy { .. }
+                | Self::Shift { .. }
+                | Self::Equip { .. }
+        )
     }
 }
 
