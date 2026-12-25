@@ -219,6 +219,18 @@ impl View {
         self.place(key).ok().map(|at| &self.worlds[at])
     }
 
+    /// Whether a world is being loaded, or will be at once because the server has just started.
+    pub fn is_coming(&self, key: &Key) -> bool {
+        let is_due = |world: &World| match world.status {
+            Status::Opening => true,
+            Status::Unloaded(Why::NotYet) => {
+                world.entry.properties.loading.auto_load && !self.is_closed
+            }
+            _ => false,
+        };
+        self.get(key).is_some_and(is_due)
+    }
+
     /// The world a text means: its name, its key with or without `minecraft:`, or its alias, in
     /// this order and in any case. Of several with the same alias the first by name counts. The
     /// setting `command.resolve-alias-name` decides whether aliases count at all.

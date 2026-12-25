@@ -158,6 +158,9 @@ fn lines(entry: &Entry) -> Vec<Line> {
     if let Some(identity) = entry.identity {
         lines.push(Line::new(&["identity"], identity.to_string()));
     }
+    if let Some(made) = entry.made.and_then(|made| i64::try_from(made).ok()) {
+        lines.push(Line::new(&["made"], made));
+    }
     if !entry.generator.is_empty() {
         lines.push(Line::new(&["generator"], &*entry.generator));
     }
@@ -490,6 +493,10 @@ impl Reader<'_> {
             "name" => text.and_then(one_line).map(|name| entry.name = name),
             "generator" => text.and_then(one_line).map(|name| entry.generator = name),
             "seed" => item.as_integer().map(|seed| entry.seed = Some(seed)),
+            "made" => item
+                .as_integer()
+                .and_then(|made| u64::try_from(made).ok())
+                .map(|made| entry.made = Some(made)),
             "structures" => item.as_bool().map(|has| entry.has_structures = has),
             "identity" => text
                 .and_then(Identity::parse)
@@ -505,6 +512,7 @@ impl Reader<'_> {
         if is_right.is_none() {
             let key = match name {
                 "seed" => "world.file.not-a-seed",
+                "made" => "world.file.not-a-time",
                 "structures" => "common.config.not-switch",
                 "identity" => "world.file.not-an-identity",
                 _ => "common.config.not-text",

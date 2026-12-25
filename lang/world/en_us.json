@@ -15,6 +15,7 @@
   "soulworlds.world.file.not-a-key": "This is not the key of a world, such as arena or \"sky:islands\".",
   "soulworlds.world.file.not-a-seed": "Must be a whole number.",
   "soulworlds.world.file.not-a-table": "Must be a table.",
+  "soulworlds.world.file.not-a-time": "Must be the number of seconds since 1970.",
   "soulworlds.world.file.not-a-value": "Must be a value or a list of values without commas in them.",
   "soulworlds.world.file.not-a-version": "Must be the number of the format. Leave it out for the present one.",
   "soulworlds.world.file.not-an-identity": "Must be a UUID.",

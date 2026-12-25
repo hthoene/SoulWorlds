@@ -24,6 +24,7 @@ settings! {
         parts: Parts,
         commands: Commands,
         command: Typing,
+        spawn: Joining,
         world: Worlds,
         teleport: Teleport,
         netherportals: NetherPortals,
@@ -76,6 +77,36 @@ settings! {
         use_confirm_otp: bool = true => Switch,
         /// How many seconds a question waits for its answer.
         confirm_timeout: u32 = 30 => Whole(1, 3600),
+    }
+}
+
+settings! {
+    /// Where players appear who join and who have died.
+    pub struct Joining {
+        /// Whether new players begin at first-spawn-location.
+        first_spawn_override: bool = false => Switch,
+        /// A destination, such as "arena", "a:hub" or "e:arena:10,64,-3".
+        first_spawn_location: String = String::new() => Text,
+        /// Whether everybody begins at join-destination each time they join. Those with
+        /// soulworlds.bypass.joinlocation appear where they have left.
+        enable_join_destination: bool = false => Switch,
+        /// A destination as well.
+        join_destination: String = String::new() => Text,
+        /// How many seconds the login waits at most for a world that is being loaded and for a safe
+        /// place. After that players appear at the spawn of the main world.
+        wait_on_join: u32 = 5 => Whole(1, 20),
+        /// Whether those who have died in a Nether or an End come back in the world it belongs to by its
+        /// name. The property respawn-world of the world goes first, and beds and respawn anchors
+        /// before that.
+        default_respawn_in_overworld: bool = true => Switch,
+        /// Whether all others come back in the world they have died in. Without it the server decides.
+        default_respawn_within_same_world: bool = true => Switch,
+        /// Whether they come back at its spawn even if they have a respawn point there that does not
+        /// count where they have died.
+        enforce_respawn_at_world_spawn: bool = true => Switch,
+        /// Whether they come back scattered around the spawn, as far as the game rule respawn_radius
+        /// says.
+        apply_respawn_radius: bool = true => Switch,
     }
 }
 

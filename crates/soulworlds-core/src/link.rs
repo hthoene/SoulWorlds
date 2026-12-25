@@ -145,6 +145,12 @@ pub fn made<'a>(view: &'a View, from: &Entry, portal: Portal) -> Option<&'a str>
     link.to(portal)
 }
 
+/// The world a kind of portal leads to by the names alone.
+pub fn by_name<'a>(view: &'a View, from: &Entry, portal: Portal) -> Option<&'a World> {
+    let to = view.find_named(&name_for(view, from, portal)?)?;
+    (to.entry.key != from.key).then_some(to)
+}
+
 /// Where a kind of portal leads out of a world, by link or by name, also if the server would do
 /// the same.
 pub fn leads<'a>(view: &'a View, from: &Entry, portal: Portal) -> Way<'a> {
@@ -155,8 +161,7 @@ pub fn leads<'a>(view: &'a View, from: &Entry, portal: Portal) -> Way<'a> {
             None => Way::Nowhere,
         };
     }
-    let by_name = name_for(view, from, portal).and_then(|name| view.find_named(&name));
-    match by_name.filter(|to| to.entry.key != from.key) {
+    match by_name(view, from, portal) {
         Some(to) => Way::To(to),
         // Out of an End everybody gets somehow.
         None if from.key.is_main() || portal.usual(from.environment).is_none() => Way::Usual,

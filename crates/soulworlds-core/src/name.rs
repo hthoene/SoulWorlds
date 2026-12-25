@@ -62,6 +62,11 @@ impl Key {
         id(&text.to_ascii_lowercase()).map(|id| Self(id.into()))
     }
 
+    /// That of the main world.
+    pub fn main() -> Self {
+        Self("minecraft:overworld".into())
+    }
+
     /// The whole key.
     pub fn as_str(&self) -> &str {
         &self.0

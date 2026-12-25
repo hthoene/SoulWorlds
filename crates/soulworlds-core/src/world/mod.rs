@@ -20,6 +20,8 @@ pub struct Entry {
     /// The number the server gave it when it was made, as it was seen last. `None`: the world has
     /// not been open since SoulWorlds knows it.
     pub identity: Option<Identity>,
+    /// When it was made, in seconds since 1970. `None` if SoulWorlds has not made it.
+    pub made: Option<u64>,
     /// What kind of world it is.
     pub environment: Environment,
     /// Its generator as `create` takes it; empty for the game's own.
@@ -58,6 +60,7 @@ impl Entry {
             key,
             name: name.into(),
             identity: None,
+            made: None,
             environment,
             generator: Box::default(),
             seed: None,

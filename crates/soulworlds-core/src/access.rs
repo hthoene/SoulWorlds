@@ -19,6 +19,9 @@ pub const BYPASS_LIMIT: &str = "soulworlds.bypass.playerlimit";
 /// Keeping the own game mode in a world.
 pub const BYPASS_MODE: &str = "soulworlds.bypass.gamemode";
 
+/// Appearing where one has left the game although there is a join destination.
+pub const BYPASS_JOIN: &str = "soulworlds.bypass.joinlocation";
+
 /// Until somebody whom others have sent over has arrived, or is not coming.
 const ARRIVING: Duration = Duration::from_secs(5);
 
