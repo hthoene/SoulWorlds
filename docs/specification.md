@@ -257,7 +257,7 @@ Before copying, the free space on the disk is compared with the world's size.
 - Works for loaded and unloaded worlds [WN]. The main world cannot be deleted; the original at least asks for it **[O3]**.
 - **The world is gone for players at once, but it is kept for 24 hours** in SoulWorlds' folder `deleted/`, then it is deleted beside the tick. `deleted-worlds.keep-for` changes the time, 0 deletes at once as the original does; `--now` does it for one world. The answer says under which number and until when it can be brought back, and how much disk space it takes.
 - `deleted-worlds.at-most` (20 GB) limits the space; the oldest goes first. The newest is never removed for it before one hour has passed.
-- **A kept world never blocks its name.** Its folder has left the place of the world, and nothing of it is listed under the name any more except by `deleted`. As soon as `delete` has answered, `create`, `clone` and `import` take the same name, without a restart. The new world is another one: section 5.5.
+- **A kept world never blocks its name.** Its folder has left the place of the world, and nothing of it is listed under the name any more except by `deleted`. As soon as `delete` has answered, `create`, `clone` and `import` take the same name, without a restart, also for a world of another environment. The new world is another one: section 5.5.
 
 > **`/worlds deleted`** · `soulworlds.core.restore` · common · any **[ours]**
 
@@ -276,8 +276,6 @@ Before copying, the free space on the disk is compared with the world's size.
 - It never touches a world that is not in the list of `deleted`. The word is that of `purge-entities` with what is meant; `purge` alone removed beings in earlier versions of the original.
 
 All three suggest the former names and the numbers.
-
-**What the server does not allow yet.** Soulshale keeps some data of every name it has had loaded since its start. Therefore a world called `arena` can be followed by another `arena` of the **same environment** in the same run, but not by one of another environment, for example a Nether after a normal world. This concerns `create`, `clone`, `import` and `restore`. SoulWorlds sees it before it changes anything and says so, with the two ways: another name, or the same name after a restart. Soulshale is asked to change it.
 
 ### 5.5 A new world with an old name
 
@@ -442,7 +440,7 @@ Named places with direction; `set` on an existing name moves it [AN]. An anchor 
 
 ### 8.3 Joining into a world that is not loaded **[ours]**
 
-The server puts somebody whose world is missing into the main world **at the same coordinates**, perhaps into rock. SoulWorlds:
+The server puts somebody whose world is missing at the main world's spawn. SoulWorlds:
 
 - loads the world while the login waits, if it may load by a visit (4.4) or is about to be loaded at the start; at most `spawn.wait-on-join` (5 seconds);
 - otherwise sends the player to the join destination or the main world's spawn, with the inventory that belongs there (14.4). The place in the missing world is kept as last position.
@@ -837,16 +835,16 @@ After the rules all our plugins share: list and data of worlds, properties, crea
 
 ### 18.1 Operations
 
-"In the tick" is what has to run there because it changes what the server's threads share. The goal is SoulWorlds and the server together. "Today" is what Soulshale's development version of 2026-12-24 does; read in its code and documentation, not measured.
+"In the tick" is what has to run there because it changes what the server's threads share. The goal is SoulWorlds and the server together. "Today" is what Soulshale's development version of 2026-12-25 does, planned as beta.40; read in its code and documentation, not measured.
 
 | Operation | Beside the tick | In the tick | Goal per tick | Soulshale today |
 |---|---|---|---|---|
 | **Create** | search of the spawn, first chunks, files | registering the world | 2 ms | preparing runs on its own thread; the few files of a new world and starting the generator do not |
 | **Import, load** | look at the folder, read spawn and settings | registering | 2 ms | as above. **A conversion of the format would run in the tick;** 4.2 excludes it |
-| **Unload** | writing the chunks | taking the world out | 5 ms | **saves and waits for the disk in the tick** (reported). Until it changes, SoulWorlds has the world saved before and unloads when little is left to write |
+| **Unload** | writing the chunks | taking the world out | 5 ms | the world is written while the ticks go on; what has changed since is saved in the tick that takes it out |
 | **Clone** | copying | hand-out of a consistent state | 2 ms | **no way to get one from a loaded world:** 5.2 |
-| **Regenerate** | renaming the folder; the same as unload and create | registering | as these | |
-| **Delete, restore** | renaming the folder; deleting files, hours later | unload and load | as these | a plugin does it with the files itself. A name can be used again in the same run, but only for the same environment (5.4) |
+| **Regenerate** | the same as unload and create | renaming the folder; registering | as these | |
+| **Delete, restore** | deleting files, hours later | renaming the folder; unload and load | as these | deleting for good is a call of the server; keeping and restoring a plugin does with the files itself. The name is free at once (5.4) |
 | **Back up one world** | copying | consistent state | 2 ms | only the whole server at once |
 | **Safe place** | loading the chunks | looking at up to 343 places in memory | 0.1 ms per player | chunks can be requested without waiting |
 | **Teleport** | loading world and chunks | the step from world to world | 0.2 ms per player | the player stays in the old world until the new place is ready |
@@ -864,10 +862,10 @@ After the rules all our plugins share: list and data of worlds, properties, crea
 
 ### 18.3 Idle worlds and many worlds
 
-- Measured on beta.38: a world in which nothing happens costs 16 to 26 µs of every tick and 2 MB; 300 of them 7.9 ms. Shorter times for them are reported as a wish.
+- Measured on beta.38: a world in which nothing happens costs 16 to 26 µs of every tick and 2 MB; 300 of them 7.9 ms. From beta.40 on, one without players, loaded chunks and waiting work does a whole tick only every 20 ticks; not measured yet.
 - What SoulWorlds adds to an idle world: **nothing per tick,** and less than 1 KB.
 - **1,000 known worlds of which 20 are loaded cost as much as 20,** with `unload-empty-after`. The timer looks at a world when its last player leaves, not regularly.
-- Soulshale can hold at most 1,024 *different* worlds between two starts, the main world's dimensions included (reported). SoulWorlds warns at 900 and says what happens then: no further world can be loaded until a restart.
+- Soulshale can hold at most 1,024 worlds loaded at the same time, the main world's dimensions included. One more is refused with the reason.
 
 ### 18.4 What rests while nobody needs it
 
@@ -1063,12 +1061,9 @@ There already: commands, settings, messages, finding a world by name, selection 
 | What | For what |
 |---|---|
 | Clone a loaded world while it runs, back up a single world | a consistent state of one world |
-| Unload without the tick waiting for the disk | reported |
 | Bonus chest; flat worlds with layers of one's own; single biome | switches when creating |
-| More than 1,024 different worlds between two starts | reported |
-| A new world of another environment under the name of a deleted one, without a restart | the server remembers the environment of each name (5.4) |
 | Game rules, time, weather and difficulty per world without an operator changing a setting | a plugin that can ask for it |
-| WASM package | calls to delete and copy a world |
+| WASM package | calls to move and copy a world |
 
 ### 23.3 Left out for good
 
