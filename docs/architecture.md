@@ -81,7 +81,7 @@ The shared protection (`soulkit-protect`) and SoulEdit's engine are **not** need
 | `soulworlds-core` | Holds |
 |---|---|
 | `world` | `Entry`: name, key, identity, environment, generator, seed; the list of properties, one file per group of them |
-| `view` | `View`: everything a handler asks, ready to read; `Needs`: which handlers it takes |
+| `view` | `View`: everything a handler asks, ready to read; `Rules` of a loaded world, `Needs`: which handlers they take |
 | `name` | names, keys, aliases; which world a text means |
 | `work` | one file per operation: its steps, its intent, what comes next after which find on the disk (4) |
 | `kept` | deleted worlds: number, `kept.toml`, limits of time and space, what goes with a world |
@@ -138,10 +138,10 @@ The shared protection (`soulkit-protect`) and SoulEdit's engine are **not** need
 
 `View` is one unchangeable value behind a pointer that is swapped. It holds:
 
-- all entries, with a table from name, key and alias to an entry, and one from the server's world number to it;
-- for each loaded world its `Rules`: what handlers ask, packed into 64 bytes with one bit per switch;
+- all worlds sorted by key, each an `Entry` (what `worlds.toml` keeps) and a `Status`: unloaded and why, opening, open, closing. Key and name are found by searching in halves, since nearly every world is called like its key; the rest and aliases are looked through, which only commands and destinations do. A table for them would cost memory and be built again with every change;
+- a table from the server's world number to the entry and its `Rules`: what handlers ask, one bit for each thing a world does not do as the game does. Whoever needs a number or a list as well asks the entry;
 - portals by chunk for each loaded world that has any, links, groups worked out to "world → set of each share";
-- `Needs`, computed with it (10).
+- `Needs`, the topics of handlers the loaded worlds take together (10).
 
 A change (a command, an event, a finished operation) computes a new `View` beside the tick or, for a single property, at once; unchanged parts are shared. The files follow through `Soon` within a second.
 
@@ -521,7 +521,7 @@ As in section 16.1 of the specification, and besides `deleted/last`, `work/remov
 
 ### 11.2 Settings
 
-`settings!` as in all our plugins: one entry with name, default, bounds and explanation; reference and the file's text come from it. A property of worlds is one entry in `core/world/property/`; from it come reading and writing, `modify` with suggestions, `info`, placeholder, import and reference.
+`settings!` as in all our plugins: one entry with name, default, bounds and explanation; reference and the file's text come from it. A property of worlds is one entry in `core/world/property/`; from it come reading and writing, `modify` with suggestions, `info`, placeholder, import and reference. They have a macro of their own, `properties!`, because commands need more of them than of settings: each is read and written as the text somebody types, a list grows and shrinks by single values, and it says what can be suggested.
 
 ### 11.3 Moving over
 
@@ -784,7 +784,7 @@ The repository names the SDK of beta.39 until SW5 lands. If beta.40 is not out b
 
 | New | Place |
 |---|---|
-| **Property of worlds** | one entry in `core/world/property/`; if a handler needs it, a bit in `Rules` and a line in `needs` |
+| **Property of worlds** | one entry in `core/world/property/`; if a handler needs it, a line in `core/view/rules.rs`, which gives its bit and the topic it wakes |
 | **Command** | one file in `commands/<area>/`, one word in the list |
 | **Operation** | one file in `core/work/`: intent, steps, what follows which find. Queue, crash safety, progress, events and orders come with it; the test that cuts it off runs over all operations in the list |
 | **Destination, portal action, share** | one file, one line in its list |

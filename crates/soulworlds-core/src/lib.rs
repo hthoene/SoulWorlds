@@ -2,5 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod name;
 pub mod settings;
+pub mod view;
 pub mod world;
