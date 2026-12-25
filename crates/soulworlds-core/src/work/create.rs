@@ -90,8 +90,9 @@ impl Operation for Create {
             return Err(Message::new("work.create.exists").arg(shown(&self.entry)));
         }
         match around.look(self.key())? {
-            Place::Empty => Ok(()),
-            Place::Other(path) | Place::Unfinished(path) | Place::World { path, .. } => {
+            // The server could not finish what is there, so nobody has built in it, and it begins anew.
+            Place::Empty | Place::Unfinished(_) => Ok(()),
+            Place::Other(path) | Place::World { path, .. } => {
                 let path = Message::text(path.display().to_string());
                 Err(Message::new("work.create.folder").arg(path))
             }
