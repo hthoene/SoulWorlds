@@ -1,0 +1,75 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "Apache-2.0"
+repository = "https://github.com/hthoene/SoulWorlds"
+publish = false
+
+[workspace.dependencies]
+soulworlds-core = { path = "crates/soulworlds-core" }
+soulworlds-commands = { path = "crates/soulworlds-commands" }
+soulworlds-api = { path = "crates/soulworlds-api" }
+# What all plugins share. It brings the SDK of Soulshale and the WASM guest along.
+soulkit = { git = "https://github.com/hthoene/SoulKit", rev = "d6d61ee4e89b50ef828a5fb1f1d97393c5092130", default-features = false }
+soulkit-server = { git = "https://github.com/hthoene/SoulKit", rev = "d6d61ee4e89b50ef828a5fb1f1d97393c5092130" }
+soulkit-api = { git = "https://github.com/hthoene/SoulKit", rev = "d6d61ee4e89b50ef828a5fb1f1d97393c5092130" }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+allow_attributes_without_reason = "warn"
+# Pure functions are obvious here; the attribute on each would be clutter.
+must_use_candidate = "allow"
+# Errors are described where they matter, not on every function.
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+# `shape::ShapeBounds` reads better than `shape::Bounds` at the place of use.
+module_name_repetitions = "allow"
+# Coordinates.
+many_single_char_names = "allow"
+similar_names = "allow"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+# The server catches a panic in a callback; aborting would take it down.
+panic = "unwind"
+strip = "debuginfo"
+
+# The packages of scripts/check.sh, never for a release: a fat LTO takes several times as long.
+[profile.checks]
+inherits = "release"
+lto = "thin"
+
+# The packages wait for these one after the other.
+[profile.checks.package.soulworlds-core]
+codegen-units = 16
+[profile.checks.package.soulworlds-commands]
+codegen-units = 16
+[profile.checks.package.soulworlds]
+codegen-units = 16
+
+# For trying a package out: after an edit it is ready in a fraction of the time.
+[profile.trial]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true

@@ -194,7 +194,7 @@ similar_names = "allow"
 - **Hot paths**, whose changes state numbers before and after: `View`, the table of portals, the handlers for movement and beings, the change of sets.
 - **Settings** are in `soulworlds-core/src/settings.rs`, properties of worlds in `core/world/property/`. A setting comes with the package that makes it work, so none in the file does nothing, except those of the original that are kept to be read; their text says so. `UPDATE_REFERENCE=1 cargo test --package=soulworlds-commands reference` writes `docs/reference.md` again.
 - **The interface for other plugins** is `soulworlds-api`; its version follows SoulKit's rules for interfaces, not SoulWorlds' version.
-- **The WASM build is checked, not released,** until plugins there can delete and copy worlds: `[workspace.metadata.release]` in `Cargo.toml`. What touches folders of worlds is in `plugin/folders` alone.
+- **The WASM build is checked, not released,** until plugins there can delete and copy worlds: without `package/wasm-plugin.toml` the scripts make no package of it, and clippy still compiles the code for it. What touches folders of worlds is in `plugin/folders` alone.
 - **Tests on servers** start many worlds only in small steps and with limits for memory, processor and tasks.
 - **Releases:** `scripts/release.sh`, the same in all repositories; SoulKit has the original.
 - **The specification** (`docs/specification.md`) decides on behaviour. Whoever deviates changes it in the same commit.

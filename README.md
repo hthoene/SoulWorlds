@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/state-planned-lightgrey" alt="State: planned">
+  <img src="https://img.shields.io/badge/state-begun-lightgrey" alt="State: begun">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache 2.0"></a>
 </p>
 
@@ -28,9 +28,9 @@
 </p>
 
 > [!IMPORTANT]
-> **SoulWorlds is planned, and nothing is built yet.** This repository holds the specification and the plan. There is nothing to install.
+> **SoulWorlds has only just been begun.** This repository holds the specification, the plan and the foundation of the plugin, which cannot do anything with worlds yet. There is nothing to install.
 
-> **Built with AI.** SoulWorlds is planned and will be developed with AI. A person decides what is built and what is released, and every change has to pass the automatic checks first.
+> **Built with AI.** SoulWorlds is planned and developed with AI. A person decides what is built and what is released, and every change has to pass the automatic checks first.
 
 ## What it will do
 
@@ -52,7 +52,7 @@ The one demand above all others: work on worlds must not hold up the game. [What
 | Specification | written |
 | Architecture and order of the work | written |
 | A trial of creating, unloading and deleting worlds on Soulshale | done: [what it has shown](docs/architecture.md#16-assumptions-what-the-trial-has-shown-what-is-open) |
-| The plugin | not begun |
+| The plugin | begun: the foundation is there, none of the above yet |
 
 Some parts need a newer Soulshale than 0.1.0-beta.39: [which ones](docs/architecture.md#14-limits-of-soulshale-and-what-we-do-until-they-are-gone).
 
@@ -63,6 +63,8 @@ Some parts need a newer Soulshale than 0.1.0-beta.39: [which ones](docs/architec
 | [Specification](docs/specification.md) | What every command, property and setting is meant to do, and what differs from Multiverse |
 | [Architecture](docs/architecture.md) | How it is to be built, and in which order |
 | [Conventions](docs/CONVENTIONS.md) | The rules for code, texts and changes |
+| [Building](docs/building.md) | Building, checking and changing it |
+| [Reference](docs/reference.md) | The commands, permissions and settings that are there already |
 
 ## More for your server
 

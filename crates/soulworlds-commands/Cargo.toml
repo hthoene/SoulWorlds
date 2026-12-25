@@ -1,0 +1,19 @@
+[package]
+name = "soulworlds-commands"
+description = "SoulWorlds' commands, independent of the server."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+soulkit = { workspace = true, features = ["commands"] }
+soulworlds-core.workspace = true
+
+[dev-dependencies]
+soulkit = { workspace = true, features = ["config", "testing"] }
+
+[lints]
+workspace = true

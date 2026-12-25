@@ -1,0 +1,10 @@
+# The package description of the native build. `scripts/package.sh` fills in the version. There is no
+# wasm-plugin.toml: plugins in the sandbox can neither delete nor copy worlds.
+id = "soulworlds"
+name = "SoulWorlds"
+version = "@version@"
+api = "1.0"
+library = "soulworlds"
+threading = "concurrent"
+description = "Many worlds on one server."
+website = "https://github.com/hthoene/SoulWorlds"
