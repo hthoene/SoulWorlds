@@ -189,6 +189,8 @@ flowchart LR
 
 **One function decides what comes next:** `next(intent, found) -> Step`. `found` is what is there: which of the folders named in the intent exist and with which identity, and whether the world is loaded. The running server asks it after each step, the next start asks it after a crash. There is no second way through the code for repairing, and every state between two steps can be tried in a test (13.1).
 
+**All steps run beside the tick,** also those marked **G**: `NewWorld::create`, `World::unload` and `World::delete` can be called from any thread **[R]**. An event only notes what has happened, and a step that waits looks again a tick later. So the tick holds our handlers of events and the players sent on their way, nothing else of an operation. Only the rename of a folder stays in a callback, for the reason in 4.2.
+
 **Bounds:** one heavy operation at a time (create, clone, regenerate, delete, restore; `world.create-limit-at-once` for creating), the rest waits in a queue. Loading, unloading and journeys run beside it. A name in work is reserved: no other operation takes it, journeys there wait.
 
 ### 4.2 The operations
@@ -196,10 +198,10 @@ flowchart LR
 | Operation | Steps |
 |---|---|
 | **Create** | **G** name free; events · **B** place is empty; seed drawn; intent · **G** `NewWorld::create` · **E** `WORLD_INIT`: rules, border and distances before the first chunk; `WORLD_LOAD` · **W** spawn made safe · tables |
-| **Import** | **B** look at the folder: environment, version, format, generator, identity. The folder stays where it is; intent · then as create, with the flag "must exist" |
+| **Import** | **B** look at the folder: environment, version, generator, identity. The folder stays where it is; intent · then as create, with the flag "must exist" |
 | **Load** | **B** folder is there and fits (`--skip-folder-check` skips it) · **G** `NewWorld::create`, "must exist" · **E** `WORLD_LOAD` |
 | **Unload** | **G** closed for arrivals; players sent on their way · **E** the last one has left · **G** `unload(true)`: the server writes the world while the ticks go on · **E** `World::find` no longer knows it |
-| **Remove** | unload; tables; the entry goes to `work/removed.toml` for a later import |
+| **Remove** | unload; intent · the entry goes to `work/removed/<key>.toml` for a later import; tables |
 | **Clone** | source: unload if loaded (specification 5.2) · **B** space on the disk; intent; copy into `work/`, without the four files of 4.4; flush; rename to its place · **G** source loaded again as soon as copying has ended · load the copy, naming its generator |
 | **Regenerate** | properties, rules, border and spawn read; players out · intent · unload · **G** folder renamed to `deleted/<n>/world` · **B** new folder with the identity alone · create with the seed · players back · tables. If the world does not come: **B** `World::delete` for the attempt, or our own folder removed if it holds no world yet · **G** the old folder renamed back; load |
 | **Delete** | players out; intent · unload · **B** `kept.toml` written · **G** folder renamed to `deleted/<n>/world` · tables. With `--now` or no time to keep: `unload(false)`, then **B** `World::delete`, which takes the folder away in one step and removes the files beside the tick |
@@ -514,7 +516,7 @@ Soulshale itself puts somebody whose world is not loaded at the main world's spa
 
 ### 11.1 Files
 
-As in section 16.1 of the specification, and besides `deleted/last`, `work/removed.toml`, `inventories/changes.toml`, `versions/` with the last five of each file.
+As in section 16.1 of the specification, and besides `deleted/last`, `work/removed/<key>.toml` (one file for each removed world, so that a damaged one costs nothing else), `inventories/changes.toml`, `versions/` with the last five of each file.
 
 - **Changes** of one property go to the file as one value, so comments and order stay (SoulKit's `Current::change`; `worlds.toml` through `toml_edit`, since SoulKit writes settings with a fixed set of keys). Changes come together through `Soon`: a file is written once a second at most.
 - **By hand and by commands at once:** `/worlds reload` compares the file with what was last written and takes over only the difference, so what commands have changed meanwhile stays. If both have changed the same value, the last one to write it counts.
@@ -647,12 +649,11 @@ A target counts as missed only if a quiet machine or counted instructions show i
 | **4** | No call to move or copy a world (deleting one: `World::delete`) | the plugin does it, at the moment the documentation names **[M3]** | the WASM package only |
 | **6** | An idle world costs 16 to 26 µs per tick **[M2]**. From beta.40 on, one without players, loaded chunks and waiting work does a whole tick only every 20 ticks **[R]** | `unload-empty-after`; SW19 measures again | no |
 | **7** | The generator of an existing world cannot be changed; no "only if it is new" when creating | the folder is looked at before. Both are welcome as changes of ours to Soulshale | no |
-| **9** | Converting a format runs in the tick; Soulshale is moving it beside the tick | `import` refuses such a folder | no |
 | **10** | No bonus chest, layers, single biome when creating. Soulshale builds the first, the others would be changes of ours | later | no |
 | **15** | **New:** what `/trim` keeps for undoing stays under the name when a plugin moves the folder. In a new world of this name `/trim undo` could put chunks of the old one where none are yet | said in the documentation | no |
 | **16** | Creating a world makes the server put together and compress its table of block states on its thread, 12 to 16 ms at a stretch **[M4]**. What SW2 had found, building the generator there, is gone, for loading as well | 12 to 16 ms in one tick for each new world, said in the documentation | **the 5 ms, for creating** |
 
-The numbers are those of the first plan. **Gone with beta.40:** 1 (1,024 different worlds per run), 5 (joining into a missing world), 8 (`separate-values = true` in `plugin.toml` asks for own values per world, `world_flag::SEPARATE_VALUES` tells whether they are in force), 11 and 13 (`WORLD_LOAD_FAILED` and `WORLD_UNLOAD_FAILED` with the reason), 12 (a name bound to its environment), 14 (`merge_nbt` sets a respawn point) and the missing sentence about moved folders. So are 2 and 17 (unloading that waits for the disk), 18 (`create` in the tick of `unload`) and 19 (copies of worlds whose files name the dimension after them), tried again at `fae5b6ce0` (16.2). A consistent state of a loaded world (3) is promised as `worlds.snapshot` for after beta.40. **No limit stops us from building; 16 stops us from promising 5 ms for creating.**
+The numbers are those of the first plan. **Gone with beta.40:** 1 (1,024 different worlds per run), 5 (joining into a missing world), 9 (converting a format runs beside the tick, so `import` takes such a folder) **[R]**, 8 (`separate-values = true` in `plugin.toml` asks for own values per world, `world_flag::SEPARATE_VALUES` tells whether they are in force), 11 and 13 (`WORLD_LOAD_FAILED` and `WORLD_UNLOAD_FAILED` with the reason), 12 (a name bound to its environment), 14 (`merge_nbt` sets a respawn point) and the missing sentence about moved folders. So are 2 and 17 (unloading that waits for the disk), 18 (`create` in the tick of `unload`) and 19 (copies of worlds whose files name the dimension after them), tried again at `fae5b6ce0` (16.2). A consistent state of a loaded world (3) is promised as `worlds.snapshot` for after beta.40. **No limit stops us from building; 16 stops us from promising 5 ms for creating.**
 
 ---
 
