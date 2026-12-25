@@ -62,6 +62,18 @@ How commands understand what is typed.
 |---|---|---|
 | `resolve-alias-name` | `true` | Whether a world can be named by its alias as well. |
 
+### `[world]`
+
+How worlds become known and are worked on.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `auto-import-default-worlds` | `true` | Whether the main world, its Nether and its End are known from the start. |
+| `auto-import-3rd-party-worlds` | `true` | Whether worlds other plugins or the server's own settings load become known by themselves. |
+| `auto-import-ignore` | `[]` | Worlds of other plugins that never become known by themselves, by name or key. \* stands for anything, such as ["plot_\*"]. |
+| `create-limit-at-once` | `1` | How many worlds are made beside each other. Further ones wait. |
+| `wait-for-worlds` | `false` | Whether nobody can join until all worlds are loaded that are loaded at the start. Without it the server opens as soon as the main world is there, and the others follow. |
+
 ### `[messages]`
 
 | Setting | Default | What it does |

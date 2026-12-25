@@ -1,7 +1,7 @@
 //! The settings of `config.toml`. A new one is an entry here; the file, its comments, its checks and
 //! the defaults come from that.
 
-use soulkit::config::{Colors, List, Rule, Section, Switch, Value};
+use soulkit::config::{Colors, List, Rule, Section, Switch, Text, Value, Whole};
 use soulkit::files::Problem;
 use soulkit::message::Message;
 use soulkit::{message_settings, settings};
@@ -17,6 +17,7 @@ settings! {
     pub struct Settings {
         commands: Commands,
         command: Typing,
+        world: Worlds,
         messages: Messages,
         colors: Colors,
     }
@@ -39,6 +40,24 @@ settings! {
     pub struct Typing {
         /// Whether a world can be named by its alias as well.
         resolve_alias_name: bool = true => Switch,
+    }
+}
+
+settings! {
+    /// How worlds become known and are worked on.
+    pub struct Worlds {
+        /// Whether the main world, its Nether and its End are known from the start.
+        auto_import_default_worlds: bool = true => Switch,
+        /// Whether worlds other plugins or the server's own settings load become known by themselves.
+        auto_import_3rd_party_worlds: bool = true => Switch,
+        /// Worlds of other plugins that never become known by themselves, by name or key. * stands for
+        /// anything, such as ["plot_*"].
+        auto_import_ignore: Vec<String> = Vec::new() => List(Text, 1000),
+        /// How many worlds are made beside each other. Further ones wait.
+        create_limit_at_once: u32 = 1 => Whole(1, 16),
+        /// Whether nobody can join until all worlds are loaded that are loaded at the start. Without it
+        /// the server opens as soon as the main world is there, and the others follow.
+        wait_for_worlds: bool = false => Switch,
     }
 }
 

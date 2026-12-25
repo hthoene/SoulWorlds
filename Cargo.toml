@@ -23,6 +23,9 @@ alloc-counter = { git = "https://github.com/hthoene/SoulKit", rev = "f743b6a22a8
 # Changes single values in a file and leaves comments, order and what we do not know as they are.
 # From the makers of the parser SoulKit reads settings with, on the same parts.
 toml_edit = { version = "0.25.22", default-features = false, features = ["parse", "display"] }
+# Reads the packed files of a world before it is opened. The implementation in Rust, so it builds for
+# WASM as well.
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 
 [workspace.lints.rust]

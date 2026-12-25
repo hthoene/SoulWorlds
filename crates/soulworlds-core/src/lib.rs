@@ -6,4 +6,5 @@ pub mod name;
 pub mod settings;
 pub mod store;
 pub mod view;
+pub mod work;
 pub mod world;
