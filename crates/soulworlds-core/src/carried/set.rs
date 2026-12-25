@@ -8,20 +8,23 @@ use crate::group::{Mode, Owner, Share, Shares, Whose};
 use crate::world::Identity;
 
 /// Items that have found no room, or that the server did not know. They come back once both is mended.
-const LEFT: u8 = 0x7f;
+pub(super) const LEFT: u8 = 0x7f;
 /// Added to the number of a share that could not be read. Nothing touches it any more.
-const DAMAGED: u8 = 0x80;
+pub(super) const DAMAGED: u8 = 0x80;
 /// So many worlds that are gone are remembered with a set in which there is no item.
 const MOST_GONE: usize = 64;
 /// So many worlds and groups are remembered with the last location in them.
 const MOST_LAST: usize = 256;
+
+/// Something in a set by the number of its share, or of what is left over or damaged.
+pub(super) type Part = (u8, Box<[u8]>);
 
 /// A set as it is stored. What a later version has added to it stays.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Set {
     /// Whose it is.
     pub whose: Whose,
-    entries: Vec<(u8, Box<[u8]>)>,
+    entries: Vec<Part>,
 }
 
 impl Set {
@@ -140,13 +143,18 @@ impl Record {
         self.all(Field::LAST, read_last).collect()
     }
 
+    pub(super) fn last_to_bytes(owner: Owner, place: &LastPlace) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        put_owner(&mut bytes, owner);
+        bytes.extend(place.to_bytes());
+        bytes
+    }
+
     /// Notes it, or forgets it.
     pub fn set_last_location(&mut self, owner: Owner, place: Option<&LastPlace>) {
         self.retain(Field::LAST, read_last, |(own, _)| *own != owner);
         if let Some(place) = place {
-            let mut bytes = Vec::new();
-            put_owner(&mut bytes, owner);
-            bytes.extend(place.to_bytes());
+            let bytes = Self::last_to_bytes(owner, place);
             self.add(Field::LAST, MOST_LAST, bytes);
         }
     }
@@ -181,6 +189,44 @@ impl Sets {
 
     pub(super) fn put_left(&mut self, whose: Whose, bytes: Vec<u8>) {
         self.put(whose, LEFT, bytes);
+    }
+
+    /// Whose sets there are, each once.
+    pub(super) fn whose(&self) -> Vec<Whose> {
+        let mut all = Vec::new();
+        for set in self.0.iter().flatten() {
+            if !all.contains(&set.whose) {
+                all.push(set.whose);
+            }
+        }
+        all
+    }
+
+    /// What there is of a set, of the codes that are meant.
+    pub(super) fn parts(&self, whose: Whose, is_meant: impl Fn(u8) -> bool) -> Vec<Part> {
+        let own = self.0.iter().flatten().filter(|set| set.whose == whose);
+        let entries = own.flat_map(|set| &set.entries);
+        let entries = entries.filter(|(code, _)| is_meant(*code));
+        entries.cloned().collect()
+    }
+
+    /// Puts these into a set for all that is there of the codes that are meant. Answers those.
+    pub(super) fn replace(
+        &mut self,
+        whose: Whose,
+        is_meant: impl Fn(u8) -> bool,
+        new: &[Part],
+    ) -> Vec<Part> {
+        let mut old = Vec::new();
+        for set in self.0.iter_mut().flatten() {
+            if set.whose == whose {
+                old.extend(set.entries.extract_if(.., |(code, _)| is_meant(*code)));
+            }
+        }
+        for (code, bytes) in new {
+            self.put(whose, *code, bytes.to_vec());
+        }
+        old
     }
 
     /// Whether any set of this owner has something of a share. Then one that is empty has to be there,
@@ -237,7 +283,7 @@ impl Sets {
 }
 
 /// The sets that can be meant, the best one first.
-fn candidates(whose: Whose) -> impl Iterator<Item = Whose> {
+pub(super) fn candidates(whose: Whose) -> impl Iterator<Item = Whose> {
     let others = Mode::BY_WORTH.iter().map(|mode| Some(*mode));
     let others = others.filter(move |_| whose.mode.is_none());
     let none = whose.mode.map(|_| None);
@@ -245,7 +291,7 @@ fn candidates(whose: Whose) -> impl Iterator<Item = Whose> {
     modes.map(move |mode| Whose { mode, ..whose })
 }
 
-fn read_last(from: &mut Bytes<'_>) -> Result<(Owner, LastPlace), NotRead> {
+pub(super) fn read_last(from: &mut Bytes<'_>) -> Result<(Owner, LastPlace), NotRead> {
     Ok((read_owner(from)?, LastPlace::read(from)?))
 }
 
@@ -271,14 +317,14 @@ fn put_owner(out: &mut Vec<u8>, owner: Owner) {
 /// The number for no game mode.
 const NO_MODE: u8 = u8::MAX;
 
-fn read_whose(from: &mut Bytes<'_>) -> Result<Whose, NotRead> {
+pub(super) fn read_whose(from: &mut Bytes<'_>) -> Result<Whose, NotRead> {
     let owner = read_owner(from)?;
     let [mode] = from.array()?;
     let mode = (mode != NO_MODE).then_some(Mode(mode));
     Ok(Whose { owner, mode })
 }
 
-fn put_whose(out: &mut Vec<u8>, whose: Whose) {
+pub(super) fn put_whose(out: &mut Vec<u8>, whose: Whose) {
     put_owner(out, whose.owner);
     out.push(whose.mode.map_or(NO_MODE, |mode| mode.0));
 }

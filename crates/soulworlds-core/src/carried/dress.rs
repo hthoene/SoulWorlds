@@ -55,6 +55,49 @@ pub struct Going<'a> {
     pub now: &'a Now<'a>,
 }
 
+/// Where somebody is whose things are looked at or edited.
+#[derive(Clone, Copy, Debug)]
+pub struct Seat<'a> {
+    /// What belongs into the world they are in. It counts for what nobody has noted yet.
+    pub home: &'a Wants,
+    /// Their game mode, if each has sets of its own.
+    pub mode: Option<Mode>,
+    /// The worlds of now.
+    pub now: &'a Now<'a>,
+}
+
+impl Seat<'_> {
+    /// Which sets they carry, also those nobody has noted yet.
+    pub fn worn(&self, record: &Record) -> Vec<(Whose, Shares)> {
+        let mut worn: Vec<(Whose, Shares)> = Vec::new();
+        for (whose, shares) in record.wears() {
+            // One from before the setting was changed is that of now, as for a change.
+            let mode = self.mode.and(whose.mode.or(self.mode));
+            let whose = Whose { mode, ..whose };
+            match worn.iter_mut().find(|(own, _)| *own == whose) {
+                Some((_, own)) => *own = *own | shares,
+                None => worn.push((whose, shares)),
+            }
+        }
+        let noted = worn.iter().fold(Shares::NONE, |all, (_, own)| all | *own);
+        for (owner, shares) in self.home.parts() {
+            let left = *shares - noted - Shares::of(&[Share::LastLocation]);
+            let whose = Whose {
+                owner: *owner,
+                mode: self.mode,
+            };
+            if left.is_empty() {
+                continue;
+            }
+            match worn.iter_mut().find(|(own, _)| *own == whose) {
+                Some((_, own)) => *own = *own | left,
+                None => worn.push((whose, left)),
+            }
+        }
+        worn
+    }
+}
+
 /// What could not be read. It stays with the player as it was.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Unread {
@@ -91,7 +134,15 @@ pub fn dress<B: Body>(
     }
     let has_items = swaps.iter().any(|swap| value::slots(swap.share).is_some());
     let hands = has_items.then(|| body.close()).transpose()?;
-    let result = change(record, going, (&wears, &swaps), hands.as_ref(), body);
+    let nothing = |_: &mut Drawers<'_>, _: &mut B| Ok(());
+    let result = change(
+        record,
+        going.now,
+        (&wears, &swaps),
+        hands.as_ref(),
+        body,
+        nothing,
+    );
     if result.is_err() && hands.is_some() {
         let back = Outfit {
             worn: Vec::new(),
@@ -101,17 +152,88 @@ pub fn dress<B: Body>(
         // If that is refused as well, nobody can do more.
         let _ = body.write(&back);
     }
+    result.map(|(unread, ())| unread)
+}
+
+/// Everything of a player that is put away while somebody edits it.
+#[derive(Debug)]
+pub(super) struct Drawers<'a> {
+    /// The sets, with those the player carries as far as they were asked for.
+    pub sets: &'a mut Sets,
+    /// The record without its sets.
+    pub record: &'a mut Record,
+    /// Which sets the player carries.
+    pub worn: &'a [(Whose, Shares)],
+}
+
+/// Lets `edit` change what a player has, wherever they are: for this time, what they carry of what
+/// `is_meant` lies in the set it belongs to. All of it is one step, as in [`dress`].
+pub(super) fn mend<B: Body, R>(
+    record: &mut Record,
+    seat: &Seat<'_>,
+    is_meant: impl Fn(Whose, Share) -> bool,
+    body: &mut B,
+    edit: impl FnOnce(&mut Drawers<'_>, &mut B) -> Result<R, B::Error>,
+) -> Result<(Unread, R), B::Error> {
+    let worn = seat.worn(record);
+    let mut swaps = Vec::new();
+    for (whose, shares) in &worn {
+        let own = shares.iter().filter(|share| is_meant(*whose, *share));
+        swaps.extend(own.map(|share| Swap {
+            share,
+            from: *whose,
+            to: *whose,
+        }));
+    }
+    swaps.sort_by_key(|swap| swap.share as u8);
+    if swaps.is_empty() {
+        let mut next = record.clone();
+        let mut sets = next.open_sets();
+        let mut drawers = Drawers {
+            sets: &mut sets,
+            record: &mut next,
+            worn: &worn,
+        };
+        let result = edit(&mut drawers, body)?;
+        sets.tidy(seat.now);
+        next.close_sets(sets);
+        if next != *record {
+            body.note(&next)?;
+            *record = next;
+        }
+        return Ok((Unread::default(), result));
+    }
+    let has_items = swaps.iter().any(|swap| value::slots(swap.share).is_some());
+    let hands = has_items.then(|| body.close()).transpose()?;
+    let result = change(
+        record,
+        seat.now,
+        (&worn, &swaps),
+        hands.as_ref(),
+        body,
+        edit,
+    );
+    if result.is_err() && hands.is_some() {
+        let back = Outfit {
+            worn: Vec::new(),
+            hands,
+            point: None,
+        };
+        // The same.
+        let _ = body.write(&back);
+    }
     result
 }
 
 /// The change itself. If something is refused, all but the hands is as before.
-fn change<B: Body>(
+fn change<B: Body, R>(
     record: &mut Record,
-    going: &Going<'_>,
+    now: &Now<'_>,
     (wears, swaps): (&[(Whose, Shares)], &[Swap]),
     hands: Option<&Vec<Item<B::Stack>>>,
     body: &mut B,
-) -> Result<Unread, B::Error> {
+    edit: impl FnOnce(&mut Drawers<'_>, &mut B) -> Result<R, B::Error>,
+) -> Result<(Unread, R), B::Error> {
     let shares: Shares = swaps.iter().map(|swap| swap.share).collect();
     let old = body.read(shares - Shares::of(&[Share::BedSpawn]))?;
     let takes_hands = shares.has(Share::InventoryContents);
@@ -138,6 +260,12 @@ fn change<B: Body>(
         next.put_beds_away(swap.from, &mut sets);
         point
     });
+    let mut drawers = Drawers {
+        sets: &mut sets,
+        record: &mut next,
+        worn: wears,
+    };
+    let result = edit(&mut drawers, body)?;
 
     let mut unread = Unread::default();
     let mut worn = Vec::with_capacity(old.len());
@@ -149,10 +277,10 @@ fn change<B: Body>(
         put_back_left(&mut sets, swap, &mut worn, body, &mut unread)?;
     }
     let point = beds.zip(old_point.as_ref()).and_then(|(swap, old)| {
-        let new = next.put_beds_on((swap.to, &mut sets), going.now, &mut unread);
+        let new = next.put_beds_on((swap.to, &mut sets), now, &mut unread);
         (new != *old).then_some(new)
     });
-    sets.tidy(going.now);
+    sets.tidy(now);
     next.close_sets(sets);
 
     body.note(&next)?;
@@ -175,7 +303,7 @@ fn change<B: Body>(
         return Err(why);
     }
     *record = next;
-    Ok(unread)
+    Ok((unread, result))
 }
 
 /// Which sets are carried from now on, and which shares have to change for it.
@@ -361,4 +489,4 @@ fn read_beds(bytes: &[u8]) -> Result<Vec<Entry>, NotRead> {
 
 #[cfg(test)]
 #[path = "dress_tests.rs"]
-mod tests;
+pub(super) mod tests;

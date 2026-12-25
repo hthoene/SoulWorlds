@@ -6,8 +6,10 @@
 //! It is saved with the player, in one go with everything else they have.
 
 mod bed;
+pub mod changes;
 mod dress;
 mod join;
+mod order;
 mod set;
 mod value;
 
@@ -15,8 +17,9 @@ use std::fmt;
 use std::sync::Arc;
 
 pub use bed::{Bed, Change, Point, settle};
-pub use dress::{Body, Going, Outfit, Unread, Worn, dress};
+pub use dress::{Body, Going, Outfit, Seat, Unread, Worn, dress};
 pub use join::{Destination, Stand, first_place, stand};
+pub use order::{Order, Owed, Spot, Told, run, unwrap, wrap};
 pub use set::Set;
 pub use value::{Effect, Form, Item, Stacks, Stored, Value, default, slots};
 
@@ -53,6 +56,14 @@ impl Field {
     const SET: Self = Self(6);
     /// Where the player was last in a world or group that remembers it, once for each.
     const LAST: Self = Self(7);
+    /// The number of the last change for many players that is done.
+    const DONE: Self = Self(8);
+    /// What such a change has replaced, once for each.
+    const BEFORE: Self = Self(9);
+    /// Items on their way to somebody else, once for each.
+    const OWED: Self = Self(10);
+    /// The numbers of the items that have come from somebody else.
+    const GOT: Self = Self(11);
 }
 
 /// A field with its bytes.
