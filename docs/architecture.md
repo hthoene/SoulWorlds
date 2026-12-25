@@ -11,6 +11,7 @@ Basis: the [behaviour specification](specification.md) ("the specification") wit
 | **[M2]** | Measured on beta.38 for SoulPlots, its section 15.3 |
 | **[M3]** | Measured or tried in SW2, section 16 |
 | **[M4]** | The same at `fae5b6ce0`, section 16.2 |
+| **[M5]** | Measured or tried for M1 at `e7ca334e7`, section 16.3 |
 | **[O1]** … | Observation of the original, section 21.2 of the specification |
 | **T1** … | Targets, section 19.2 of the specification; section 13 says how each is measured |
 | **SW1** … | Work packages here; **K5** to **K8** in SoulKit, **G19** in SoulGuard, **PL28** in SoulPlots, **E3** in SoulEdit. Section 15 |
@@ -316,23 +317,23 @@ Target: **at most 5 ms at a stretch on the server's thread,** SoulWorlds and Sou
 
 | Operation | In the tick, ours **[A]** | In the tick, Soulshale's | Target kept? |
 |---|---|---|---|
-| Create | reserve, 0.1 ms; rules at `WORLD_INIT`, 0.2 ms | call 0.8 ms. A tick later 12 to 16 ms at a stretch for every kind of world, at most 25 ms, all of it computing **[M4]** | **no,** what is left of limit 16 |
+| Create | reserve, 0.1 ms; rules at `WORLD_INIT`, 0.2 ms | call 0.8 ms **[M4]**. The longest tick is 0.1 to 1.1 ms longer than without it **[M5]** | yes |
 | Load | 0.2 ms | call 0.5 ms. In later ticks computing 1.5 ms, at most 5.3 ms **[M4]** | yes |
 | Unload with saving | 0.1 ms | computing 1.4 ms, 2.8 ms after a visit, at most 5.9 ms; no waiting for the disk, however slow it is **[M4]** | yes |
 | Unload without saving (`--now`) | 0.1 ms | computing 1.0 ms, at most 2.3 ms **[M4]** | yes |
 | Delete for good | 0.1 ms | 0.8 ms **[M3]** | yes |
 | Clone, delete, restore | 0.1 ms each for the tables, 0.15 ms for a rename **[M3]** | their unloading and loading | as these |
-| Regenerate | 0.3 ms | unload and create, in different ticks | **no,** as create |
+| Regenerate | 0.3 ms | unload and create, in different ticks | yes, as these |
 | Purge kept ones, sizes, counting | none | none | nothing |
 | Change of inventories | below 0.1 ms per player (T7) | reading and writing 41 slots in one call each | for ordinary items (7.6) |
 | Arrival | 0.02 ms per player | the server's own step from world to world | |
 | Beings, `purge-*` | at most 2 ms per tick, the rest in the next | removing | |
 
-**Creating and loading.** The generator, the search for the spawn and the first chunks are made beside the tick. Creating keeps one piece of work in the tick after the call: the server writes the names of all block states into the new world's folder (`soulshale/ids-<version>.txt.zst`), and puts this text together and compresses it anew for each world, although it is always the same. That is 91 of the 92 million instructions of this step **[M4]**. The call can be made from another thread; that saves the tick only its own 0.5 to 0.8 ms, not this.
+**Creating and loading.** The generator, the search for the spawn and the first chunks are made beside the tick. The names of all block states, which the server put together and compressed anew in the tick for each new world until `65939923e`, are now written beside it as well **[M5]**. The call can be made from another thread; that saves the tick its own 0.5 to 0.8 ms.
 
 **Unloading.** The server takes one consistent state of all worlds and players at the end of a tick and takes the world out in the same moment. A thread of its own writes the world while the ticks go on; in a later tick the server frees what is left of it. How long that takes depends on the disk: 0.1 to 0.3 s, with 30 ms for each sync 0.8 to 4 s, more with many players, whose data are part of the state. Only then does `World::find` forget the world.
 
-**What follows.** Loading, unloading and with them worlds that come and go by themselves do not hold up the server. Creating costs one tick 12 to 16 ms, which is above our target and which the plugin cannot avoid. **The promise "never holds up the server" holds without exception once limit 16 is gone;** until then the documentation gives this figure.
+**What follows.** Creating, loading, unloading and with them worlds that come and go by themselves do not hold up the server. **The promise "never holds up the server" holds without exception from beta.40 on.** What is left in the tick is the player's own step into the world with its first chunks: 6 to 11 ms more in the tick of an arrival **[M5]**, the server's part of every change of world.
 
 - **Lint:** calls that wait (`load_chunk`, `save_now`, `save_live`, `respawn_position`, `std::fs`) are allowed only in named files, as in our other plugins.
 
@@ -653,10 +654,10 @@ A target counts as missed only if a quiet machine or counted instructions show i
 | **7** | The generator of an existing world cannot be changed; no "only if it is new" when creating | the folder is looked at before. Both are welcome as changes of ours to Soulshale | no |
 | **10** | No bonus chest, layers, single biome when creating. Soulshale builds the first, the others would be changes of ours | later | no |
 | **15** | **New:** what `/trim` keeps for undoing stays under the name when a plugin moves the folder. In a new world of this name `/trim undo` could put chunks of the old one where none are yet | said in the documentation | no |
-| **16** | Creating a world makes the server put together and compress its table of block states on its thread, 12 to 16 ms at a stretch **[M4]**. What SW2 had found, building the generator there, is gone, for loading as well | 12 to 16 ms in one tick for each new world, said in the documentation | **the 5 ms, for creating** |
-| **20** | **New:** `World::delete` does not know a world the server has begun and could not finish, such as one whose generator does not exist. Its folder with `soulshale-unfinished-world` stays | the answer names the folder; `create` under this name uses it again | no |
+| **21** | **New:** a request for a chunk cannot be taken back, also when its `ChunkHold` is dropped, and as long as one is open the server refuses to unload the world | journeys to a world that is about to go end at once; the unloading is refused with the server's reason until the chunk is there, mostly for less than a second | no |
+| **22** | **New:** `World::all` also lists worlds that were unloaded, with a handle that nothing answers to | we go by our own table, which knows better | no |
 
-The numbers are those of the first plan. **Gone with beta.40:** 1 (1,024 different worlds per run), 5 (joining into a missing world), 9 (converting a format runs beside the tick, so `import` takes such a folder) **[R]**, 8 (`separate-values = true` in `plugin.toml` asks for own values per world, `world_flag::SEPARATE_VALUES` tells whether they are in force), 11 and 13 (`WORLD_LOAD_FAILED` and `WORLD_UNLOAD_FAILED` with the reason), 12 (a name bound to its environment), 14 (`merge_nbt` sets a respawn point) and the missing sentence about moved folders. So are 2 and 17 (unloading that waits for the disk), 18 (`create` in the tick of `unload`) and 19 (copies of worlds whose files name the dimension after them), tried again at `fae5b6ce0` (16.2). A consistent state of a loaded world (3) is promised as `worlds.snapshot` for after beta.40. **No limit stops us from building; 16 stops us from promising 5 ms for creating.**
+The numbers are those of the first plan. **Gone with beta.40:** 1 (1,024 different worlds per run), 5 (joining into a missing world), 9 (converting a format runs beside the tick, so `import` takes such a folder) **[R]**, 8 (`separate-values = true` in `plugin.toml` asks for own values per world, `world_flag::SEPARATE_VALUES` tells whether they are in force), 11 and 13 (`WORLD_LOAD_FAILED` and `WORLD_UNLOAD_FAILED` with the reason), 12 (a name bound to its environment), 14 (`merge_nbt` sets a respawn point) and the missing sentence about moved folders. So are 2 and 17 (unloading that waits for the disk), 18 (`create` in the tick of `unload`) and 19 (copies of worlds whose files name the dimension after them), tried again at `fae5b6ce0` (16.2). A consistent state of a loaded world (3) is promised as `worlds.snapshot` for after beta.40. 16 (the table of block states, put together in the tick for each new world) went with `65939923e`, and 20 (a world begun and not finished, which `World::delete` did not know) with `4b4c54c0b`, both tried at `e7ca334e7` (16.3). **No limit stops us from building.**
 
 ---
 
@@ -690,7 +691,7 @@ Each package is finished by one developer, with its tests, texts, suggestions, r
 | **SW6** Commands 1 | create, import, load, unload, remove, list, info, modify, who, confirm, generators, help, debug | `commands/{world,modify,list,admin}` | types of SW3, K5 |
 | **SW7** Travel | destinations, `tp`, `spawn`, `setspawn`, `check`, anchors, access, limit, fee, passengers, teleports of others | `core/{destination,access}`, `plugin/travel`, `commands/travel` | types of SW3, K6, K8 |
 
-**M1:** create a world while players play on, go there, unload, load, restart. T1, T2, T5 and the 5 ms measured; the 5 ms for creating need limit 16 gone.
+**M1:** create a world while players play on, go there, unload, load, restart. T1, T2, T5 and the 5 ms measured. Shown on 2026-12-25, section 16.3.
 
 ### 15.3 The first version to try
 
@@ -873,7 +874,33 @@ On the same day with Soulshale `dev` at `fae5b6ce0`, beside `55dbc7e9d` on the s
 
 A loss of power was not tried.
 
-### 16.3 Still open
+### 16.3 M1: create, go there, unload, load, restart
+
+On the same day with Soulshale `dev` at `e7ca334e7` and release builds, on the shared machine with 32 threads. `scripts/measure_works.py`, ten rounds each: the longest whole tick from the command until 0.3 s after its answer. The load was 34 without other players and 40 with 20 who walk about in the main world.
+
+| | Median, nobody else | Median, 20 players | Longest, 20 players |
+|---|---|---|---|
+| nothing, for comparison | 3.1 ms | 4.9 ms | 17 ms |
+| create, normal | 4.2 ms | 5.0 ms | 26 ms |
+| load | 4.1 ms | 5.0 ms | 25 ms |
+| unload | 4.1 ms | 4.4 ms | 46 ms |
+| create and go there | 14.7 ms | 13.0 ms | 24 ms |
+| load and go there | 11.2 ms | 11.2 ms | 50 ms |
+
+- **The longest ticks are the machine's:** they come without any work on worlds as well. In two more runs at a load of 50 and 65 all figures were higher and scattered more, those without work too: a creation then took 9 to 10 ms in the median, nothing 5 to 6 ms, and single arrivals took 4 to 7 s.
+- **T1:** SoulWorlds has no handler awake and is not called in any tick (`/soulshale profile`, 20 s). With it and one more flat world the server has 1.9 MB more memory of its own, the world included.
+- **T2:** from `create` to the arrival 0.63 s in the median, at most 0.75 s, with 20 players in the main world; the traveller sets out while the world is opening and waits for it. No tick above 25 ms.
+- **T5:** two ticks from the command to the other world, at most three. It was five until journeys stopped waiting a tick for chunks that are there and for an answer that comes at once.
+
+| Tried (`scripts/trial_works.py travel`) | Result |
+|---|---|
+| Two players set out to a world that is opening, by `create` and by `load` | they arrive as soon as it is open, looking as `-f x,y,z:pitch:yaw` says, also after a restart |
+| The world does not open | the traveller is told that it is not loaded, at once |
+| It is unloaded or removed while somebody is on the way | they turn back at once and stay where they are. If a chunk is being made for them, the server refuses the unloading until that is done (limit 21); asked again, the world goes |
+| `unload --remove-players` with somebody inside | they go to the main world, then the world goes |
+| A limit on players in a world that comes and goes | the handler of teleports is awake exactly while the world is open |
+
+### 16.4 Still open
 
 | Assumption | Matters for | Confirmed by |
 |---|---|---|
@@ -891,7 +918,7 @@ A loss of power was not tried.
 | Items doubled or lost by separate inventories | damaged economy | one save (7.1), one step (7.2), counting tests with cuts, SW13 is not split |
 | Another plugin moves or deletes worlds at the same time | wrong tables | we compare what we find, never what we remember; unknown finds stop the operation |
 | Another plugin separates inventories as well | items lost | the import and the first start look for known ones by their id and name them; the part can be switched off |
-| Creating, loading and unloading hold up the tick: **has happened** (16.1), and is gone but for 12 to 16 ms when creating (16.2) | the promise is not kept | the rest of limit 16 is reported to Soulshale with the place in its code; each package measures again |
+| Creating, loading and unloading hold up the tick: **has happened** (16.1), and is gone (16.2, 16.3) | the promise is not kept | each package measures again |
 | The player's file grows with many sets | slower saves | empty sets take nothing, measured, a way out in 7.6 |
 | Deleted worlds fill the disk | the server stops writing | `at-most`, the size in each answer, a check of free space before copying |
 | Travel, folders and price in SoulKit bend towards SoulWorlds | the next plugin does not fit | SoulPlots uses them right after |

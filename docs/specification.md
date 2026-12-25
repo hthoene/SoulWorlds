@@ -424,6 +424,7 @@ A destination is a text that commands, portals, signs and settings understand al
 3. When they are there, the safe place is looked for in memory and the player goes over in one step.
 4. If this takes longer than half a second, a line above the hotbar says so; after `teleport.wait-at-most` (20 seconds) it is given up. **[ours]**
 5. A second teleport replaces the first one. Whoever dies or leaves meanwhile does not travel.
+6. When the world is about to be unloaded or removed, everybody on the way there turns back at once and is told so. **[ours]**
 
 `teleport.teleport-intercept` (on): the rules of section 9 count for teleports of other plugins, of portals and of Vanilla's `/tp` as well [CF]. Nobody can pay within such a teleport: with a fee it is refused and goes on as a journey of ours to the very same place.
 
@@ -850,7 +851,7 @@ After the rules all our plugins share: list and data of worlds, properties, crea
 
 | Operation | Beside the tick | In the tick | Goal per tick | Soulshale today |
 |---|---|---|---|---|
-| **Create** | search of the spawn, first chunks, files | registering the world | 2 ms | preparing runs on threads of its own; one table that is written for each new world does not and takes 12 to 16 ms |
+| **Create** | search of the spawn, first chunks, files | registering the world | 2 ms | preparing runs on threads of its own; the longest tick is about 1 ms longer than without it |
 | **Import, load** | look at the folder, read spawn and settings | registering | 2 ms | 1.5 ms. The server converts formats beside the tick |
 | **Unload** | writing the chunks | taking the world out | 5 ms | 1.4 to 2.8 ms; the world is written while the ticks go on, also on a slow disk |
 | **Clone** | copying | hand-out of a consistent state | 2 ms | **no way to get one from a loaded world:** 5.2 |
@@ -905,7 +906,7 @@ Seen on 2026-12-24 (Paper 26.1.2, two processor cores, no players or one), as th
 | regenerate it | **11.5 s** | 5 ms |
 | delete a small world | 0.05 s | 1 ms |
 
-Whether the goals can be met depends partly on Soulshale (18.1). They count for SoulWorlds' own part in any case. On 2026-12-25 it allows those for loading and unloading, and T2, but not the one for creating: that takes 12 to 16 ms.
+Whether the goals can be met depends partly on Soulshale (18.1). They count for SoulWorlds' own part in any case. On 2026-12-25 it allows those for creating, loading and unloading, and T2 (section 16.3 of the architecture plan).
 
 ### 19.2 Targets
 
