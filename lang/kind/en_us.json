@@ -1,0 +1,8 @@
+{
+  "soulworlds.kind.filter": "a part of the text, or a regular expression",
+  "soulworlds.kind.filter.nothing": "Nothing fits “%s”.",
+  "soulworlds.kind.filter.too-long": "At most %s characters.",
+  "soulworlds.kind.no-world": "There is no world %s.",
+  "soulworlds.kind.unknown-here": "SoulWorlds does not know the world %s.",
+  "soulworlds.kind.world": "the name, key or alias of a world"
+}

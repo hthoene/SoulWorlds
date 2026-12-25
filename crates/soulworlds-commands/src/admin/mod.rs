@@ -4,7 +4,9 @@ use soulkit::message::{Message, Tone};
 
 use crate::Command;
 
-soulkit::area! { Command: config, reload, version }
+soulkit::area! { Command: config, confirm, debug, help, reload, version }
+
+pub use confirm::question;
 
 /// These settings count only from the next start on.
 fn after_restart(keys: &[String]) -> Message {

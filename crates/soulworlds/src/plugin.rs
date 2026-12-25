@@ -32,6 +32,7 @@ impl ConcurrentPlugin for SoulWorlds {
         let seen = move |_| Seen {
             view: files.view(),
             files: Arc::clone(&files) as _,
+            server: Arc::clone(&files) as _,
         };
         let kit = Kit::with("soulworlds", COMMANDS, seen, |effect, _| match effect {});
         let kit = kit

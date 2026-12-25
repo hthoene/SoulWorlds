@@ -186,7 +186,7 @@ def test():
             trial()
 
     # Each on servers of its own.
-    kinds = {trial.__name__: {trial.__name__: trial} for trial in (test_build, test_settings, test_files)}
+    kinds = {trial.__name__: {trial.__name__: trial} for trial in (test_build, test_settings, test_files, test_worlds)}
     failed = share_out(kinds, one, TARGET / "server/took-test.json")
     for kind, _, error in failed:
         report("FAILED", f"{kind}:", error)
@@ -242,6 +242,43 @@ def test_files():
     server.start()
     report("ok ", server.ask("worlds config messages.prefix", '"My Worlds"'))
     report("ok ", server.ask("wo version", "Unknown or incomplete command"))
+    server.stop()
+
+
+def test_worlds():
+    """Showing and changing worlds: at once in force, soon in the file, and there after a restart."""
+    arena = "# mine\n[worlds.arena]\nname = 'Arena'\nenvironment = 'normal'\n"
+    server = Server(trial="-worlds", files={"worlds.toml": arena, "config.toml": "misc.global-debug = 3\n"})
+    file = server.folder / "plugins" / ID / "worlds.toml"
+    for command, answer in {
+        "worlds": "/worlds modify",
+        "worlds help modify": "Permission: soulworlds.core.modify",
+        "worlds list": "Arena · normal · not loaded",
+        "worlds list --filter ^x": "Nothing fits",
+        "worlds generators": "void · ",
+        "worlds who world": "Nobody is in overworld",
+        "worlds whoall": "Nobody is in the game",
+        "worlds modify arena set pvp maybe": "arena set pvp maybe ← here",
+        "worlds modify arena set alias &aThe Hall": "alias of Arena is now &aThe Hall",
+        "worlds modify arena set pvp no": "pvp of Arena is now false",
+        "worlds info the\\ hall --filter pvp": "pvp: false",
+        "worlds confirm": "There is nothing to confirm",
+        "worlds debug": "Worlds: 1 known, 0 of them loaded",
+    }.items():
+        report("ok ", server.ask(command, re.escape(answer)))
+    start = len(server.lines)
+    server.say("worlds modify arena set hunger no")
+    report("ok ", server.wait_for("minecraft:arena has changed", 10, start))
+    report("ok ", server.wait_for(r"worlds\.toml is written", 10, start))
+    text = file.read_text()
+    if not text.startswith("# mine") or "pvp = false" not in text or "hunger = false" not in text:
+        sys.exit(f"worlds.toml lacks a change:\n{text}")
+    server.say("worlds modify arena reset pvp")
+    server.stop()
+    if "pvp = true" not in file.read_text():
+        sys.exit("a change right before the end was lost")
+    server.start()
+    report("ok ", server.ask("worlds info arena --filter hunger", "hunger: false"))
     server.stop()
 
 

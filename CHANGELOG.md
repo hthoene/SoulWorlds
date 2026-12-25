@@ -9,3 +9,8 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
   five versions. A damaged `worlds.toml` is named with its line and never written over.
 - `/worlds reload` reads settings, worlds and texts again and names what is different.
   `/worlds config` shows and sets a setting.
+- `/worlds list`, `who`, `whoall`, `generators`, `info` and `modify` show worlds, who is in them and
+  their properties, and change these. Lists have pages in the chat, are whole on the console and take
+  a filter.
+- `/worlds help`, `debug` and `confirm`, with the settings `command.confirm-mode`,
+  `command.use-confirm-otp`, `command.confirm-timeout` and `misc.global-debug`.
