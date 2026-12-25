@@ -7,9 +7,11 @@ mod handler;
 mod keep;
 mod needs;
 mod opened;
+mod players;
 mod plugin;
 mod portals;
 mod server;
+mod spawns;
 mod travel;
 #[cfg(feature = "trial")]
 mod trial;

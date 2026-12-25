@@ -1,7 +1,7 @@
 //! `/worldstrial`, which tells `scripts/trial_works.py` and `scripts/measure_works.py` what no
 //! command does: `list`, the state and the identity of each world, `ticks`, the longest one since the
 //! last time this was asked, `now`, the number of this tick, `rules`, what the server has for each
-//! loaded world, and `fly <player>`, which has somebody fly. Whoever is sent
+//! loaded world, `fly <player>`, which has somebody fly, and `record <player>`, what is kept with them. Whoever is sent
 //! somewhere is written down with where they shall look, and whoever changes the world with the tick.
 
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -12,6 +12,7 @@ use soulkit_server::sdk::prelude::*;
 use soulkit_server::sdk::{Concurrent, Owner, info, raw, scheduler};
 use soulworlds_core::view::{Status, Why};
 
+use crate::players::Players;
 use crate::plugin::SoulWorlds;
 
 /// When this tick began.
@@ -45,6 +46,18 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>) -> Result<()> {
                     if line.ends_with(&player.name()?) {
                         scheduler::run_on(Owner::of_entity(player.uuid()), 0, move |ctx| {
                             ctx.player(player.uuid()).set_flying(true)
+                        })?;
+                    }
+                }
+            }
+            _ if line.starts_with("record ") => {
+                for player in Player::online()? {
+                    let name = player.name()?;
+                    if line.ends_with(&name) {
+                        scheduler::run_on(Owner::of_entity(player.uuid()), 0, move |ctx| {
+                            let record = Players::describe(ctx, player.uuid())?;
+                            info!("record of {name}: {record}");
+                            Ok(())
                         })?;
                     }
                 }

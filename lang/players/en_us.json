@@ -1,0 +1,6 @@
+{
+  "soulworlds.players.damaged": "What SoulWorlds keeps with the player %s cannot be read. It is set aside as `%s` in their data, and they begin anew.",
+  "soulworlds.players.destination": "`%s` leads nowhere: %s",
+  "soulworlds.players.no-destination-place": "There is no safe place at %s.",
+  "soulworlds.players.no-respawn-world": "Players come back in %s who die in %s, but that world is not loaded. The server decides where they go."
+}

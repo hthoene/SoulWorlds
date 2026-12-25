@@ -11,18 +11,22 @@ use soulkit_server::sdk::event::{
 use soulkit_server::sdk::{Concurrent, ErrorCode, Load, Priority, Result, World, WorldHandle};
 use soulkit_server::worlds::usual_name;
 use soulworlds_core::name::Key;
-use soulworlds_core::view::WorldNumber;
+use soulworlds_core::view::{Status, View, WorldNumber};
 use soulworlds_core::work::start::Arrival;
 use soulworlds_core::world::{Environment, Identity};
 
 use crate::plugin::SoulWorlds;
+use crate::travel::handle;
 
 /// Subscribes to everything that tells of worlds. Other plugins have had their say by then.
 pub fn register(load: &mut Load<SoulWorlds, Concurrent>) -> Result<()> {
     load.on::<WorldLoad>()
         .priority(Priority::MONITOR)
         .handle(|plugin, ctx, event| {
-            plugin.works.loaded(ctx, World(event.world()));
+            let world = World(event.world());
+            plugin.works.loaded(ctx, world);
+            plugin.spawns.opened(ctx, world);
+            plugin.players.opened(world);
             Ok(())
         })?;
     load.on::<WorldUnload>()
@@ -77,6 +81,15 @@ pub fn find(key: &Key) -> Result<Option<World>> {
     }
 }
 
+/// A world players can go to now, also one that SoulWorlds does not know.
+pub fn open(view: &View, key: &Key) -> Option<World> {
+    match view.get(key).map(|world| &world.status) {
+        Some(Status::Open(number)) => Some(World(handle(*number))),
+        Some(_) => None,
+        None => find(key).ok().flatten(),
+    }
+}
+
 /// What the server says about a world.
 #[derive(Clone, Copy, Debug)]
 pub struct About {
@@ -109,6 +122,11 @@ impl About {
             },
             seed: info.seed,
         }
+    }
+
+    /// Which world it is, if it is open.
+    pub fn identity(&self) -> Option<Identity> {
+        self.identity.filter(|_| self.is_loaded)
     }
 
     /// The world as one that has just come.

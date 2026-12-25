@@ -3,6 +3,7 @@
 mod advancements;
 mod arriving;
 mod beings;
+mod coming;
 mod fighting;
 mod filling;
 mod healing;
@@ -29,6 +30,7 @@ const TOPICS: &[Register] = &[
     advancements::register,
     arriving::register,
     beings::register,
+    coming::register,
     fighting::register,
     filling::register,
     healing::register,

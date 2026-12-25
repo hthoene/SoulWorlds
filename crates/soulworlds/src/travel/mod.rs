@@ -41,18 +41,20 @@ use soulworlds_core::name::Key;
 use soulworlds_core::store::FILE;
 use soulworlds_core::view::{Status, View, WorldNumber};
 
+pub use self::around::{Around, Point};
 pub use self::beside::put_beside;
 pub use self::boxes::Seats;
 pub use self::portals::riders;
 pub use self::riders::companions;
-pub use self::way::Toll;
+pub use self::way::{Toll, search};
 
-use self::around::{Around, Point};
 use self::portals::Portals;
 use self::way::{Tally, Way};
 use crate::opened::find;
+use crate::players::respawn_point;
 use crate::plugin::SoulWorlds;
 use crate::server::{key_of, place_of};
+use crate::spawns::Spawns;
 use crate::worlds::Worlds;
 
 /// Until the plugin with the money is there as well.
@@ -71,6 +73,7 @@ struct Shared {
     /// Who was refused in a portal, and when: they stand in it and would hear it each tick.
     refused: Mutex<HashMap<u128, Instant>>,
     portals: Portals,
+    spawns: Spawns,
     start: Instant,
 }
 
@@ -94,7 +97,7 @@ enum Door {
 
 impl Journeys {
     /// Nobody is on the way.
-    pub fn new(worlds: Worlds) -> Self {
+    pub fn new(worlds: Worlds, spawns: Spawns) -> Self {
         Self(Arc::new(Shared {
             worlds,
             ways: Ways::new(),
@@ -102,6 +105,7 @@ impl Journeys {
             underway: Mutex::default(),
             refused: Mutex::default(),
             portals: Portals::default(),
+            spawns,
             start: Instant::now(),
         }))
     }
@@ -111,9 +115,7 @@ impl Journeys {
         let me = Arc::downgrade(&self.0);
         self.0.worlds.follow(move |view| {
             if let Some(me) = me.upgrade() {
-                let me = Self(me);
-                me.turn_back(view);
-                me.look_up_spawns(view);
+                Self(me).turn_back(view);
             }
         });
         self.0.ways.load(load)?;
@@ -218,7 +220,7 @@ impl Journeys {
         // Only the world of a player in the game knows the respawn point of now.
         let view = self.view();
         let asked = scheduler::run_on(Owner::of_entity(other), 0, move |ctx| {
-            let point = around::respawn_point(ctx, other)?;
+            let point = respawn_point(ctx, other)?;
             scheduler::run_async(move || {
                 then(to.resolve(&Around::new(view, player, asker, Point::Found(point))));
             })?;

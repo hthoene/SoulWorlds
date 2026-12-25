@@ -69,6 +69,10 @@ const EXTRA: &[(&str, &str)] = &[
         "With `.<world>` behind: keeping the own game mode there",
     ),
     (
+        "soulworlds.bypass.joinlocation",
+        "Appearing where one has left the game although there is a `spawn.join-destination`",
+    ),
+    (
         "soulworlds.bypass.playerlimit",
         "With `.<world>` behind: coming in although the world is full",
     ),

@@ -16,7 +16,7 @@ use soulkit_server::{Paid, Till, trouble};
 use soulworlds_core::access::{self, Number};
 use soulworlds_core::destination::{Spot, Target};
 use soulworlds_core::name::Key;
-use soulworlds_core::settings::PassengerMode;
+use soulworlds_core::settings::{PassengerMode, Teleport};
 use soulworlds_core::view::View;
 
 use super::boxes::place;
@@ -88,6 +88,23 @@ impl Shared {
     fn stop(&self, why: Message, go: Go) {
         self.lock().why = Some(why);
         drop(go);
+    }
+}
+
+/// Which places will do. `is_exact`: one is meant to the very block. `is_floating`: for somebody who
+/// can fly and is not hurt.
+pub fn search(set: &Teleport, is_exact: bool, is_floating: bool) -> Search {
+    if is_exact && !set.check_exact {
+        return Search::EXACT;
+    }
+    Search {
+        across: set.safe_location_horizontal_search_radius,
+        up_down: set.safe_location_vertical_search_radius,
+        footing: if is_floating {
+            Footing::Room
+        } else {
+            Footing::Safe
+        },
     }
 }
 
@@ -283,21 +300,12 @@ impl Journeys {
     /// The journey without what happens on the way.
     fn journey(&self, way: &Way, target: &Target, is_unsafe: bool, view: &View) -> Journey {
         let set = &view.settings.teleport;
-        let is_exact = target.is_exact && !set.check_exact;
         let mode = Player::new(way.uuid()).info().map(|info| info.game_mode);
         let is_floating = matches!(mode, Ok(game_mode::CREATIVE | game_mode::SPECTATOR));
-        let search = if is_unsafe || is_exact {
+        let search = if is_unsafe {
             Search::EXACT
         } else {
-            Search {
-                across: set.safe_location_horizontal_search_radius,
-                up_down: set.safe_location_vertical_search_radius,
-                footing: if is_floating {
-                    Footing::Room
-                } else {
-                    Footing::Safe
-                },
-            }
+            search(set, target.is_exact, is_floating)
         };
         let goal = Goal {
             world: target.world.to_string().into(),

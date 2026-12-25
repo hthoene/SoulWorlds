@@ -152,8 +152,7 @@ impl Worlds {
             return;
         }
         let view = self.view();
-        let is_settled =
-            |(key, _): &mut (Key, Settled)| status(&view, key) != Some(Status::Opening);
+        let is_settled = |(key, _): &mut (Key, Settled)| !view.is_coming(key);
         let settled: Vec<_> = waiting.extract_if(.., is_settled).collect();
         drop(waiting);
         for (key, then) in settled {

@@ -34,12 +34,12 @@ use soulworlds_core::access::{self, Refusal};
 use soulworlds_core::destination::{Place, Target, own_respawn};
 use soulworlds_core::link::{self, Portal, Way as Leads};
 use soulworlds_core::name::Key;
-use soulworlds_core::view::{Status, View, WorldNumber};
+use soulworlds_core::view::View;
 use soulworlds_core::world::{Entry, Environment};
 
 use super::beside::{met, put_beside};
 use super::way::{Tally, Way};
-use super::{Door, Journeys, background, handle, may, platform, unpaid};
+use super::{Door, Journeys, background, may, platform, unpaid};
 use crate::opened::number;
 
 /// How fast somebody is pushed out of a portal, in blocks per tick.
@@ -52,8 +52,6 @@ const ARRIVING: Duration = Duration::from_secs(60);
 pub struct Portals {
     /// Who is on the way to the platform of an End.
     bound: Mutex<HashMap<u128, Instant>>,
-    /// Where one appears in the worlds that End portals lead to: things cannot wait for the answer.
-    spawns: Mutex<HashMap<WorldNumber, Location>>,
 }
 
 fn lock<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -240,12 +238,7 @@ impl Journeys {
         if beyond.to.environment == Environment::End {
             return self.lead_to_platform(event, beyond, platform::ABOVE);
         }
-        let spawn = lock(&self.0.portals.spawns)
-            .get(&number(beyond.world.0))
-            .copied();
-        // It may have moved since.
-        self.look_up_spawn(beyond.world, spawn.is_none().then(|| (one, event.from())));
-        match spawn {
+        match self.0.spawns.of(beyond.world) {
             Some(spawn) => event.set_to(spawn),
             None => event.set_cancelled(true),
         }
@@ -359,43 +352,6 @@ impl Journeys {
     fn refuse_at_portal(&self, player: u128, why: Message) {
         // The server asks once per visit, so nobody hears it over and over.
         self.tell(Sender::Player(player), why.tone(Tone::Error));
-    }
-
-    /// Asks for the spawns of the worlds things can come to through End portals.
-    pub(super) fn look_up_spawns(&self, view: &View) {
-        if !view.has_links {
-            return;
-        }
-        for from in view.worlds().iter().filter(|world| world.is_open()) {
-            if let Leads::To(to) = link::way(view, &from.entry, Portal::End)
-                && to.entry.environment != Environment::End
-                && let Status::Open(there) = to.status
-                && !lock(&self.0.portals.spawns).contains_key(&there)
-            {
-                self.look_up_spawn(World(handle(there)), None);
-            }
-        }
-    }
-
-    /// Asks a world for its spawn. Only there it is known. `waiting` tries again then, from
-    /// where it was in the portal.
-    fn look_up_spawn(&self, world: World, waiting: Option<(Uuid, Location)>) {
-        let me = self.clone();
-        let asked = scheduler::run_on(Owner::World(world.0), 0, move |ctx| {
-            let spawn = ctx.world(world.0).spawn_point()?;
-            let view = me.view();
-            let mut spawns = lock(&me.0.portals.spawns);
-            spawns.retain(|there, _| view.at(*there).is_some());
-            spawns.insert(number(world.0), spawn);
-            drop(spawns);
-            if let Some((one, back)) = waiting {
-                try_again(one, Some(back));
-            }
-            Ok(())
-        });
-        if let Err(error) = asked {
-            trouble::note("asking a world for its spawn", &error);
-        }
     }
 }
 

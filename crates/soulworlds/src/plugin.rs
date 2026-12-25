@@ -11,8 +11,10 @@ use soulkit_server::{Kit, Wake};
 use soulworlds_commands::{NODES, Seen, commands};
 
 use crate::keep::Keeper;
+use crate::players::Players;
 use crate::portals::Gates;
 use crate::server::Around;
+use crate::spawns::Spawns;
 use crate::travel::Journeys;
 use crate::works::Works;
 use crate::worlds::Worlds;
@@ -26,6 +28,8 @@ pub struct SoulWorlds {
     pub(crate) journeys: Journeys,
     pub(crate) keeper: Keeper,
     pub(crate) gates: Gates,
+    pub(crate) spawns: Spawns,
+    pub(crate) players: Players,
 }
 
 impl ConcurrentPlugin for SoulWorlds {
@@ -50,7 +54,9 @@ impl ConcurrentPlugin for SoulWorlds {
             keeper: keeper.clone(),
         });
         let files = Arc::new(works.clone());
-        let journeys = Journeys::new(worlds.clone());
+        let spawns = Spawns::default();
+        let journeys = Journeys::new(worlds.clone(), spawns.clone());
+        let players = Players::new(worlds.clone(), spawns.clone());
         let travel = Arc::new(journeys.clone());
         let gates = Gates::new(load, worlds.clone(), journeys.clone())?;
         let portals = Arc::new(gates.clone());
@@ -82,13 +88,19 @@ impl ConcurrentPlugin for SoulWorlds {
             journeys,
             keeper,
             gates,
+            spawns,
+            players,
         })
     }
 
     fn enable(&self, ctx: &Ctx<'_>) -> Result<()> {
         self.journeys.enable()?;
         self.keeper.look_at_server();
-        self.works.start(ctx)
+        self.works.start(ctx)?;
+        for world in World::all()? {
+            self.spawns.opened(ctx, world);
+        }
+        Ok(())
     }
 
     fn disable(&self, _: &Ctx<'_>) -> Result<()> {
