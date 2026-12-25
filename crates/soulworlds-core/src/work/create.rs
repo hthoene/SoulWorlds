@@ -74,7 +74,9 @@ impl Operation for Create {
     }
 
     fn prepare(&mut self, around: &Around<'_>, _view: &View) -> Result<(), Message> {
-        around.expect_empty(self.key(), &self.entry.name)
+        around.expect_empty(self.key(), &self.entry.name)?;
+        self.entry.made = Some(around.server.now());
+        Ok(())
     }
 
     fn next(&self, found: &Found) -> Step {

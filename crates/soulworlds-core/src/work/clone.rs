@@ -173,6 +173,7 @@ impl Operation for Clone {
                 .arg(size(room)));
         }
         let mut entry = Entry::clone(source);
+        entry.made = Some(around.server.now());
         entry.key.clone_from(&self.entry.key);
         entry.name.clone_from(&self.entry.name);
         // The server gives it one of its own.

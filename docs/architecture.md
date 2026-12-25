@@ -1013,7 +1013,7 @@ The two longest ticks are not alike: removing takes 2.5 s, the look before it ha
 
 ### 16.8 SW10: the player's record
 
-`scripts/trial_works.py players-join players-gone players-beds players-crash players-respawn` tries, on 2026-12-25 with Soulshale `dev` at `12956dafd`:
+`scripts/trial_works.py players-join players-gone players-beds players-kept players-crash players-respawn` tries, on 2026-12-25 with Soulshale `dev` at `12956dafd`:
 
 | Tried | Result |
 |---|---|
@@ -1022,12 +1022,15 @@ The two longest ticks are not alike: removing takes 2.5 s, the look before it ha
 | The world is not loaded, or was made anew under the same name | the main spawn; the place in the old one is kept under its identity |
 | The world has another name now; joining right after the start | one appears where one was; the login waits |
 | A respawn point in a world that is made anew and comes back, with the player in the game and away | set aside and given back, or let go for a newer one |
+| `delete`, `restore … exchange`, `restore … as` | respawn point and place are set aside and come back with the world, under another name too |
+| `regen`, with the player away and sent out | the world is the same one: respawn point and place stay |
 | Killing the server 0 to 1.5 s after two worlds have changed places, six times | there is one respawn point, with the server or set aside |
 | A record of a later version | is set aside, the player gets in and begins anew |
 | Dying: scattered, not scattered, out of a Nether, at a bed, bed gone, `bed-respawn` off, `respawn-world`, that world not loaded | as the specification says |
 | Leaving an End that belongs to no world | one gets out |
 
 - **Whoever left while riding** and is put somewhere else appears at the old coordinates in the new world, because the server moves the player and not the vehicle. Reported to Soulshale; nothing is built around it.
+- **A world somebody has left stays held** by the server while they are in the game, if they were put into another one while joining: until then it can be neither unloaded nor deleted nor exchanged. Reported to Soulshale as well.
 - Not tried: respawn anchors, many players joining at once.
 
 ### 16.9 Still open

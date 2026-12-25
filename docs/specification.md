@@ -254,7 +254,7 @@ Before copying, the free space on the disk is compared with the world's size.
 - **The world stays the same one for everybody:** it keeps its identity, and with it beds, last positions, inventories, portals, links, groups, anchors and regions.
 - **The old state is kept** (5.4) until the new one runs, and after that as long as a deleted one. If the new one cannot be made, for example because the generator is missing, the old one is put back. If the server died in between and the new one is whole but does not open at the next start, nothing is deleted: the new one stays unloaded, the old one stays kept, and the console says so.
 - Where the spawn is: with the same seed the old one stays, checked for safety; with a new seed the server searches one **[A]**.
-- The answer names what remains and may surprise: beds that are no longer there, last positions that may lie in rock, portals that lead there, and inventories of players (14.6). It offers the command that empties them. **[ours]** *Until inventories, beds and last positions are there,* it names the number of the old state only.
+- The answer names what remains and may surprise: beds that are no longer there, last positions that may lie in rock, portals that lead there, and inventories of players (14.6). It offers the command that empties them. **[ours]** *Until inventories are there,* it says nothing of them.
 
 ### 5.4 Delete, bring back, get rid of
 

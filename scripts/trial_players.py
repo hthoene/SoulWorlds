@@ -316,6 +316,55 @@ def crash(worlds, program):
     server.stop()
 
 
+def kept(worlds, program):
+    """Beds and places in worlds that are deleted, brought back and made anew."""
+    trial = begin(worlds, "-players-kept", program)
+    server, do = trial.server, trial.do
+    server.ask("worlds config command.confirm-mode disable_console", "confirm-mode is now")
+    first = trial.identity("arena")
+    anna = trial.joins("Anna")
+    server.ask("execute in minecraft:arena run spawnpoint Anna 30 -60 30", "spawn point")
+    trial.goes("Anna", "arena", "-20 -60 -20")
+    trial.record("Anna", rf"bed arena={first} beds \[\]", "a respawn point")
+    anna.leave()
+    do("delete arena", "arena is deleted")
+    trial.create("arena")
+    second = trial.identity("arena")
+    anna = trial.joins("Anna")
+    trial.comes("overworld", "Anna", "whose world is deleted is at the main spawn")
+    trial.record("Anna", rf"bed none beds \[\"arena={first}\"\]", "the respawn point is set aside")
+    trial.record("Anna", rf"places .*arena={first}@-20.0,-60.0,-20.0", "and so is the place")
+    trial.point("Anna", None, "the server has none")
+    # The server holds the world somebody has left as long as they are in the game, if they have
+    # been put somewhere else while joining, and a second longer.
+    anna.leave()
+    time.sleep(2)
+    do("restore arena exchange", "arena is back")
+    anna = trial.joins("Anna")
+    trial.record("Anna", rf"bed arena={first} beds \[\]", "both are back with the world")
+    trial.point("Anna", "30, -60, 30", "and the server has the point")
+
+    do("delete arena", "arena is deleted")
+    trial.record("Anna", r"bed (none|arena=\w+) beds ", "deleted with the player in the game")
+    do("restore #3 as cave", "cave is back")
+    trial.record("Anna", rf"bed cave={first} beds \[\]", "under another name the point is back too")
+    trial.goes("Anna", "cave", "-10 -60 -10")
+    anna.leave()
+
+    # Made anew it is the same one: beds and places stay its own.
+    do("regen cave", "cave is new")
+    if trial.identity("cave") != first or first == second:
+        raise ValueError("made anew it is another world")
+    anna = trial.joins("Anna")
+    trial.comes("cave", "Anna", "in a world made anew one is where one was", "-10 -60 -10", "..1")
+    trial.record("Anna", rf"at cave={first}.* bed cave={first} beds \[\]", "with the same respawn point")
+    do("regen cave --seed 5 --remove-players", "cave is new")
+    trial.comes("cave", "Anna", "who was sent out comes back")
+    trial.record("Anna", rf"at cave={first}.* bed cave={first} beds \[\]", "and keeps it")
+    anna.leave()
+    server.stop()
+
+
 def respawn(worlds, program):
     """Where they come back who have died."""
     trial = begin(worlds, "-players-respawn", program)
@@ -388,6 +437,7 @@ TRIALS = {
     "players-join": join,
     "players-gone": gone,
     "players-beds": beds,
+    "players-kept": kept,
     "players-crash": crash,
     "players-respawn": respawn,
 }

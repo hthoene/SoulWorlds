@@ -7,8 +7,8 @@ usage: trial_works.py [<trial>...]       build | start | people | travel | rules
                                          links-lava-things | portals | portals-worlds |
                                          portals-things | portals-fill | kept | kept-people |
                                          kept-refused | players-join |
-                                         players-gone | players-beds | players-crash |
-                                         players-respawn | beside | editor |
+                                         players-gone | players-beds | players-kept |
+                                         players-crash | players-respawn | beside | editor |
                                          cut-<operation>; all but beside and editor without
 
 Servers run side by side. Builds the package with `/worldstrial` first, which tells what no
