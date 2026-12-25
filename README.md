@@ -30,6 +30,8 @@
 > [!IMPORTANT]
 > **SoulWorlds is planned, and nothing is built yet.** This repository holds the specification and the plan. There is nothing to install.
 
+> **Built with AI.** SoulWorlds is planned and will be developed with AI. A person decides what is built and what is released, and every change has to pass the automatic checks first.
+
 ## What it will do
 
 SoulWorlds is meant to replace Multiverse on Soulshale servers, with the subcommands, properties and settings its users know. It is not connected to Multiverse.
