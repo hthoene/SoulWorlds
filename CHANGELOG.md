@@ -14,5 +14,11 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - `/worlds list`, `who`, `whoall`, `generators`, `info` and `modify` show worlds, who is in them and
   their properties, and change these. Lists have pages in the chat, are whole on the console and take
   a filter.
+- `/worlds tp`, `spawn` and `check` take players to worlds, anchors, exact places, other players and
+  respawn points, without a tick that waits for a chunk. `setspawn` and `anchor set`, `list` and
+  `delete` name places; anchors are kept in `anchors.toml`.
+- Access, blacklist, player limit and entry fee of a world hold for these journeys and, with
+  `teleport.teleport-intercept`, for teleports of the game and of other plugins. A fee is taken right
+  before the step and goes back if nothing comes of it.
 - `/worlds help`, `debug` and `confirm`, with the settings `command.confirm-mode`,
   `command.use-confirm-otp`, `command.confirm-timeout` and `misc.global-debug`.

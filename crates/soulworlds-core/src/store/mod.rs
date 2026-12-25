@@ -3,12 +3,14 @@
 //! | Module | For |
 //! |---|---|
 //! | `worlds` | `worlds.toml` as text: reading it, and bringing changes into it |
+//! | `anchors` | `anchors.toml` |
 //! | `versions` | the last versions of a file |
 //! | `known` | [`Known`]: the state in force and the files behind it |
 //!
 //! What stands in a file and is not understood stays there. Only what has changed in memory is
 //! written, so comments, order and whatever somebody has edited meanwhile stay as well.
 
+mod anchors;
 mod known;
 mod versions;
 mod worlds;

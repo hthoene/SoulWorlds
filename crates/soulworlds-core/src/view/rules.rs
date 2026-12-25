@@ -147,6 +147,12 @@ impl Needs {
         Self(self.0 | 1 << need as u32)
     }
 
+    /// These but for one that a setting switches off.
+    #[must_use]
+    pub const fn without(self, need: Need) -> Self {
+        Self(self.0 & !(1 << need as u32))
+    }
+
     /// Whether these handlers have to be awake.
     pub const fn has(self, need: Need) -> bool {
         self.0 & 1 << need as u32 != 0

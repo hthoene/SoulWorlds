@@ -5,18 +5,20 @@ use std::sync::{Arc, Mutex};
 
 use soulkit::command::Sender;
 use soulkit::testing::{English, folder};
+use soulworlds_core::destination::{Place, Read};
 use soulworlds_core::name::{Key, new_world};
-use soulworlds_core::store::Known;
+use soulworlds_core::store::{Files as _, Known};
 use soulworlds_core::view::{Status, View, WorldNumber};
 use soulworlds_core::world::{Entry, Environment};
 
-use crate::{Person, Seen, Server};
+use crate::{Person, Seen, Server, Travel, Trip};
 
 /// Worlds and who is in them.
 #[derive(Clone, Debug)]
 pub struct Town {
     known: Arc<Known<()>>,
     people: Arc<Mutex<Vec<Person>>>,
+    journeys: Arc<Mutex<Vec<String>>>,
     pub folder: PathBuf,
 }
 
@@ -39,6 +41,7 @@ impl Town {
         Self {
             known: Arc::new(known),
             people: Arc::default(),
+            journeys: Arc::default(),
             folder,
         }
     }
@@ -49,6 +52,7 @@ impl Town {
             view: self.known.view(),
             files: Arc::clone(&self.known) as _,
             server: Arc::new(self.clone()),
+            travel: Arc::new(self.clone()),
         }
     }
 
@@ -81,6 +85,15 @@ impl Town {
         self.known.change(|view| view.is_closed = true);
     }
 
+    /// The journeys that were asked for since this was asked last.
+    pub fn asked(&self) -> Vec<String> {
+        std::mem::take(&mut self.journeys.lock().unwrap())
+    }
+
+    pub fn configure(&self, key: &str, value: &str) {
+        self.known.configure(key, value).unwrap();
+    }
+
     /// Lets a player come into a world.
     pub fn enter(&self, name: &str, world: &str) {
         self.people.lock().unwrap().push(Person {
@@ -101,6 +114,49 @@ impl Server for Town {
 
     fn awake(&self) -> Vec<String> {
         vec!["Hunger".to_owned()]
+    }
+}
+
+impl Travel for Town {
+    /// Anna, player 1, is where [`soulkit::testing::Somebody`] says, everybody else at 0.
+    fn here(&self, player: u128) -> Option<Place> {
+        let (world, at) = match player {
+            1 => (Key::parse("overworld")?, [10.5, 64.0, -4.5]),
+            _ => (self.people.lock().unwrap().first()?.world.clone(), [0.0; 3]),
+        };
+        Some(Place {
+            world,
+            at,
+            pitch: 0.0,
+            yaw: 0.0,
+        })
+    }
+
+    fn go(&self, trip: Trip, _: Sender) {
+        let view = self.known.view();
+        let how = if trip.is_unsafe { " unsafe" } else { "" };
+        let who = trip.who.iter().map(|(player, to)| {
+            let (kind, name) = (to.kind(), to.name(&view));
+            format!("{} {kind} {name}{how}", player.name)
+        });
+        let who = who.collect::<Vec<_>>().join(", ");
+        self.journeys.lock().unwrap().push(who);
+    }
+
+    fn check(&self, player: u128, to: Read) {
+        let asked = format!("check {player} {}", to.kind());
+        self.journeys.lock().unwrap().push(asked);
+    }
+
+    fn set_spawn(&self, place: Place, _: Sender) {
+        let Place {
+            world,
+            at,
+            pitch,
+            yaw,
+        } = place;
+        let asked = format!("spawn {} {at:?} {pitch} {yaw}", world.short());
+        self.journeys.lock().unwrap().push(asked);
     }
 }
 

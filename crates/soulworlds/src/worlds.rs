@@ -1,17 +1,19 @@
 //! The worlds in force. Whoever changes them does it here, so that handlers and files follow.
 
+use std::fmt;
 use std::io;
 use std::ops::Deref;
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use soulkit::files::Problem;
 use soulkit::state::Follow as _;
 use soulkit_server::sdk::info;
 use soulkit_server::{Soon, Texts, Wait, Wake};
+use soulworlds_core::name::Key;
 use soulworlds_core::store::{Configured, FILE, Files, Known, Renewed};
-use soulworlds_core::view::{Need, View};
+use soulworlds_core::view::{Need, Status, View};
 
 use crate::needs::Handlers;
 
@@ -29,6 +31,20 @@ pub struct Worlds {
     /// They take their colours and the name from the settings. The commands bring them, which need
     /// the worlds themselves.
     texts: Arc<OnceLock<Arc<Texts>>>,
+    waiting: Arc<Waiting>,
+}
+
+/// Who waits until it is decided whether a world opens.
+#[derive(Default)]
+struct Waiting(Mutex<Vec<(Key, Settled)>>);
+
+/// Told whether it is open now.
+type Settled = Box<dyn FnOnce(bool) + Send>;
+
+impl fmt::Debug for Waiting {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Waiting").finish_non_exhaustive()
+    }
 }
 
 impl Worlds {
@@ -41,7 +57,7 @@ impl Worlds {
         let saving = Soon::new(FILE, WAIT, move || {
             // The console has said so, and a repaired file is written after it has been read.
             if file.read().is_closed {
-                return io::Result::Ok(());
+                return file.save_anchors();
             }
             file.save()?;
             if file.read().settings.misc.global_debug > 2 {
@@ -53,13 +69,13 @@ impl Worlds {
             known,
             saving,
             texts: Arc::default(),
+            waiting: Arc::default(),
         };
         (worlds, problems)
     }
 
     /// The worlds for one question, to be let go soon.
     #[inline]
-    #[allow(dead_code, reason = "the first handler asks")]
     pub fn read(&self) -> impl Deref<Target = Arc<View>> + use<> {
         self.known.read()
     }
@@ -79,7 +95,38 @@ impl Worlds {
             self.tell_changes(&before, level);
         }
         self.saving.ask();
+        self.settle();
         result
+    }
+
+    /// Goes on as soon as a world is not opening any more, perhaps at once: from any thread, with
+    /// whether it is open.
+    pub fn when_settled(&self, world: Key, then: impl FnOnce(bool) + Send + 'static) {
+        let waiting = self.waiting.0.lock();
+        let mut waiting = waiting.unwrap_or_else(PoisonError::into_inner);
+        waiting.push((world, Box::new(then)));
+        drop(waiting);
+        self.settle();
+    }
+
+    fn settle(&self) {
+        let status = |view: &View, key: &Key| view.get(key).map(|world| world.status.clone());
+        let mut waiting = self
+            .waiting
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if waiting.is_empty() {
+            return;
+        }
+        let view = self.view();
+        let is_settled =
+            |(key, _): &mut (Key, Settled)| status(&view, key) != Some(Status::Opening);
+        let settled: Vec<_> = waiting.extract_if(.., is_settled).collect();
+        drop(waiting);
+        for (key, then) in settled {
+            then(matches!(status(&view, &key), Some(Status::Open(_))));
+        }
     }
 
     /// Writes for an operator who looks for a mistake what a change has done, and perhaps what others
@@ -131,6 +178,11 @@ impl Worlds {
         let settings = &self.view().settings;
         texts.use_palette(settings.colors.palette());
         texts.use_name(&settings.messages.prefix);
+    }
+
+    /// The texts, once the commands have brought them.
+    pub fn texts(&self) -> Option<&Arc<Texts>> {
+        self.texts.get()
     }
 
     fn look_again(&self) {

@@ -3,7 +3,8 @@
 use std::fmt;
 use std::sync::Arc;
 
-use soulkit::command::Sender;
+use soulkit::command::{OnlinePlayer, Sender};
+use soulworlds_core::destination::{Place, Read};
 use soulworlds_core::name::Key;
 use soulworlds_core::store::Files;
 use soulworlds_core::view::View;
@@ -17,6 +18,8 @@ pub struct Seen {
     pub files: Arc<dyn Files>,
     /// The worlds in force, and the server.
     pub server: Arc<dyn Server>,
+    /// Taking players somewhere.
+    pub travel: Arc<dyn Travel>,
 }
 
 /// The worlds in force and the server around them. Nothing here waits for a file or a world.
@@ -30,6 +33,32 @@ pub trait Server: Send + Sync {
 
     /// The topics of the handlers that are awake.
     fn awake(&self) -> Vec<String>;
+}
+
+/// Taking players somewhere. Nothing here waits for a world or a chunk: whoever is concerned is told
+/// later how it ended.
+pub trait Travel: Send + Sync {
+    /// Where a player is; `None` if they are not in the game, or have only just joined.
+    fn here(&self, player: u128) -> Option<Place>;
+
+    /// Takes players somewhere. The rights of the asker for the destination have been looked at,
+    /// but not whether they and the players may go to its world.
+    fn go(&self, trip: Trip, asker: Sender);
+
+    /// Tells a player whether they could go somewhere, and if not, why.
+    fn check(&self, player: u128, to: Read);
+
+    /// Makes a place the spawn of its world.
+    fn set_spawn(&self, place: Place, asker: Sender);
+}
+
+/// Who shall go where.
+#[derive(Clone, Debug)]
+pub struct Trip {
+    /// The players, each with a destination.
+    pub who: Vec<(OnlinePlayer, Read)>,
+    /// Whether they go there also if it is not safe.
+    pub is_unsafe: bool,
 }
 
 /// A player in the game.

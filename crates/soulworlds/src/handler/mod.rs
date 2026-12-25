@@ -1,5 +1,7 @@
 //! The events, one file per topic: event in, question to the core, answer out.
 
+mod teleports;
+
 use soulkit_server::Wake;
 use soulkit_server::sdk::{Concurrent, Load, Result};
 use soulworlds_core::view::Need;
@@ -11,7 +13,7 @@ use crate::plugin::SoulWorlds;
 type Register = fn(&mut Load<SoulWorlds, Concurrent>, &mut Wake<Need>) -> Result<()>;
 
 /// All topics, by the function `register` of their file.
-const TOPICS: &[Register] = &[];
+const TOPICS: &[Register] = &[teleports::register];
 
 /// Subscribes to all of them.
 pub fn register(load: &mut Load<SoulWorlds, Concurrent>, wake: &mut Wake<Need>) -> Result<()> {

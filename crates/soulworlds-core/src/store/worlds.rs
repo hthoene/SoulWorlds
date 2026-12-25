@@ -295,7 +295,7 @@ fn tables_in<'a>(table: &'a mut dyn TableLike, path: &[String]) -> &'a mut dyn T
 }
 
 /// The table with this name; made if there is none.
-fn table_in<'a>(table: &'a mut dyn TableLike, name: &str) -> &'a mut dyn TableLike {
+pub(super) fn table_in<'a>(table: &'a mut dyn TableLike, name: &str) -> &'a mut dyn TableLike {
     if table.get(name).is_none_or(|item| !item.is_table_like()) {
         let mut new = Table::new();
         // Its header stands there only if it has values of its own.
@@ -310,7 +310,7 @@ fn table_in<'a>(table: &'a mut dyn TableLike, name: &str) -> &'a mut dyn TableLi
 }
 
 /// The number of the line a span begins in.
-fn line_at(text: &str, span: &Range<usize>) -> usize {
+pub(super) fn line_at(text: &str, span: &Range<usize>) -> usize {
     let before = text.as_bytes().iter().take(span.start);
     before.filter(|&&byte| byte == b'\n').count() + 1
 }
