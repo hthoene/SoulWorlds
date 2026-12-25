@@ -7,15 +7,21 @@
 #![forbid(unsafe_code)]
 
 mod admin;
+mod kind;
+mod list;
+mod look;
+mod modify;
+mod pages;
 #[cfg(test)]
 mod reference;
-
-use std::fmt;
-use std::sync::Arc;
+mod seen;
+#[cfg(test)]
+mod testing;
 
 use soulkit::command::{self, App};
-use soulworlds_core::store::Files;
-use soulworlds_core::view::View;
+
+pub use admin::question;
+pub use seen::{Person, Seen, Server};
 
 /// The plugin, as its commands and their argument types see it.
 #[derive(Clone, Copy, Debug)]
@@ -24,23 +30,6 @@ pub struct SoulWorlds;
 impl App for SoulWorlds {
     type Own = Seen;
     type Effect = Effect;
-}
-
-/// What commands may use.
-#[derive(Clone)]
-pub struct Seen {
-    /// The worlds and settings, the same for all of one typed line.
-    pub view: Arc<View>,
-    /// The files behind them.
-    pub files: Arc<dyn Files>,
-}
-
-impl fmt::Debug for Seen {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Seen")
-            .field("view", &self.view)
-            .finish_non_exhaustive()
-    }
 }
 
 /// What a command can want besides an answer. The plugin does it.
@@ -54,36 +43,20 @@ pub type Command = command::Command<SoulWorlds>;
 pub type Group = command::Group<SoulWorlds>;
 
 /// The first word of all commands: our own names, then the short one, which a setting takes away.
-const WORLDS: Group = Group::new(&["worlds", "soulworlds"]).familiar(&["wo"]);
+const WORLDS: Group = Group::new(&["worlds", "soulworlds"])
+    .familiar(&["wo"])
+    .alone("help");
 
 /// The commands of each area, which has a folder here and in `lang/`.
-pub const COMMANDS: command::Commands<SoulWorlds> = &[admin::COMMANDS];
+pub const COMMANDS: command::Commands<SoulWorlds> =
+    &[list::COMMANDS, modify::COMMANDS, admin::COMMANDS];
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
-    use soulkit::testing::{English, Somebody, check_commands, check_random_lines, folder};
-    use soulworlds_core::store::Known;
+    use soulkit::testing::{Somebody, check_commands, check_random_lines};
 
     use super::*;
-
-    /// What commands see of a new folder, which is there as well.
-    pub fn seen(name: &str) -> (Seen, PathBuf) {
-        let folder = folder(name);
-        let (known, problems) = Known::open(folder.clone(), ());
-        assert_eq!(problems, []);
-        let seen = Seen {
-            view: known.view(),
-            files: Arc::new(known),
-        };
-        (seen, folder)
-    }
-
-    pub fn english() -> English {
-        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../lang");
-        English::read("soulworlds", folder)
-    }
+    use crate::testing::{Town, english, seen};
 
     #[test]
     fn descriptions_and_texts_are_complete() {
@@ -112,7 +85,25 @@ mod tests {
             "true",
             "\"",
             "-x",
+            "list",
+            "--raw",
+            "--page",
+            "--filter",
+            "info",
+            "arena",
+            "modify",
+            "set",
+            "add",
+            "world-blacklist",
+            "pvp",
+            "who",
+            "whoall",
+            "generators",
+            "help",
+            "debug",
+            "confirm",
         ];
-        check_random_lines(COMMANDS, &Somebody::player(seen("random").0), &words);
+        let town = Town::new("random", &["arena", "overworld"]);
+        check_random_lines(COMMANDS, &Somebody::player(town.seen()), &words);
     }
 }

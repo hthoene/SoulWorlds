@@ -7,6 +7,7 @@ mod handler;
 mod needs;
 mod opened;
 mod plugin;
+mod server;
 #[cfg(feature = "trial")]
 mod trial;
 mod works;

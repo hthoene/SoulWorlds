@@ -20,7 +20,7 @@ dependencies = [
 [[package]]
 name = "alloc-counter"
 version = "0.7.0"
-source = "git+https://github.com/hthoene/SoulKit?rev=89d5576799a08674328281fe38683b04e8d3ebdf#89d5576799a08674328281fe38683b04e8d3ebdf"
+source = "git+https://github.com/hthoene/SoulKit?rev=4f2d5ea2e4cda89f0769732bd909f3b5f5ce6879#4f2d5ea2e4cda89f0769732bd909f3b5f5ce6879"
 
 [[package]]
 name = "alloca"
@@ -412,6 +412,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "regex-lite"
+version = "0.1.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cab834c73d247e67f4fae452806d17d3c7501756d98c8808d7c9c7aa7d18f973"
+
+[[package]]
 name = "regex-syntax"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -518,7 +524,7 @@ checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 [[package]]
 name = "soulkit"
 version = "0.7.0"
-source = "git+https://github.com/hthoene/SoulKit?rev=89d5576799a08674328281fe38683b04e8d3ebdf#89d5576799a08674328281fe38683b04e8d3ebdf"
+source = "git+https://github.com/hthoene/SoulKit?rev=4f2d5ea2e4cda89f0769732bd909f3b5f5ce6879#4f2d5ea2e4cda89f0769732bd909f3b5f5ce6879"
 dependencies = [
  "arc-swap",
  "rustix",
@@ -529,7 +535,7 @@ dependencies = [
 [[package]]
 name = "soulkit-api"
 version = "0.7.0"
-source = "git+https://github.com/hthoene/SoulKit?rev=89d5576799a08674328281fe38683b04e8d3ebdf#89d5576799a08674328281fe38683b04e8d3ebdf"
+source = "git+https://github.com/hthoene/SoulKit?rev=4f2d5ea2e4cda89f0769732bd909f3b5f5ce6879#4f2d5ea2e4cda89f0769732bd909f3b5f5ce6879"
 dependencies = [
  "serde_json",
  "soulkit",
@@ -539,7 +545,7 @@ dependencies = [
 [[package]]
 name = "soulkit-server"
 version = "0.7.0"
-source = "git+https://github.com/hthoene/SoulKit?rev=89d5576799a08674328281fe38683b04e8d3ebdf#89d5576799a08674328281fe38683b04e8d3ebdf"
+source = "git+https://github.com/hthoene/SoulKit?rev=4f2d5ea2e4cda89f0769732bd909f3b5f5ce6879#4f2d5ea2e4cda89f0769732bd909f3b5f5ce6879"
 dependencies = [
  "serde_json",
  "soulkit",
@@ -607,6 +613,7 @@ dependencies = [
 name = "soulworlds-commands"
 version = "0.1.0"
 dependencies = [
+ "regex-lite",
  "soulkit",
  "soulworlds-core",
 ]

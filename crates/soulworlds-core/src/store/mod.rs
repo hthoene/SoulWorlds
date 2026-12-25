@@ -13,5 +13,5 @@ mod known;
 mod versions;
 mod worlds;
 
-pub use known::{Configured, Files, Known, Renewed};
+pub use known::{Configured, Files, Known, Renewed, closed};
 pub use worlds::{Change, FILE, What, entry_from_text, entry_to_text};

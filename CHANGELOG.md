@@ -14,3 +14,8 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - Built with the SDK of a commit after Soulshale 0.1.0-beta.39, which needs a server of the same state.
 - Worlds are loaded at the start, also those of the server's own settings and of other plugins, and
   work on worlds an earlier run has left unfinished goes on.
+- `/worlds list`, `who`, `whoall`, `generators`, `info` and `modify` show worlds, who is in them and
+  their properties, and change these. Lists have pages in the chat, are whole on the console and take
+  a filter.
+- `/worlds help`, `debug` and `confirm`, with the settings `command.confirm-mode`,
+  `command.use-confirm-otp`, `command.confirm-timeout` and `misc.global-debug`.

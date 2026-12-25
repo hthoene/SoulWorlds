@@ -35,10 +35,11 @@ impl ConcurrentPlugin for SoulWorlds {
             Familiar::Without
         };
         let works = Works::new(worlds.clone());
-        let (known, files) = (worlds.clone(), Arc::new(works.clone()));
+        let (known, files) = (Arc::new(worlds.clone()), Arc::new(works.clone()));
         let seen = move |_| Seen {
             view: known.view(),
             files: Arc::clone(&files) as _,
+            server: Arc::clone(&known) as _,
         };
         let kit = Kit::with("soulworlds", COMMANDS, seen, |effect, _| match effect {});
         let kit = kit

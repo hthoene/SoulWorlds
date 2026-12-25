@@ -244,8 +244,7 @@ impl WorldsFile {
         };
         self.is_damaged = found.is_err();
         found.map_err(|mut problems| {
-            let closed = Message::new("world.file.closed").arg(versions::FOLDER);
-            problems.push(Problem::of(FILE, closed));
+            problems.push(closed());
             problems
         })
     }
@@ -278,6 +277,12 @@ impl WorldsFile {
         self.saved = now;
         Ok(())
     }
+}
+
+/// What a [closed](View::is_closed) view means, and what to do about it.
+pub fn closed() -> Problem {
+    let closed = Message::new("world.file.closed").arg(versions::FOLDER);
+    Problem::of(FILE, closed)
 }
 
 /// The text of a file, `None` if it is not there.
