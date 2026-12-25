@@ -574,6 +574,7 @@ Part `netherportals`. Vanilla's portals in extra worlds lead to the main world's
 - Coordinates are multiplied by scale of the source over scale of the target [NB]; an existing portal nearby is used, otherwise one is built, as Vanilla does. `portal.use-custom-portal-search` with `custom-portal-search-radius` (128) changes how far it is looked for. Without it the game's own numbers hold: 16 blocks in a Nether, 128 elsewhere.
 - **Unloaded target:** loaded if it may (4.4). While that lasts, the player stands in the portal as during Vanilla's delay. Until `load-on-visit` is there, one that nobody is loading refuses them.
 - No target or no right: nothing happens, the player is pushed out of a Nether portal (`bounceback`), and told so once per visit (`send-no-destination-message`, `send-disabled-portal-message`).
+- **Whoever an End portal does not take at once is put on safe ground beside it**, at most 16 blocks away: while they wait for the journey or the world, and when they are refused. Below the portals of strongholds there is lava. The same for vehicles with their riders, beings and items, which go back in once the world is open; with `teleport-entities` off only for those with a player on them. **[ours]**
 - `teleport-entities` (on): mobs, boats, minecarts and items travel, too. They never load a world. A vehicle with a player on it stays where it is, and the player is told why, if they may not go there or would have to pay: nobody pays for being taken along. **[ours]**
 - The rules of section 9 hold, fee included.
 

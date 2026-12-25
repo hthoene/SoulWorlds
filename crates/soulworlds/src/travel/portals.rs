@@ -9,7 +9,11 @@
 //!     portal["in a portal"] --> way["where does it lead"] --> may["may they, can they pay"]
 //!     may --> server["the server takes them"]
 //!     may --> journey["journey: pay, spawn, bed"]
+//!     may --> stays["refused, or the world opens"]
 //! ```
+//!
+//! Whoever an End portal does not take at once is put on safe ground beside it: see
+//! [`beside`](super::beside).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -20,7 +24,10 @@ use soulkit::message::{Message, Tone};
 use soulkit::price::Price;
 use soulkit_server::sdk::abi::events::portal_kind;
 use soulkit_server::sdk::event::{Event as _, PortalEvent};
-use soulkit_server::sdk::{BlockPos, Ctx, Location, Owner, Player, Uuid, Vec3, World, scheduler};
+use soulkit_server::sdk::{
+    BlockPos, BlockState, Ctx, Error, Location, Owner, Player, Uuid, Vec3, World, WorldHandle,
+    scheduler,
+};
 use soulkit_server::worlds;
 use soulkit_server::{Till, trouble};
 use soulworlds_core::access::{self, Refusal};
@@ -30,6 +37,7 @@ use soulworlds_core::name::Key;
 use soulworlds_core::view::{Status, View, WorldNumber};
 use soulworlds_core::world::{Entry, Environment};
 
+use super::beside::{met, put_beside};
 use super::way::{Tally, Way};
 use super::{Door, Journeys, background, handle, may, platform, unpaid};
 use crate::opened::number;
@@ -68,6 +76,18 @@ impl Journeys {
             portal_kind::END => Portal::End,
             _ => return,
         };
+        self.lead(ctx, event, portal);
+        if portal == Portal::End && event.is_cancelled() {
+            let one = event.entity();
+            // Things that no portal takes fall through as if it were not there.
+            let is_taken = self.view().settings.netherportals.teleport_entities;
+            if is_taken || Player::new(one).position().is_ok() || !riders(ctx, one).is_empty() {
+                leave_beside(ctx, one);
+            }
+        }
+    }
+
+    fn lead(&self, ctx: &Ctx<'_>, event: &mut PortalEvent<'_>, portal: Portal) {
         let view = self.view();
         let Some(from) = view.at(number(event.from().world)) else {
             return;
@@ -102,7 +122,17 @@ impl Journeys {
             Door::Open(world) => world,
             Door::Opening => {
                 event.set_cancelled(true);
-                return self.wait_for(one, is_player, &to.key, &to.name);
+                if portal == Portal::Nether {
+                    return self.wait_for(one, is_player, &to.key, &to.name, None);
+                }
+                if !is_player {
+                    return self.wait_for(one, false, &to.key, &to.name, Some(event.from()));
+                }
+                // Beside the portal they are not asked again, but a journey waits for the world.
+                return match self.may_pass(ctx, one.to_u128(), &to.key) {
+                    Ok(_) => self.leave_through(&view, one, from, to),
+                    Err(why) => self.refuse_at_portal(one.to_u128(), why),
+                };
             }
             Door::Shut => {
                 event.set_cancelled(true);
@@ -158,7 +188,7 @@ impl Journeys {
             };
         }
         event.set_cancelled(true);
-        self.leave_through(view, one, beyond);
+        self.leave_through(view, one, beyond.from, beyond.to);
     }
 
     /// Whether a player may go to a world and can pay, and what they will pay. On their owner.
@@ -214,7 +244,7 @@ impl Journeys {
             .get(&number(beyond.world.0))
             .copied();
         // It may have moved since.
-        self.look_up_spawn(beyond.world, spawn.is_none().then_some(one));
+        self.look_up_spawn(beyond.world, spawn.is_none().then(|| (one, event.from())));
         match spawn {
             Some(spawn) => event.set_to(spawn),
             None => event.set_cancelled(true),
@@ -251,8 +281,8 @@ impl Journeys {
     }
 
     /// Goes to the platform, the bed or the spawn of the linked world as a journey.
-    fn leave_through(&self, view: &View, one: Uuid, beyond: &Beyond<'_>) {
-        let (id, to) = (one.to_u128(), beyond.to.key.clone());
+    fn leave_through(&self, view: &View, one: Uuid, from: &Entry, beyond: &Entry) {
+        let (id, to) = (one.to_u128(), beyond.key.clone());
         if self.underway().is_coming(id, &to) {
             return;
         }
@@ -262,7 +292,7 @@ impl Journeys {
         let asker = Sender::Player(id);
         let tally = Arc::new(Tally::new(self, asker, 1));
         let way = Way::new(OnlinePlayer { id, name }, asker, tally).through_portal();
-        if beyond.to.environment == Environment::End {
+        if beyond.environment == Environment::End {
             let pos = platform::FOOT;
             let place = Place {
                 world: to,
@@ -274,10 +304,10 @@ impl Journeys {
             return self.set_out(way, Target::at(place), true);
         }
         let spawn = Target::spawn(to.clone(), None);
-        if beyond.from.environment != Environment::End {
+        if from.environment != Environment::End {
             return self.set_out(way, spawn, false);
         }
-        let nether = match link::leads(view, beyond.to, Portal::Nether) {
+        let nether = match link::leads(view, beyond, Portal::Nether) {
             Leads::To(nether) => Some(nether.entry.key.clone()),
             _ => None,
         };
@@ -294,12 +324,13 @@ impl Journeys {
     }
 
     /// Lets somebody or something try again once it is decided whether the world opens.
-    fn wait_for(&self, one: Uuid, is_player: bool, to: &Key, name: &str) {
+    /// `back` is where they were in the portal if they wait beside it.
+    fn wait_for(&self, one: Uuid, is_player: bool, to: &Key, name: &str, back: Option<Location>) {
         let closed = Message::new("travel.not-loaded").arg(name);
         let me = self.clone();
         self.0.worlds.when_settled(to.clone(), move |is_open| {
             if is_open {
-                try_again(one);
+                try_again(one, back);
             } else if is_player {
                 me.refuse_at_portal(one.to_u128(), closed);
             }
@@ -346,8 +377,9 @@ impl Journeys {
         }
     }
 
-    /// Asks a world for its spawn. Only there it is known. `waiting` tries again then.
-    fn look_up_spawn(&self, world: World, waiting: Option<Uuid>) {
+    /// Asks a world for its spawn. Only there it is known. `waiting` tries again then, from
+    /// where it was in the portal.
+    fn look_up_spawn(&self, world: World, waiting: Option<(Uuid, Location)>) {
         let me = self.clone();
         let asked = scheduler::run_on(Owner::World(world.0), 0, move |ctx| {
             let spawn = ctx.world(world.0).spawn_point()?;
@@ -356,8 +388,8 @@ impl Journeys {
             spawns.retain(|there, _| view.at(*there).is_some());
             spawns.insert(number(world.0), spawn);
             drop(spawns);
-            if let Some(one) = waiting {
-                try_again(one);
+            if let Some((one, back)) = waiting {
+                try_again(one, Some(back));
             }
             Ok(())
         });
@@ -381,14 +413,46 @@ impl Beyond<'_> {
     }
 }
 
-/// The server asks once per visit; from now on it does so again.
-fn try_again(one: Uuid) {
+/// The server asks once per visit; from now on it does so again. Whoever waits beside the portal is
+/// put back into it.
+fn try_again(one: Uuid, back: Option<Location>) {
     let asked = scheduler::run_on(Owner::of_entity(one), 0, move |ctx| {
-        ctx.entity(one).set_portal_cooldown(0)
+        let one = ctx.entity(one);
+        if let Some(mut back) = back {
+            if World(one.location()?.world) != World(back.world) {
+                return Ok(());
+            }
+            let portal = met(back.pos, is_end_portal(ctx, back.world)?);
+            back.pos.y = portal.map_or(back.pos.y, |y| back.pos.y.max(y.into()));
+            one.teleport(&back)?;
+        }
+        one.set_portal_cooldown(0)
     });
     if let Err(error) = asked {
         trouble::note("letting somebody try a portal again", &error);
     }
+}
+
+/// Puts whoever an End portal does not take now beside it.
+pub(super) fn leave_beside(ctx: &Ctx<'_>, one: Uuid) {
+    let at = ctx.entity(one).location();
+    let put = at.and_then(|at| put_beside(ctx, one, is_end_portal(ctx, at.world)?));
+    if let Err(error) = put {
+        trouble::note("putting somebody beside a portal", &error);
+    }
+}
+
+/// Knows the blocks of End portals in a world, on its owner.
+fn is_end_portal<'a>(
+    ctx: &'a Ctx<'a>,
+    world: WorldHandle,
+) -> Result<impl Fn(soulkit::pos::BlockPos) -> bool + 'a, Error> {
+    let portal = BlockState::parse("minecraft:end_portal")?;
+    let level = ctx.world(world);
+    Ok(move |pos| {
+        let block = level.block(worlds::sdk_block(pos));
+        block.is_ok_and(|block| block == portal)
+    })
 }
 
 /// The players that something carries.

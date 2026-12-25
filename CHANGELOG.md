@@ -40,3 +40,5 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
   `arena_nether` and `arena_the_end`, or as `/worlds netherportals link` says. Access, player limit and
   fee hold, beings, things and vehicles come along, and `parts.netherportals` switches it off. Links
   are kept in `links.toml`.
+- Whoever has to wait at an End portal or is refused there is put on safe ground beside it, and does not
+  fall into the lava below.

@@ -9,6 +9,7 @@
 //! ```
 
 mod around;
+mod beside;
 mod others;
 mod platform;
 mod portals;

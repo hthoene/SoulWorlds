@@ -13,8 +13,8 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>, wake: &mut Wake<Need>) 
         .on::<PlayerTeleport>()
         .priority(Priority::HIGHEST)
         .ignore_cancelled()
-        .handle(|plugin, _, event| {
-            plugin.journeys.sent_by_others(event);
+        .handle(|plugin, ctx, event| {
+            plugin.journeys.sent_by_others(ctx, event);
             Ok(())
         })?;
     wake.add(Need::Teleports, teleports);

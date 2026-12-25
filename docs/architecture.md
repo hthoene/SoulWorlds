@@ -480,6 +480,7 @@ Soulshale itself puts somebody whose world is not loaded at the main world's spa
 - **May they:** access, limit and what they have are looked at before the way out is looked for, so nobody who may not go gets a portal built. Through a Nether portal the fee is taken as with every teleport of others: `PLAYER_TELEPORT` comes once the way out is known, and the rest is a journey.
 - **Through an End portal** the server sends no `PLAYER_TELEPORT` and builds no platform in other worlds. Whoever pays nothing goes with the server at once, or they would fall through the portal while the End is loaded, and the platform is built in the event of their arrival, before they fall. Whoever pays, and whoever arrives at a spawn or a bed, goes as a journey.
 - **Target opening:** the event is refused, and as soon as the world is open the portal cooldown of those inside is taken away, so that the server tries again. **Not loaded:** refused, until `rest` loads worlds (SW15).
+- **Not taken at once** by an End portal, whether waiting or refused: `travel/beside` puts them on the nearest safe ground beside the portal, still in its event and only on loaded blocks. The journey goes on from there. Nothing has to be undone, so it also holds when it fails, the target closes, or the player leaves the server. The portal's cooldown ends with it, or whoever walks in again at once would fall. Without safe ground within 16 blocks they stay where they are.
 - **Beings and things** cannot wait for a world to name its spawn. So it is asked for when the world opens, and again after each of them.
 - **Leaving the End** without a link is a respawn and goes through 8.4.
 - **Nobody notices a server without a second Nether:** the handler rests while no loaded world has a link that differs from what the server does itself.
@@ -922,7 +923,7 @@ The two longest ticks are not alike: removing takes 2.5 s, the look before it ha
 
 ### 16.5 SW11: Nether and End
 
-`scripts/trial_works.py links links-terms links-things links-off` tries, on 2026-12-25 with Soulshale `dev` at `e7ca334e7`:
+`scripts/trial_works.py links links-terms links-things links-off links-lava links-lava-waiting links-lava-things` tries, on 2026-12-25 with Soulshale `dev` at `e7ca334e7`:
 
 | Tried | Result |
 |---|---|
@@ -933,6 +934,8 @@ The two longest ticks are not alike: removing takes 2.5 s, the look before it ha
 | Player limit, access, fee | hold on both ways; the fee is taken once |
 | An item through both portals, a being out of the End | arrive, on the platform and at the spawn |
 | A cart with a player, target full | both stay; with room both arrive |
+| An End portal over lava: refused by limit, access, fee, link or a closed target; waiting for a spawn, leaving the server or the target closing meanwhile | one stands on a frame, unhurt, with all things |
+| The same for an item, a pig and a cart with a player; the main world's own portal with a fee | beside the portal; item and pig arrive once the target is open |
 | Restart, `parts.netherportals` off | links are kept; no command, all handlers rest |
 
 ### 16.6 Still open

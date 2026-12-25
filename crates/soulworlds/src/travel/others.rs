@@ -6,7 +6,7 @@ use soulkit::command::{OnlinePlayer, Sender};
 use soulkit::message::Tone;
 use soulkit_server::sdk::abi::events::teleport_cause;
 use soulkit_server::sdk::event::{Event as _, PlayerTeleportEvent};
-use soulkit_server::sdk::{Player, World};
+use soulkit_server::sdk::{Ctx, Player, World};
 use soulworlds_core::access;
 use soulworlds_core::destination::{Place, Target};
 use soulworlds_core::link::{self, Portal};
@@ -14,6 +14,7 @@ use soulworlds_core::name::Key;
 use soulworlds_core::world::Environment;
 use std::sync::{Arc, PoisonError};
 
+use super::portals::leave_beside;
 use super::way::{Tally, Way};
 use super::{Journeys, may, world_of};
 
@@ -22,7 +23,14 @@ const AGAIN: Duration = Duration::from_secs(3);
 
 impl Journeys {
     /// Looks at somebody whom others send to another world.
-    pub fn sent_by_others(&self, event: &mut PlayerTeleportEvent<'_>) {
+    pub fn sent_by_others(&self, ctx: &Ctx<'_>, event: &mut PlayerTeleportEvent<'_>) {
+        self.look_at(event);
+        if event.is_cancelled() && event.cause() == teleport_cause::END_PORTAL {
+            leave_beside(ctx, event.player());
+        }
+    }
+
+    fn look_at(&self, event: &mut PlayerTeleportEvent<'_>) {
         let (from, to) = (event.from(), event.to());
         if World(from.world) == World(to.world) {
             return;

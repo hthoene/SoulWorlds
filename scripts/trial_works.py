@@ -2,8 +2,9 @@
 """Work on worlds on real servers: each operation, and each cut off by killing the server.
 
 usage: trial_works.py [<trial>...]       build | start | people | travel | rules | links |
-                                         links-terms | links-things | links-off | beside |
-                                         cut-<operation>; all but beside without
+                                         links-terms | links-things | links-off |
+                                         links-lava | links-lava-waiting |
+                                         links-lava-things | beside | cut-<operation>; all but beside without
 
 Servers run side by side. Builds the package with `/worldstrial` first, which tells what no
 command does; SKIP_BUILD=1 takes the one in dist/, and SERVER names the program of the server.
