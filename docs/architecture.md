@@ -494,15 +494,16 @@ Soulshale itself puts somebody whose world is not loaded at the main world's spa
 | respawning | PLAYER_RESPAWN_LOCATION, PLAYER_SPAWN_CHANGE | always; rare |
 | teleports | PLAYER_TELEPORT | `teleport-intercept` is on and access, a limit, a fee or a blacklist is in force somewhere |
 | hunger, healing | food, ENTITY_REGAIN_HEALTH | a loaded world forbids it |
-| fighting | damage between players | a loaded world has `pvp` off, unless the server's own rule can be set for it **[A]** |
+| fighting | damage between players | a loaded world has `pvp` off |
 | weather | WEATHER_CHANGE | a loaded world forbids it |
-| beings | ENTITY_SPAWN | a loaded world has exceptions or forbids `misc` |
+| beings | PRE_CREATURE_SPAWN, ENTITY_SPAWN | a loaded world has exceptions or forbids a kind |
 | advancements | PLAYER_ADVANCEMENT_CRITERION | a loaded world forbids them |
 | lighting portals | PORTAL_CREATE | a loaded world limits `portal-form` |
 | links | ENTITY_PORTAL | 9.2 |
 | portals | PLAYER_MOVE | a loaded world has a portal |
 | filling | buckets, fire, block updates in purple blocks | a loaded world has a portal that may be filled |
-| game modes | PLAYER_GAME_MODE_CHANGE | game modes have sets of their own |
+| game modes | PLAYER_GAME_MODE_CHANGE | a loaded world has `allow-flight`; later also: game modes have sets of their own |
+| falling | ENTITY_DAMAGE | somebody has lost their flight in the air (SoulKit's `Normal`) |
 | chat | | `enable-chat-prefix` |
 
 `Needs` is a set of bits, computed with each `View`. Handlers that are needed wake before the new state counts, others rest afterwards. While all handlers of an event rest, the server does not build it.
@@ -698,7 +699,7 @@ Each package is finished by one developer, with its tests, texts, suggestions, r
 | Package | Goal | Files | Needs |
 |---|---|---|---|
 | **SW8** Work on worlds 2 | clone, regenerate, delete, `deleted`, restore, exchange, `purge-deleted`, limits of `deleted/`, counting (5.4), crash loop | `core/{work,kept}`, `plugin/works`, `commands/kept` | SW5, SW6 |
-| **SW9** Rules of a world | game mode, flight, hunger, healing, weather, fighting, difficulty, distances, beings, purging, game rules, border, meta | `plugin/{opened,handler}`, `commands/{being,rule}` | M1 |
+| **SW9** Rules of a world | game mode, flight, hunger, healing, weather, fighting, difficulty, distances, beings, purging, game rules, border, meta. **Done on 2026-12-25**, section 16.4 | `plugin/{opened,handler}`, `commands/{being,rule}` | M1 |
 | **SW10** The player's record | `at`, `bed`, beds set aside and given back; joining, first spawn, join destination, respawning | `core/{carried,respawn}`, `plugin/players` | M1; SW8 for its last test |
 | **SW11** Nether and End | links by name and command, journeys, leaving the End, beings | `core/link`, `plugin/handler/links`, `commands/link` | SW7 |
 | **SW12** Portals | boxes, table, wand, SoulEdit's selection, actions, filling, vehicles and beings, messages | `core/portal`, `plugin/handler/{portals,filling}`, `commands/portal` | SW7 |
@@ -900,7 +901,23 @@ On the same day with Soulshale `dev` at `e7ca334e7` and release builds, on the s
 | `unload --remove-players` with somebody inside | they go to the main world, then the world goes |
 | A limit on players in a world that comes and goes | the handler of teleports is awake exactly while the world is open |
 
-### 16.4 Still open
+### 16.4 SW9: rules of a world
+
+On 2026-12-25 with Soulshale `dev` at `e7ca334e7` and a release build, on the shared machine with 32 threads at a load of 45. `scripts/measure_rules.py`: 20 players walk about in a world, first without a rule, then with hunger, healing, fighting, weather, advancements and portals forbidden, flight allowed and an exception for monsters. Then 4,097 beings are removed there, ten times.
+
+| | |
+|---|---|
+| no rule set | all handlers rest; 0.009 ms per tick, nearly all of it the clock of the trial build |
+| with all these rules | 0.04 to 0.06 ms per tick, less than 1 % |
+| longest tick, beings only standing there | median 9.5 ms, longest 59 ms |
+| longest tick while they are removed | median 15.0 ms, longest 57 ms |
+| until all are gone | 46 ticks in the median, at most 62, with `limits.tick-time` at 2 ms |
+
+The two longest ticks are not alike: removing takes 2.5 s, the look before it half a second, and on a busy machine a longer look finds longer ticks. Telling players who see them costs the server far more than anything here: 4,097 armour stands in one place in front of 20 players made every tick last about 260 ms, with or without us.
+
+`scripts/trial_works.py rules` tries each rule at once, after unloading and loading and after a restart; `beside` has a region of SoulGuard in the world.
+
+### 16.5 Still open
 
 | Assumption | Matters for | Confirmed by |
 |---|---|---|

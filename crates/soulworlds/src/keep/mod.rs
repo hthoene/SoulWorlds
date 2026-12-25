@@ -265,8 +265,11 @@ impl Keeper {
             self.greet(ctx, player)
         } else {
             let me = self.clone();
-            let later = scheduler::run_on(Owner::of_entity(player), delay, move |ctx| {
-                me.greet(ctx, player)
+            // Not on the player's owner: what waits there keeps their world from being unloaded, even
+            // after they have left.
+            let later = scheduler::run_on(Owner::Global, delay, move |_| {
+                let owner = Owner::of_entity(player);
+                scheduler::run_on(owner, 0, move |ctx| me.greet(ctx, player)).map(drop)
             });
             later.map(drop)
         };

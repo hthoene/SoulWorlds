@@ -29,3 +29,10 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
   before the step and goes back if nothing comes of it.
 - `/worlds help`, `debug` and `confirm`, with the settings `command.confirm-mode`,
   `command.use-confirm-otp`, `command.confirm-timeout` and `misc.global-debug`.
+- What is set for a world holds there at once, after a restart and from its first chunk on: game mode,
+  flight, hunger, healing, fighting, weather, difficulty, distances, advancements, portals and which
+  beings appear. `soulworlds.bypass.gamemode.<world>` leaves a player's game mode alone.
+- `/worlds entity-spawn-config`, `purge-entities` and `purge-all-entities` for beings, `gamerule`,
+  `worldborder` and `meta`. Beings with a name, tamed ones and those that carry something stay unless
+  `--also-named` is given.
+- Whoever loses their flight in the air lands softly.

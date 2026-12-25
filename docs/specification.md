@@ -350,19 +350,22 @@ A name can mean several worlds one after another. Everything that belongs to a *
 | `allow-advancement-grant` | yes/no | yes | rare | advancements are earned here |
 | `keep-spawn-in-memory` | yes/no | yes | – | kept, without effect: Minecraft has had no such chunks since 1.21.9 |
 | `unload-empty-after`, `load-on-visit` | 4.4 | 0, `auto` | rare | **[ours]** |
-| `view-distance`, `simulation-distance` | chunks, 0 for the server's | 0 | rare | **[ours]**; the cheapest way to a server with many worlds |
+| `view-distance`, `simulation-distance` | 2 to 32 chunks, 0 for the server's | 0 | rare | **[ours]**; the cheapest way to a server with many worlds |
 | meta | 6.2 | | rare | |
 | spawning | section 10 | | common | |
 
 - `info` shows them in the original's order, in four pages **[O14]**; ours stand at the end.
 - A property that is at its default costs nothing: SoulWorlds listens for hunger, healing, weather, portals and advancements only while a loaded world forbids them (18.4).
-- `difficulty`, time, weather and game rules belong to one world only if Soulshale keeps them apart (`worlds.separate-values = true`). SoulWorlds checks it at the start; if it is not so, the console and `/worlds info` say in one line what to set, and commands that would change all worlds at once ask first. **[ours]**
+- `difficulty`, time, weather and game rules belong to one world only if Soulshale keeps them apart. SoulWorlds asks for that, and it is so unless the server's `worlds.separate-values` is `false`. It checks at the start; if it is not so, the console and `/worlds info` say in one line what to set, difficulty and weather are kept for the main world only, and commands that would change all worlds at once ask first. **[ours]**
+- `reset difficulty` gives a world the difficulty the main world has at that moment.
 
 ### 6.1 Game mode and flight on arrival
 
 - After changing worlds the player gets the world's game mode and the permission to fly or not, `gamemode-and-flight-enforce-delay` ticks later (10) [CF]. With 0 in the same step as the arrival, before anybody can act.
 - `soulworlds.bypass.gamemode.<world>` leaves the game mode alone. Operators have it like every permission, so for them no game mode is set [PS].
 - `world.enforce-gamemode` and `world.enforce-flight` switch both off for other plugins.
+- A change of `gamemode` or `allow-flight` also reaches the players who are in the world already.
+- The server ends flight with every new game mode. In a world with `allow-flight` a player gets it back in the next tick, whoever has changed the mode. **[ours]**
 - **Inventories come first, then the game mode,** both in the same step if the delay is 0, so nobody carries anything over.
 - A flying player who may no longer fly is set down softly: no fall damage for the first landing. **[ours]**
 
@@ -499,12 +502,14 @@ Which place, in this order [RS] **[O9]**:
 
 | Property | Default | Effect |
 |---|---|---|
-| `spawn` | yes | whether they may appear |
+| `spawn` | yes | whether they may appear by themselves: naturally, from spawners, eggs, breeding, structures and so on |
 | `exceptions` | empty | types for which the opposite of `spawn` holds |
 | `tick-rate` | `@unset` | ticks between two rounds of natural spawning; `@bukkit` for the server's default |
 | `spawn-limit` | `@unset` | how many of the kind there may be |
 
 - `tick-rate` and `spawn-limit` are handed to the server and cost nothing here. `spawn` with no exceptions is as well for natural spawning. Only exceptions, spawners, eggs and `misc` need a look at each new being.
+- Beings that a command or a plugin puts there, that turn into others, come from another world or out of a bucket may always appear.
+- `misc` with `spawn` off stops armour stands, boats, minecarts, golems, villagers and the like. Things in motion or without a life of their own (dropped items, experience, arrows, fireworks, lightning, falling blocks, primed TNT and so on) pass. Whoever wants to stop one of them leaves `spawn` on and names it in `exceptions`. **[ours]** Reason: loss of items; nothing would drop any more.
 - `misc` has no natural spawning, so `tick-rate` and `spawn-limit` do nothing there.
 - `world.apply-entity-spawn-rate` and `world.apply-entity-spawn-limit` leave the two to other plugins.
 
@@ -513,8 +518,8 @@ Which place, in this order [RS] **[O9]**:
 > **`/worlds purge-all-entities [world] [kinds]`** · `soulworlds.core.purgeall` · rare · world
 
 - They reach loaded chunks only, as in the original. **Spread over ticks**, at most `limits.tick-time` (18.2).
-- Players are never removed. Beings with a name, tamed ones and those that carry something of a player are kept unless `--also-named` is given. **[ours]** Reason: loss of data; one mistyped word would cost everybody's pets.
-- `world.auto-purge-entities` (off) does the first at every loading.
+- Players are never removed. Beings with a name, tamed ones, those on a lead and those that carry something (a chest in a minecart, armour on a stand, a dropped item, a trident) are kept unless `--also-named` is given; those with a player on them always are. **[ours]** Reason: loss of data; one mistyped word would cost everybody's pets.
+- `world.auto-purge-entities` (off) does the first at every loading. It reaches the chunks that are loaded at that moment.
 
 ## 11. Game rules, world border, information
 
@@ -524,6 +529,7 @@ Which place, in this order [RS] **[O9]**:
 
 - Several worlds with commas, `*` for all. Rules have Minecraft's present names (`keep_inventory`); old ones (`keepInventory`) are understood. **[ours]**
 - They need separate values (section 6).
+- Game rules and the border are kept by the server in the world itself, not in `worlds.toml`, so they stay true for whatever else changes them, and go along when the world's folder is moved.
 
 > **`/worlds worldborder <add | set> <size> [time] [world]`**, **`center <x> <z>`**, **`damage <amount | buffer> <n>`**, **`warning <distance | time> <n>`**, **`get`** · `soulworlds.core.worldborder` · common · world
 
@@ -884,8 +890,10 @@ After the rules all our plugins share: list and data of worlds, properties, crea
 | Handler | Awake while |
 |---|---|
 | movement of players | a loaded world has a portal |
-| new beings | a loaded world has exceptions, or forbids `misc` |
-| hunger, healing, weather, lighting of portals, advancements | a loaded world forbids it |
+| new beings | a loaded world has exceptions, or forbids a kind |
+| hunger, healing, fighting, weather, lighting of portals, advancements | a loaded world forbids it |
+| changes of the game mode | a loaded world has `allow-flight` |
+| damage of a fall | somebody has lost their flight in the air and has not landed yet |
 | Nether and End portals | the part is on and there is an extra world |
 | change of world, respawn, teleport | always; one look into a table |
 | blocks (buckets, fire) | a loaded world has a portal that may be filled |
@@ -966,6 +974,11 @@ Whether the goals can be met depends partly on Soulshale (18.1). They count for 
 | No `group` menu in the chat, no `cache` commands, no `bulkedit globalprofile`, `migrate` | `create-group` and its relatives do the first; there is no cache, no global profile and one format |
 | Bonus chest, own flat layers, single biome come later | Soulshale |
 | `spawn-limit` and `tick-rate` of `misc` do nothing | the game has no natural spawning for it |
+| `spawn` off for `misc` lets dropped items, arrows and the like pass | loss of items |
+| Beings of commands, plugins and buckets, and those that change their kind or world, may always appear | somebody wants them, or they were there before; refusing them would lose them |
+| `portal-form` holds for portals that players or fire make, not for the one the game builds for a traveller on the other side | otherwise there would be no way back |
+| The first landing after losing flight does not hurt | a change by an operator should kill nobody |
+| Flight comes back after a new game mode in a world with `allow-flight` | the world's rule would otherwise end with the next `/gamemode` |
 
 ## 21. Where the public documentation is silent or contradicts itself
 
@@ -1036,7 +1049,8 @@ There already: commands, settings, messages, finding a world by name, selection 
 
 - Regions belong to a world by its key today. They have to follow its identity: SoulGuard notes it beside the regions, sets them aside when a world with another one appears under the name, and takes them back with the old one. It needs no SoulWorlds for that, because every plugin can ask the server for the identity. After `regen` the regions stay.
 - `clone` offers to copy them. This needs an event with old and new world (17.2).
-- Both can set game mode and flight. **The region wins inside, the world everywhere else;** SoulGuard gives back the world's value on leaving.
+- Both can set game mode and flight. **The region wins inside, the world everywhere else;** SoulGuard gives back the world's value on leaving, also one that has changed in the meantime. Both talk about it through SoulKit's event `soulkit:effect`, SoulPlots as well. For flight that takes a SoulGuard and SoulPlots with SoulKit from this version on.
+- Fighting, hunger, healing, beings: whoever forbids it wins, since each cancels the event and neither allows what the other has refused. So `pvp: allow` of a region does not help where the world has `pvp` off.
 - Protection does not come from SoulWorlds. `access` is a rule for entering a world, not for building.
 
 ### 22.4 SoulEdit
