@@ -846,7 +846,7 @@ flowchart LR
 | **beta.40** | **SW5:** `World::find` tells when a world has gone, events tell what failed and why; creating, loading and unloading without holding up the server (16.2). On beta.39 it finds unloaded worlds as well. **SW8:** `World::delete`, another environment under an old name. **SW10:** `not_loaded` when joining. **SW15:** worlds that come and go by themselves without holding up the server |
 | nothing new themselves, but they follow M1 and with it SW5 | SW9, SW11 to SW14, SW16 to SW20 |
 
-This branch names the SDK `94404bcf4` of `dev` after beta.40; beta.40 and older refuse the plugin.
+This branch names the SDK `2b49b4b63` of `dev` after beta.40; beta.40 and older refuse the plugin.
 
 ### 15.7 Four developers at once
 
