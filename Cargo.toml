@@ -15,11 +15,11 @@ soulworlds-core = { path = "crates/soulworlds-core" }
 soulworlds-commands = { path = "crates/soulworlds-commands" }
 soulworlds-api = { path = "crates/soulworlds-api" }
 # What all plugins share. It brings the SDK of Soulshale and the WASM guest along.
-soulkit = { git = "https://github.com/hthoene/SoulKit", rev = "f96e2ee4ee9ee0e07b3b7cf4ef7be6b545db2c96", default-features = false }
-soulkit-server = { git = "https://github.com/hthoene/SoulKit", rev = "f96e2ee4ee9ee0e07b3b7cf4ef7be6b545db2c96" }
-soulkit-api = { git = "https://github.com/hthoene/SoulKit", rev = "f96e2ee4ee9ee0e07b3b7cf4ef7be6b545db2c96" }
+soulkit = { git = "https://github.com/hthoene/SoulKit", rev = "5d3b7605a40246f540c2afae9829a503ec109ea2", default-features = false }
+soulkit-server = { git = "https://github.com/hthoene/SoulKit", rev = "5d3b7605a40246f540c2afae9829a503ec109ea2" }
+soulkit-api = { git = "https://github.com/hthoene/SoulKit", rev = "5d3b7605a40246f540c2afae9829a503ec109ea2" }
 # Counts memory in tests.
-alloc-counter = { git = "https://github.com/hthoene/SoulKit", rev = "f96e2ee4ee9ee0e07b3b7cf4ef7be6b545db2c96" }
+alloc-counter = { git = "https://github.com/hthoene/SoulKit", rev = "5d3b7605a40246f540c2afae9829a503ec109ea2" }
 # Changes single values in a file and leaves comments, order and what we do not know as they are.
 # From the makers of the parser SoulKit reads settings with, on the same parts.
 toml_edit = { version = "0.25.22", default-features = false, features = ["parse", "display"] }
