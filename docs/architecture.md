@@ -162,7 +162,7 @@ The server gives each world a UUID when it is made and keeps it in the world's f
 | create, or import without one | new |
 | load, unload, remove, delete, restore | stays |
 | regenerate | `data/paper/metadata.dat` alone is put into the new folder before the world is made; the server keeps the identity it finds **[M3]** |
-| clone; restore while a world with this identity is there | a random one of ours, written as `uid.dat` before the world is opened. Without a file the server draws one if the folder was loaded by a Soulshale newer than beta.40, which notes that in `level.dat`; else it makes one from the name, the same for every copy that ever had this name |
+| clone; restore while a world with this identity is there | a random one of ours, written as `uid.dat` before the world is opened. Without a file the server draws one if the folder was loaded by a Soulshale newer than beta.40, which notes that in `level.dat`; else it makes one from the name, the same for every copy that ever had this name. In its copy of a loaded world the server writes one of its own; it is replaced by ours before anybody has seen it, as the last change of the folder, so ours says that the copy is complete (4.2) |
 | import of a copy whose original is here | the same |
 
 `worlds.toml` notes the identity last seen. If a world comes up with another one, somebody has exchanged the folder by hand: the entry stays, a line on the console says so, and for players it counts as another world.
@@ -208,7 +208,8 @@ flowchart LR
 | **Load** | **B** folder is there and fits (`--skip-folder-check` skips it) · **G** `NewWorld::create`, "must exist" · **E** `WORLD_LOAD` |
 | **Unload** | **G** closed for arrivals; players sent on their way · **E** the last one has left · **G** `unload(true)`: the server writes the world while the ticks go on · **E** `World::find` no longer knows it |
 | **Remove** | unload; intent · the entry goes to `work/removed/<key>.toml` for a later import; tables |
-| **Clone** | source: players out; intent · unload if loaded (specification 5.2) · **B** space on the disk; copy into `work/`, without the files of 4.4 and those a switch resets; flush · **G** renamed to its place · load the copy, naming its generator · source loaded again if it was, players back |
+| **Clone**, loaded | **B** space on the disk and 1 GB more; intent · `World::snapshot`: the server copies the world to its place while it runs on · **E** `WORLD_SNAPSHOT_FINISH` · **B** the files a switch resets go, then the identity is ours · open the copy, naming its generator |
+| **Clone**, not loaded, or `UNSUPPORTED` | players out and unload if it is loaded · **B** space on the disk; intent; copy into `work/`, without the files of 4.4 and those a switch resets; flush · **G** renamed to its place · load the copy, naming its generator · source loaded again if it was, players back |
 | **Regenerate** | players out · intent · unload · **B** `kept.toml` · **G** folder renamed to `deleted/<n>/world` · **B** new folder with identity, rules and border alone, taken from the old one · create with the seed, and with the old spawn if the seed is the same · tables · players back. If the world does not come: **G** the attempt renamed to `work/going-<k>`, the old folder renamed back; load |
 | **Delete** | players out; intent · unload · **B** `kept.toml` written · **G** folder renamed to `deleted/<n>/world` · tables. With `--now` or no time to keep: unload, saving as always, so that a refusal loses nothing; then **B** `World::delete`, which takes the folder away in one step and removes the files beside the tick |
 | **Restore** | **G** name free · intent · **B** another identity written if its own is in use · **G** folder renamed to its place · tables from `kept.toml` · load if it was loaded · **B** `deleted/<n>` renamed to `work/going-<k>` |
@@ -217,7 +218,8 @@ flowchart LR
 
 - **No operation deletes files.** What is not needed any more is renamed to `work/going-<k>`, with a `<k>` nobody else gets, and a sweeper deletes it piece by piece beside the tick, after a restart too. A disk without room for a copy waits for it first.
 - **Every folder is moved in one place:** `Step::Shift` in `core/work`, `Run::shift` for the server. Soulshale's `World::move_to` does not go in there: it gives a world another name, and ours go to `deleted/<n>` and back, which is no name and where nobody can open them (limit 15).
-- **Players sent out come back** to where they were after a clone and an exchange, to the spawn after a regeneration (`plugin/works/away.rs`), if they are still where they were sent.
+- **While the server copies a loaded world** it unloads none. `Run::turn` holds every step on the way to an unload before the world is closed, `rest` tries again later, and work on folders waits in the queue anyway. A copy another plugin has asked for we do not know of; then the server refuses the unload with its reason.
+- **Players sent out come back** to where they were after an exchange, and after a clone that had to unload the world, to the spawn after a regeneration (`plugin/works/away.rs`), if they are still where they were sent.
 - **Progress and end** go to the sender, or to the console if they have left; to other plugins as events (12).
 - **Everything that can be refused is checked before the intent is written,** with other plugins asked last. After that an operation ends or is taken back; it does not stop halfway.
 - **A world that does not come.** After `create` the server opens it later. If that fails, `WORLD_LOAD_FAILED` names the key and the reason (events 1.80), and `World::find` no longer knows the world **[R]**. Then the attempt is taken back at once, and the answer gives the reason.
@@ -251,8 +253,8 @@ flowchart LR
 |---|---|---|
 | before the intent was there | nothing | nothing was begun |
 | creating | intent, folder none, partly or whole | made again with the noted seed; if the generator is missing, the folder is removed and named |
-| cloning, while copying | intent, `work/` with part of a copy | the copy goes; the console says that it has to be asked for again |
-| cloning, after the rename | intent, copy in its place | tables are completed |
+| cloning, while copying | intent, `work/` with part of a copy; or nothing, for the server clears away what it has begun | the copy goes; the console says that it has to be asked for again |
+| cloning, after the rename | intent, copy in its place | tables are completed; if the identity is not ours yet, what a switch resets goes first |
 | regenerating, before the rename | old folder in its place | the intent goes, nothing has happened |
 | regenerating, after it | old one in `deleted/<n>`, place empty or new | goes on; if it cannot be made, the old one goes back. A new one that is whole but does not open stays, unloaded, and so does the old one |
 | deleting | folder in one of the two places | goes on from there |
@@ -733,13 +735,13 @@ A target counts as missed only if a quiet machine or counted instructions show i
 
 | | Limit | Until then | Blocks? |
 |---|---|---|---|
-| **3** | No consistent state of a loaded world | cloning unloads it; refused with players inside | no |
+| **3** | The server's copy of a loaded world has no limit of speed and tells nothing until its end | `files.copy-speed` does not hold for it, and nobody is told how far it is | no |
 | **4** | No call to copy a world, and none to move one in a released server (deleting one: `World::delete`) | the plugin does it, at the moment the documentation names **[M3]** | the WASM package only |
 | **6** | An idle world costs 16 to 26 µs per tick **[M2]**. From beta.40 on, one without players, loaded chunks and waiting work does a whole tick only every 20 ticks **[R]** | `unload-empty-after`; SW19 measures again | no |
 | **7** | The generator of an existing world cannot be changed | the folder is looked at before | no |
 | **15** | What `/trim` keeps for undoing stays under the name when a plugin moves the folder. In a new world of this name `/trim undo` could put chunks of the old one where none are yet. `World::move_to` takes it along, but only from one name to another, never to `deleted/<n>` | said in the documentation | no |
 
-The numbers are those of the first plan. **Gone with the version after beta.40:** 10 (bonus chest, layers, single biome), the names of registered generators, the pitch of the spawn of a new world, the time of a world's last save, and selectors with conditions in a list of players. **Gone with beta.40:** 21 (an open request for a chunk no longer keeps a world loaded; it ends once the world is gone, on the global owner, and what waited for it only cleans up: `trial_works.py beside-gone`), 22 (`World::all` names loaded worlds only), 1 (1,024 different worlds per run), 5 (joining into a missing world), 9 (converting a format runs beside the tick, so `import` takes such a folder) **[R]**, 8 (`separate-values = true` in `plugin.toml` asks for own values per world, `world_flag::SEPARATE_VALUES` tells whether they are in force), 11 and 13 (`WORLD_LOAD_FAILED` and `WORLD_UNLOAD_FAILED` with the reason), 12 (a name bound to its environment), 14 (`merge_nbt` sets a respawn point) and the missing sentence about moved folders. So are 2 and 17 (unloading that waits for the disk), 18 (`create` in the tick of `unload`) and 19 (copies of worlds whose files name the dimension after them), tried again at `fae5b6ce0` (16.2). A consistent state of a loaded world (3) is promised as `worlds.snapshot` for after beta.40. 16 (the table of block states, put together in the tick for each new world) went with `65939923e`, and 20 (a world begun and not finished, which `World::delete` did not know) with `4b4c54c0b`, both tried at `e7ca334e7` (16.3). **No limit stops us from building.**
+The numbers are those of the first plan. **Gone with the version after beta.40:** a consistent state of a loaded world, which was 3 at first (`World::snapshot`), 10 (bonus chest, layers, single biome), the names of registered generators, the pitch of the spawn of a new world, the time of a world's last save, and selectors with conditions in a list of players. **Gone with beta.40:** 21 (an open request for a chunk no longer keeps a world loaded; it ends once the world is gone, on the global owner, and what waited for it only cleans up: `trial_works.py beside-gone`), 22 (`World::all` names loaded worlds only), 1 (1,024 different worlds per run), 5 (joining into a missing world), 9 (converting a format runs beside the tick, so `import` takes such a folder) **[R]**, 8 (`separate-values = true` in `plugin.toml` asks for own values per world, `world_flag::SEPARATE_VALUES` tells whether they are in force), 11 and 13 (`WORLD_LOAD_FAILED` and `WORLD_UNLOAD_FAILED` with the reason), 12 (a name bound to its environment), 14 (`merge_nbt` sets a respawn point) and the missing sentence about moved folders. So are 2 and 17 (unloading that waits for the disk), 18 (`create` in the tick of `unload`) and 19 (copies of worlds whose files name the dimension after them), tried again at `fae5b6ce0` (16.2). 16 (the table of block states, put together in the tick for each new world) went with `65939923e`, and 20 (a world begun and not finished, which `World::delete` did not know) with `4b4c54c0b`, both tried at `e7ca334e7` (16.3). **No limit stops us from building.**
 
 ---
 
@@ -809,7 +811,7 @@ Each package is finished by one developer, with its tests, texts, suggestions, r
 | **SW21** Functions, orders and the other extensions of 12 | M3 |
 | **SW22** Sign portals | M3 |
 | **SW23** `dumps` as a file, suggestions for generators | M3 |
-| **SW24** Cloning a loaded world, back up one world | limit 3 |
+| **SW24** Cloning a loaded world, **done** (16.16) | |
 | **SW26** WASM package | limit 4 |
 
 ### 15.6 Dependencies
@@ -1317,7 +1319,25 @@ On 2026-12-26 at `9f2a647da`, on a branch with the SDK `d18f2a9cf`:
 
 Tables and objects are not even answered on a tick: `busy`. The counting threads cost the tick as much, so it waits for a processor and not for the pages.
 
-### 16.16 Still open
+### 16.16 Loaded worlds that are copied while they run on
+
+Tried on 2026-12-26 with Soulshale `dev` at `94404bcf4` by `scripts/trial_clone.py`: `trial_works.py clone-running clone-quiet clone-main clone-beside clone-cut`, besides `cut-clone`, `crash-steps`, `crash-start-clone`, `crash-backup`, `crash-storm-0`, `crash-storm-1`, `outside` and `family`.
+
+| Tried | Result |
+|---|---|
+| Copy a world of 800 MB while somebody is in it and blocks change at two ends of it, in different files of the region | nobody leaves, the world stays the same one; both ends in the copy are of the same moment, and it has rules and border, or not with the switches |
+| Copy a quiet world and compare the files | all are equal but those with name, identity, spawn, time and weather |
+| Copy the main world and its Nether | the copies have blocks, border and game rules; one can go there and delete them |
+| Unload the world, unload and delete others, and `unload-empty-after` meanwhile | the first is refused as being worked on, the others happen after the copy, and none is closed before |
+| Stop and kill in the middle, twice each | no part of the copy, said once at the next start |
+| Kill after each change on the disk, also between the server's copy and our identity | the copy is whole and known, or there is none |
+| Backup at nine moments around it | the copy waits, both are whole |
+
+**A server where a plugin stores the chunks** was tried only in the tests of the core.
+
+**Ticks:** `scripts/measure_files.py 2048 4` at a load of 29, with the trial package. The file system shares blocks between files, so 2 GB took the server 0.8 s; elsewhere it takes as long as the disk needs. The longest tick of a copy was 8.4 ms in the median and 10.5 at most, 3.1 and 11.1 in the seconds in which nothing happens; opening the copy is part of it. With 800 MB and somebody building it was 18 ms at loads of 28 and 53.
+
+### 16.17 Still open
 
 | Assumption | Matters for | Confirmed by |
 |---|---|---|

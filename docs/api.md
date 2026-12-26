@@ -382,7 +382,7 @@ Request:
 | `structures` | `true` or `false` | `true` | With `create`: whether there are villages, temples and the like. |
 | `properties` | fields with names of any kind, each a text | `{ }` | With `create`: values of its properties, as players type them. |
 | `reset` | a list, each a word | `[]` | With `clone` and `regenerate`: what is not taken over. |
-| `send-away` | `true` or `false` | `false` | Whether players who are there go to the main world first. Without it the work is refused while somebody is there. |
+| `send-away` | `true` or `false` | `false` | Whether players who are there go to the main world first. Without it the work is refused while somebody is there. `clone` needs it only on a server that cannot copy a loaded world, since a plugin stores the chunks or the players. |
 | `now` | `true` or `false` | `false` | With `delete`: for good, without keeping it. |
 
 Words of `work`; later versions may have more:

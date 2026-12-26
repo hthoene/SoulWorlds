@@ -60,6 +60,13 @@ pub trait Server {
     fn open(&self, key: &Key, how: &Opening) -> Result<(), String>;
     /// Asks it to unload one. How that ends shows later.
     fn unload(&self, key: &Key, is_saved: bool) -> Result<(), String>;
+    /// Asks it to copy a loaded world to a new one while it runs on; `false` if it never can. How that
+    /// ends, [`copied`](Self::copied) tells.
+    fn snapshot(&self, key: &Key, to: &Key) -> Result<bool, String>;
+    /// How the copy to this world has ended, once; `None` while it goes on.
+    fn copied(&self, to: &Key) -> Option<Result<(), String>>;
+    /// Whether it copies a loaded world, and unloads none meanwhile.
+    fn is_copying(&self) -> bool;
     /// Deletes one that is not loaded.
     fn delete(&self, key: &Key) -> Result<(), String>;
     /// The names of the players in one.
@@ -133,6 +140,9 @@ pub struct Run {
     sent: Option<Duration>,
     said: Option<Message>,
     copying: Option<Copying>,
+    /// The new world the server makes a copy for.
+    snapshot: Option<Key>,
+    has_no_snapshot: bool,
     /// A folder that is to be renamed on the server's thread, or has been.
     shift: Option<Shift>,
     /// The worlds it has unloaded.
@@ -249,6 +259,8 @@ impl Run {
             sent: None,
             said: None,
             copying: None,
+            snapshot: None,
+            has_no_snapshot: false,
             shift: None,
             unloaded: Vec::new(),
             has_going: false,
@@ -302,6 +314,16 @@ impl Run {
         if self.copying.is_some() {
             return self.go_on_copying(around);
         }
+        if let Some(to) = self.snapshot.take() {
+            match around.server.copied(&to) {
+                None => {
+                    self.snapshot = Some(to);
+                    return self.again(1, None);
+                }
+                Some(Ok(())) => self.past.add(Did::Snapshot),
+                Some(Err(why)) => return self.no_snapshot(around, why),
+            }
+        }
         let has_news = failed.is_some();
         self.failed = failed.or(self.failed.take());
         let found = match self.look(around, has_news, now) {
@@ -313,7 +335,11 @@ impl Run {
         if step.waits_for_backup() && around.server.is_backing_up() {
             return self.again(BACKUP, Some(Message::new("work.backup")));
         }
+        if step.waits_for_snapshot() && around.server.is_copying() {
+            return self.again(BACKUP, Some(Message::new("work.snapshot")));
+        }
         match step {
+            Step::Snapshot(to) => self.begin_snapshot(around, to),
             Step::Copy { to, without } => self.begin_copy(around, &to, &without),
             Step::Shift { from, to } => self.begin_shift(around, &from, &to),
             Step::Wait(until) => {
@@ -379,6 +405,7 @@ impl Run {
             is_late: self.sent.is_some_and(|sent| now >= sent + PATIENCE),
             past: self.past,
             is_resumed: self.is_resumed,
+            has_no_snapshot: self.has_no_snapshot,
             failed: self.failed.clone(),
         })
     }
@@ -431,6 +458,11 @@ impl Run {
                 let equipped = around.equip(&to, *identity, self.focus(), from.as_deref(), files);
                 equipped.map_err(failed(&to))
             }
+            Step::Adopt { identity, without } => {
+                let folder = found.place.path();
+                let adopted = around.adopt(folder, *identity, without);
+                adopted.map_err(failed(folder))
+            }
             _ => self.ask(step, around, found.loaded, now),
         };
         if let Err(why) = done {
@@ -452,6 +484,41 @@ impl Run {
             Some(first) => Message::join([first, Message::text(" "), why]),
             None => why,
         });
+    }
+
+    /// Has the server copy the world. One it cannot copy like that is unloaded and copied by us.
+    fn begin_snapshot(&mut self, around: &Around<'_>, to: Key) -> Turn {
+        let key = self.focus().clone();
+        match around.server.snapshot(&key, &to) {
+            Ok(true) => {
+                self.snapshot = Some(to);
+                self.again(1, None)
+            }
+            Ok(false) => {
+                self.has_no_snapshot = true;
+                if key.is_main() {
+                    return Turn::Again;
+                }
+                match around.movable(&key, key.short()) {
+                    Ok(_) => self.again(1, Some(Message::new("work.clone.unloads"))),
+                    Err(why) => {
+                        self.fail(why);
+                        Turn::Again
+                    }
+                }
+            }
+            Err(why) => self.no_snapshot(around, why),
+        }
+    }
+
+    /// The server has made no copy, and nothing of one is left.
+    fn no_snapshot(&mut self, around: &Around<'_>, why: String) -> Turn {
+        if around.server.is_backing_up() {
+            // It has begun in between.
+            return self.again(BACKUP, Some(Message::new("work.backup")));
+        }
+        self.fail(Message::text(why));
+        Turn::Again
     }
 
     fn begin_copy(&mut self, around: &Around<'_>, to: &Spot, without: &[&str]) -> Turn {
@@ -524,7 +591,7 @@ impl Run {
     /// or a backup has it, so it is done on the server's thread.
     fn begin_shift(&mut self, around: &Around<'_>, from: &Spot, to: &Spot) -> Turn {
         let homes = [from, to].into_iter().filter_map(|spot| match spot {
-            Spot::Home { key, .. } => Some(key.clone()),
+            Spot::Home { key, .. } | Spot::There(key) => Some(key.clone()),
             _ => None,
         });
         let homes = homes.collect();
@@ -544,7 +611,10 @@ impl Run {
         match ready {
             Ok(to) => {
                 self.shift = Some(Shift {
-                    from: around.places.spot(from),
+                    from: match from {
+                        Spot::There(_) => self.place.path().to_owned(),
+                        from => around.places.spot(from),
+                    },
                     to,
                     is_going,
                     homes,

@@ -233,14 +233,13 @@ fn buttons() -> Vec<Block> {
             "clone",
             "Copy",
             Mark::Careful,
-            "Makes a copy with a name of its own. While that goes on the world is not loaded.",
+            "Makes a copy with a name of its own. Players stay where they are.",
         )
         .with(
             "blocks",
             vec![
                 asked("clone-name", "Name of the copy", Shape::text(1, Some(100))),
                 asked("clone-reset", "Not taken over", reset_shape()).optional(),
-                send_away("clone-away"),
             ],
         ),
         button(

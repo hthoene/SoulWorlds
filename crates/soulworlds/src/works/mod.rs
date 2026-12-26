@@ -67,6 +67,8 @@ struct Shared {
     /// The worlds the server's own settings name.
     configured: Mutex<Vec<Key>>,
     is_backing_up: AtomicBool,
+    /// The copy of a loaded world the server makes for us. Such operations run one after the other.
+    copy: Mutex<Option<Copied>>,
     /// The number of the next intent.
     next: AtomicU64,
     began: Instant,
@@ -90,6 +92,9 @@ impl fmt::Debug for Works {
             .finish_non_exhaustive()
     }
 }
+
+/// The new world of a copy, and how that has ended.
+type Copied = (Key, Option<std::result::Result<(), String>>);
 
 /// An operation that waits for its turn.
 #[derive(Debug)]
@@ -165,6 +170,7 @@ impl Works {
             refused: Mutex::default(),
             configured: Mutex::default(),
             is_backing_up: AtomicBool::new(false),
+            copy: Mutex::default(),
             next: AtomicU64::new(1),
             began: Instant::now(),
             away: Away::default(),
@@ -746,6 +752,15 @@ impl Works {
             self.0.worlds.change(|view| {
                 view.set_status(key, Status::Open(number));
             });
+        }
+    }
+
+    /// The server has copied a loaded world to this one, or has not, for this reason.
+    pub fn copied(&self, to: &Key, how: std::result::Result<(), String>) {
+        let mut copy = lock(&self.0.copy);
+        // Other plugins have worlds copied as well.
+        if let Some((_, end)) = copy.as_mut().filter(|(own, _)| own == to) {
+            *end = Some(how);
         }
     }
 

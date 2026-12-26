@@ -147,7 +147,7 @@ mod tests {
             ("\"a b\" normal", "The name of a world has no spaces."),
             ("a nether --world-type flat", "`--world-type` is only for normal worlds."),
             ("a normal --world-type flat --generator void", "Type either"),
-            ("a normal --generator Terra", "There is no generator Terra."),
+            ("a normal --generator plugin:", "There is no generator plugin:."),
             ("a normal --properties pvp=maybe", "Must be true or false."),
             ("a normal --properties moon=1", "There is no property moon."),
             ("a normal --properties pvp", "Type a property"),

@@ -42,6 +42,8 @@ pub enum Spot {
         /// Whether it has a folder of its own.
         is_own: bool,
     },
+    /// The same, wherever of the two the world lies now.
+    There(Key),
     /// Where a kept world lies.
     Kept(u64),
     /// Everything of a kept world.
@@ -71,6 +73,7 @@ impl Places {
                 let home = self.home(key, *is_own);
                 home.unwrap_or_else(|| self.of(key).0)
             }
+            Spot::There(key) => self.of(key).0,
             Spot::Kept(number) => record(number).join("world"),
             Spot::Record(number) => record(number),
             Spot::Copy(key) => {
@@ -190,6 +193,23 @@ impl Around<'_> {
             folders::write(self.disk, &folder.join(IDENTITY[1]), &number.to_be_bytes())?;
         }
         Ok(())
+    }
+
+    /// Takes these files out of a copy the server has made and gives it this identity.
+    pub(super) fn adopt(
+        &self,
+        folder: &Path,
+        identity: Option<Identity>,
+        without: &[&str],
+    ) -> io::Result<()> {
+        for name in without {
+            let file = folder.join(name);
+            if self.disk.look(&file)?.is_some() {
+                self.disk.remove_file(&file)?;
+                self.disk.flush(file.parent().unwrap_or(folder))?;
+            }
+        }
+        identity.map_or(Ok(()), |identity| self.number(folder, identity))
     }
 
     /// What a copy of a world leaves out, with these files besides.

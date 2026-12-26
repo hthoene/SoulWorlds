@@ -5,6 +5,8 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 ## Unreleased
 
 - **Needs a Soulshale newer than 0.1.0-beta.40.** On beta.40 and older this version does not start.
+- **`/worlds clone` leaves everybody where they are.** A loaded world runs on while it is copied, and the main world, its Nether and its End can be copied too. `--remove-players` is accepted and no longer needed.
+- `--generator` takes the name of a plugin alone, such as `Terra`, as Multiverse does.
 - The pages in the browser answer in the language of the website, English or German: titles, explanations, refusals and questions. The configuration file stays English.
 - `/worlds tp` and `spawn` take selectors with conditions, such as `@a[distance=..5]`.
 - `/worlds generators` and the suggestions of `create` and `import` name what plugins have registered.

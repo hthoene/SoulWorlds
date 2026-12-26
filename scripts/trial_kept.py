@@ -168,14 +168,10 @@ def people(worlds, player):
     anna = trial_rules.Player(player, server, "Anna")
     trial_rules.come(trial, "Anna")
     trial.do("delete arena", "There are players in arena: Anna")
-    trial.do("clone arena twin", "There are players in arena: Anna")
     server.say("execute in minecraft:arena run tp Anna 20.5 -60 20.5")
     trial.becomes("if entity @a[name=Anna,x=20,y=-60,z=20,distance=..2]", "Anna has gone a step")
     trial.do("clone arena twin -r", "twin is there")
-    # It is loaded again right after that.
-    while server.settled()["arena"][0] != "Open":
-        time.sleep(0.1)
-    trial.becomes("if entity @a[name=Anna,x=20,y=-60,z=20,distance=..2]", "Anna is where they were")
+    trial.becomes("if entity @a[name=Anna,x=20,y=-60,z=20,distance=..2]", "Anna has stayed")
 
     def agree(line, pattern):
         asked = server.ask(f"worlds {line}", r"confirm (\d+) within")
@@ -203,7 +199,6 @@ def refused(worlds, _player):
     trial.make()
     before = server.settled()
     trial.do("delete overworld", "can be neither deleted")
-    trial.do("clone overworld spare", "cannot be copied")
     trial.do("clone arena the_nether", "There is a world")
     trial.do("restore #1", "No kept world")
     # A folder that cannot be renamed.

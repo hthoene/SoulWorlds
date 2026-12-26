@@ -153,6 +153,10 @@ enum Refusal {
     OpenLater,
     UnloadAtOnce,
     UnloadLater,
+    CopyAtOnce,
+    CopyLater,
+    /// It cannot copy a loaded world at all.
+    NoCopy,
 }
 
 /// When tables are written that nobody has asked to be written.
@@ -169,6 +173,8 @@ struct Fake {
     loaded: RefCell<BTreeMap<Key, (WorldNumber, Identity)>>,
     opening: RefCell<Option<(Key, Opening)>>,
     leaving: RefCell<Option<Key>>,
+    copying: RefCell<Option<(Key, Key)>>,
+    copied: RefCell<Option<Result<(), String>>>,
     people: RefCell<Vec<Box<str>>>,
     are_stuck: Cell<bool>,
     is_needed: Cell<bool>,
@@ -199,6 +205,8 @@ impl Fake {
             loaded: RefCell::default(),
             opening: RefCell::default(),
             leaving: RefCell::default(),
+            copying: RefCell::default(),
+            copied: RefCell::default(),
             people: RefCell::default(),
             are_stuck: Cell::new(false),
             is_needed: Cell::new(false),
@@ -208,7 +216,7 @@ impl Fake {
             opened: Cell::new(0),
             clock: Cell::new(0),
             drawn: Cell::new(0),
-            room: Cell::new(1_000_000),
+            room: Cell::new(1 << 40),
             is_sweeping: Cell::new(false),
             told: RefCell::default(),
         };
@@ -272,10 +280,40 @@ impl Fake {
             }
             self.loaded.borrow_mut().remove(&key);
         }
+        if let Some((from, to)) = self.copying.take() {
+            let copied = match self.refusal.get() {
+                Refusal::CopyLater => Err("refused".into()),
+                _ => self.copy(&from, &to).map_err(|error| error.to_string()),
+            };
+            self.copied.replace(Some(copied));
+        }
         if !self.are_stuck.get() {
             self.people.borrow_mut().pop();
         }
         None
+    }
+
+    /// Copies a loaded world as the server does: elsewhere, with an identity nobody else has, and then
+    /// to its place.
+    fn copy(&self, from: &Key, to: &Key) -> io::Result<()> {
+        let tree = &self.tree;
+        let staged = Path::new("world/.deleted-worlds/0");
+        let [from, to] = [from, to].map(|key| Path::new(DIMENSIONS).join(key.path()));
+        folders::make(tree, Path::new("world/.deleted-worlds"))?;
+        let copied = Work::copy(&from, staged).run(tree);
+        let copied = copied.map_err(|why| io::Error::other(why.to_string()));
+        let done = copied.and_then(|_| {
+            let identity = identity_file(Identity(900));
+            folders::write(tree, &staged.join("data/paper/metadata.dat"), &identity)?;
+            folders::rename(tree, staged, &to)?;
+            // It is there, so the server only notes that this has failed.
+            let _ = folders::flush_rename(tree, staged, &to);
+            Ok(())
+        });
+        if done.is_err() && tree.has(staged.join("level.dat")) {
+            let _ = Work::delete(staged).run(tree);
+        }
+        done
     }
 
     /// Opens a world, or makes it as the server does: a mark first, and it goes when all is there.
@@ -436,7 +474,9 @@ impl Fake {
                     .any(|name| name.to_string_lossy().starts_with("going-"));
             let is_last =
                 path == &Path::new(DELETED).join("last") || path.ends_with("work/orders.toml");
-            content.is_some() && !is_part && !is_drawn && !is_going && !is_last
+            // The server clears its own away.
+            let is_staged = path.starts_with("world/.deleted-worlds");
+            content.is_some() && !is_part && !is_staged && !is_drawn && !is_going && !is_last
         });
         // The next start takes a record away that has no world.
         let all = files.clone();
@@ -477,6 +517,25 @@ impl Server for Fake {
         }
         self.leaving.replace(Some(key.clone()));
         Ok(())
+    }
+
+    fn snapshot(&self, key: &Key, to: &Key) -> Result<bool, String> {
+        assert!(!self.is_backing_up.get() && self.find(key) != Loaded::Gone);
+        match self.refusal.get() {
+            Refusal::CopyAtOnce => return Err("refused".into()),
+            Refusal::NoCopy => return Ok(false),
+            _ => {}
+        }
+        self.copying.replace(Some((key.clone(), to.clone())));
+        Ok(true)
+    }
+
+    fn copied(&self, _to: &Key) -> Option<Result<(), String>> {
+        self.copied.take()
+    }
+
+    fn is_copying(&self) -> bool {
+        self.copying.borrow().is_some()
     }
 
     fn delete(&self, key: &Key) -> Result<(), String> {
@@ -602,52 +661,59 @@ fn each(test: impl Fn(&Case, Tables) + Sync) {
 #[test]
 fn a_cut_leaves_what_was_or_what_was_asked_for() {
     each(|case, tables| {
-        let whole = Fake::running(tree(), Refusal::Nothing, tables);
-        let (ending, _) = whole.run((case.operation)()).unwrap();
-        assert_eq!(ending, Ending::Done, "{}", case.name);
-        // Those that are loaded again afterwards are told as well.
-        let told = whole.told.take();
-        assert!(!told.is_empty(), "{} is not told", case.name);
-        let before = Fake::start(tree(), Refusal::Nothing, tables).outcome().0;
-        let after = whole.outcome().0;
-        for steps in 0.. {
-            let cut = Fake::running(tree().cut_after(steps), Refusal::Nothing, tables);
-            let is_done = cut.run((case.operation)()).is_some();
-            for loss in Loss::ALL {
-                let what = format!("{} cut after {steps}, {loss:?}, {tables:?}", case.name);
-                let again = Fake::start(cut.tree.restart(loss), Refusal::Nothing, tables);
-                let left = intent::left(&again.tree, &places());
-                assert!(left.problems.is_empty(), "{what}: {left:?}");
-                let has_intent = !left.operations.is_empty();
-                for (number, operation) in left.operations {
-                    let is_clone = operation.kind().word == "clone";
-                    let order = left.orders.get(&number).cloned();
-                    assert!(order.is_some(), "{what}");
-                    let run = Run::resume(operation, number).ordered(order);
-                    let (ending, _) = again.drive(run).unwrap();
-                    let noted = ended(&again.tree).map(|ended| ended.how);
-                    assert_eq!(noted, Some((&ending).into()), "{what}");
-                    // The world it was to be a copy of may have changed since.
-                    let cut = Ending::Failed(Message::new("work.clone.cut"));
-                    let is_cut = is_clone && ending == cut && again.outcome().0 == before;
-                    assert!(is_cut || ending == Ending::Done, "{what}: {ending:?}");
-                }
-                again.sweep();
-                let found = again.outcome().0;
-                let is_right = found == after || !is_done && found == before;
-                assert!(is_right, "{what}: {:?}", found.keys());
-                // Either somebody can still learn how it has ended, or nothing has happened.
-                let needs_intent = (case.operation)().kind().read.is_some();
-                if needs_intent && !has_intent && found != before {
-                    assert!(ended(&again.tree).is_some(), "{what}");
-                }
-            }
-            if is_done {
-                assert!(steps > 0 || before == after, "{}", case.name);
-                break;
-            }
+        cut(case, tables, Refusal::Nothing);
+        if case.name == "clone what is loaded" {
+            cut(case, tables, Refusal::NoCopy);
         }
     });
+}
+
+fn cut(case: &Case, tables: Tables, refusal: Refusal) {
+    let whole = Fake::running(tree(), refusal, tables);
+    let (ending, _) = whole.run((case.operation)()).unwrap();
+    assert_eq!(ending, Ending::Done, "{}", case.name);
+    // Those that are loaded again afterwards are told as well.
+    let told = whole.told.take();
+    assert!(!told.is_empty(), "{} is not told", case.name);
+    let before = Fake::start(tree(), Refusal::Nothing, tables).outcome().0;
+    let after = whole.outcome().0;
+    for steps in 0.. {
+        let cut = Fake::running(tree().cut_after(steps), refusal, tables);
+        let is_done = cut.run((case.operation)()).is_some();
+        for loss in Loss::ALL {
+            let what = format!("{} cut after {steps}, {loss:?}, {tables:?}", case.name);
+            let again = Fake::start(cut.tree.restart(loss), Refusal::Nothing, tables);
+            let left = intent::left(&again.tree, &places());
+            assert!(left.problems.is_empty(), "{what}: {left:?}");
+            let has_intent = !left.operations.is_empty();
+            for (number, operation) in left.operations {
+                let is_clone = operation.kind().word == "clone";
+                let order = left.orders.get(&number).cloned();
+                assert!(order.is_some(), "{what}");
+                let run = Run::resume(operation, number).ordered(order);
+                let (ending, _) = again.drive(run).unwrap();
+                let noted = ended(&again.tree).map(|ended| ended.how);
+                assert_eq!(noted, Some((&ending).into()), "{what}");
+                // The world it was to be a copy of may have changed since.
+                let cut = Ending::Failed(Message::new("work.clone.cut"));
+                let is_cut = is_clone && ending == cut && again.outcome().0 == before;
+                assert!(is_cut || ending == Ending::Done, "{what}: {ending:?}");
+            }
+            again.sweep();
+            let found = again.outcome().0;
+            let is_right = found == after || !is_done && found == before;
+            assert!(is_right, "{what}: {:?}", found.keys());
+            // Either somebody can still learn how it has ended, or nothing has happened.
+            let needs_intent = (case.operation)().kind().read.is_some();
+            if needs_intent && !has_intent && found != before {
+                assert!(ended(&again.tree).is_some(), "{what}");
+            }
+        }
+        if is_done {
+            assert!(steps > 0 || before == after, "{}", case.name);
+            break;
+        }
+    }
 }
 
 #[test]
@@ -680,11 +746,19 @@ fn a_disk_that_fails_once_does_no_harm() {
 
 #[test]
 fn what_the_server_refuses_is_taken_back() {
-    use Refusal::{OpenAtOnce, OpenLater, UnloadAtOnce, UnloadLater};
+    use Refusal::{CopyAtOnce, CopyLater, OpenAtOnce, OpenLater, UnloadAtOnce, UnloadLater};
 
     let times = AtomicUsize::new(0);
     each(|case, tables| {
-        for refusal in [OpenAtOnce, OpenLater, UnloadAtOnce, UnloadLater] {
+        let all = [
+            OpenAtOnce,
+            OpenLater,
+            UnloadAtOnce,
+            UnloadLater,
+            CopyAtOnce,
+            CopyLater,
+        ];
+        for refusal in all {
             let fake = Fake::running(tree(), refusal, tables);
             let before = fake.outcome();
             let (ending, _) = fake.run((case.operation)()).unwrap();
@@ -780,6 +854,52 @@ fn a_backup_is_waited_for_before_a_folder_changes() {
     assert!(matches!(ending, Ending::Failed(_)));
     assert_eq!(said, [Message::new("work.backup")]);
     assert_eq!(fake.outcome(), before);
+}
+
+#[test]
+fn a_loaded_world_is_copied_while_people_are_in_it() {
+    let clone = || {
+        let unload = Unload::new(key("lobby"), "lobby", People::Stay);
+        let resets = Resets {
+            rules: true,
+            ..Resets::default()
+        };
+        Box::new(CloneWorld::new(unload, "Twin", key("twin"), resets))
+    };
+    let run = |refusal| {
+        let fake = Fake::running(tree(), refusal, Tables::AtTheEnd);
+        fake.people.replace(vec!["Anna".into(); 100]);
+        let before = fake.find(&key("lobby"));
+        let (ending, said) = fake.run(clone()).unwrap();
+        assert_eq!(fake.find(&key("lobby")), before, "it was unloaded");
+        (fake, ending, said)
+    };
+    let (fake, ending, _) = run(Refusal::Nothing);
+    assert_eq!(ending, Ending::Done);
+    let twin = Path::new(DIMENSIONS).join("twin");
+    assert!(!fake.tree.has(twin.join("data/minecraft/game_rules.dat")));
+    assert!(fake.tree.has(twin.join("data/minecraft/world_border.dat")));
+    // Not the one the server has given it.
+    let view = fake.view();
+    let identity = view.get(&key("twin")).unwrap().entry.identity;
+    assert_eq!(identity, Some(Identity(501)));
+    let there = fake.around(&places()).facts(&key("twin"), "Twin").unwrap();
+    assert_eq!(there.identity, identity);
+
+    // One that has to be unloaded for it stays, for there is somebody.
+    let (_, ending, said) = run(Refusal::NoCopy);
+    assert!(format!("{ending:?}").contains("work.unload.people"));
+    assert_eq!(said, [Message::new("work.clone.unloads")]);
+}
+
+#[test]
+fn no_world_is_closed_while_the_server_copies_one() {
+    let fake = Fake::running(tree(), Refusal::Nothing, Tables::AtTheEnd);
+    fake.copying.replace(Some((key("lobby"), key("twin"))));
+    let unload = Unload::new(key("lobby"), "lobby", People::Stay);
+    let (ending, said) = fake.run(Box::new(unload)).unwrap();
+    assert_eq!((ending, fake.loaded.borrow().len()), (Ending::Done, 0));
+    assert_eq!(said, [Message::new("work.snapshot")]);
 }
 
 #[test]
@@ -921,8 +1041,8 @@ fn a_world_comes_back_as_it_was() {
 
 #[test]
 fn a_full_disk_leaves_no_part_of_a_copy() {
-    let clone = || {
-        let unload = Unload::new(key("lobby"), "lobby", People::Leave);
+    let clone = |name| {
+        let unload = Unload::new(key(name), name, People::Leave);
         Box::new(CloneWorld::new(
             unload,
             "twin",
@@ -932,28 +1052,36 @@ fn a_full_disk_leaves_no_part_of_a_copy() {
     };
     // It is refused if that is known before.
     let fake = Fake::running(tree(), Refusal::Nothing, Tables::AtTheEnd);
-    fake.room.set(20);
-    let refused = Run::begin(clone(), 1, &fake.around(&places())).unwrap_err();
-    assert!(format!("{refused:?}").contains("work.clone.room"));
+    for (room, name, why) in [
+        (20, "mine", "work.clone.room"),
+        (20, "lobby", "work.clone.room"),
+        (1_000_000, "lobby", "work.clone.reserve"),
+    ] {
+        fake.room.set(room);
+        let refused = Run::begin(clone(name), 1, &fake.around(&places())).unwrap_err();
+        assert!(format!("{refused:?}").contains(why), "{refused:?}");
+    }
 
     // Others may fill it meanwhile.
-    let mut has_failed = false;
-    for room in (10_000..30_000).step_by(1000) {
-        let big = Path::new(DIMENSIONS).join("lobby/region/r.1.0.swr");
-        let tree = tree().file(big, vec![7; 20_000]).room(room);
-        let fake = Fake::running(tree, Refusal::Nothing, Tables::AtTheEnd);
-        let before = fake.outcome();
-        let run = Run::begin(clone(), 1, &fake.around(&places())).unwrap();
-        fake.is_sweeping.set(true);
-        let (ending, _) = fake.drive(run).unwrap();
-        if ending == Ending::Done {
-            continue;
+    for name in ["mine", "lobby"] {
+        let mut has_failed = false;
+        for room in (10_000..30_000).step_by(1000) {
+            let big = Path::new(DIMENSIONS).join(name).join("region/r.1.0.swr");
+            let tree = tree().file(big, vec![7; 20_000]).room(room);
+            let fake = Fake::running(tree, Refusal::Nothing, Tables::AtTheEnd);
+            let before = fake.outcome();
+            let run = Run::begin(clone(name), 1, &fake.around(&places())).unwrap();
+            fake.is_sweeping.set(true);
+            let (ending, _) = fake.drive(run).unwrap();
+            if ending == Ending::Done {
+                continue;
+            }
+            has_failed = true;
+            fake.sweep();
+            assert_eq!(fake.outcome(), before, "{name} {room}");
         }
-        has_failed = true;
-        fake.sweep();
-        assert_eq!(fake.outcome(), before, "{room}");
+        assert!(has_failed, "{name}");
     }
-    assert!(has_failed);
 }
 
 #[test]

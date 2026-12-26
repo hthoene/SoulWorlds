@@ -63,6 +63,13 @@ impl Works {
         self.0.is_backing_up.load(Ordering::Relaxed)
     }
 
+    /// Whether the server copies a loaded world for us, and unloads none meanwhile.
+    pub fn is_copying(&self) -> bool {
+        lock(&self.0.copy)
+            .as_ref()
+            .is_some_and(|(_, end)| end.is_none())
+    }
+
     /// Whether a loaded world is not ours to unload: only who has opened it knows how to do that
     /// again, or the server needs it.
     pub fn is_foreign(&self, key: &Key, number: WorldNumber) -> bool {

@@ -78,7 +78,8 @@ record! {
         /// With `clone` and `regenerate`: what is not taken over.
         reset: Vec<Reset> = Vec::new(),
         /// Whether players who are there go to the main world first. Without it the work is refused
-        /// while somebody is there.
+        /// while somebody is there. `clone` needs it only on a server that cannot copy a loaded world,
+        /// since a plugin stores the chunks or the players.
         send_away: bool = false,
         /// With `delete`: for good, without keeping it.
         now: bool = false,

@@ -24,6 +24,9 @@ pub(super) const KIND: Kind = Kind {
     cases: tests::cases,
 };
 
+/// What the server leaves free on the disk when it copies a loaded world, in bytes.
+const RESERVE: u64 = 1 << 30;
+
 /// What a copy, or a world that is made anew, does not take over.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Resets {
@@ -51,7 +54,8 @@ impl Resets {
     }
 }
 
-/// Copies a world, which is unloaded meanwhile.
+/// Copies a world. The server does that with a loaded one, which runs on; any other is copied file by
+/// file, and a loaded one the server cannot copy is unloaded for that.
 #[derive(core::clone::Clone, Debug)]
 pub struct Clone {
     unload: Unload,
@@ -62,7 +66,7 @@ pub struct Clone {
 }
 
 impl Clone {
-    /// Copies the world that is unloaded so to one with this name.
+    /// Copies a world to one with this name. `unload` is how it is unloaded if it has to be.
     pub fn new(unload: Unload, name: &str, key: Key, resets: Resets) -> Self {
         let entry = Entry::new(name, key, crate::world::Environment::Normal);
         Self {
@@ -78,7 +82,9 @@ impl Clone {
         Ok(Self {
             unload: Unload::new(key, name, super::People::Stay),
             entry: fields.entry("world")?,
-            resets: Resets::default(),
+            // Older versions did not write them: there the copy had lost these files by the time it was
+            // in its place.
+            resets: Resets::read(fields).unwrap_or_default(),
             is_own: fields.flag("own-folder")?,
         })
     }
@@ -99,7 +105,7 @@ impl Clone {
         let from = if found.spots.iter().any(|part| *part != Place::Empty) {
             self.part()
         } else if Self::is_about_copy(found.past, found.is_resumed) && found.place != Place::Empty {
-            self.home()
+            Spot::There(self.entry.key.clone())
         } else {
             return Step::End(Ending::Failed(why.clone()));
         };
@@ -109,7 +115,14 @@ impl Clone {
 
     /// The copy comes to its place in one step, and from then on everything is about it.
     const fn is_about_copy(past: Past, is_resumed: bool) -> bool {
-        is_resumed || past.has(Did::Shift)
+        is_resumed || past.has(Did::Shift) || past.has(Did::Snapshot)
+    }
+
+    /// The files the copy does not get.
+    fn without(&self) -> Vec<&'static str> {
+        let all = [(RULES, self.resets.rules), (BORDER, self.resets.border)];
+        let without = all.into_iter().filter(|(_, is_reset)| *is_reset);
+        without.map(|(file, _)| file).collect()
     }
 }
 
@@ -154,8 +167,6 @@ impl Operation for Clone {
             Err(Message::new("work.create.exists").arg(shown(&there.entry)))
         } else if view.get(self.unload.key()).is_none() {
             Err(unknown(self.unload.name()))
-        } else if self.unload.key().is_main() {
-            Err(Message::new("work.clone.main"))
         } else {
             Ok(())
         }
@@ -166,19 +177,29 @@ impl Operation for Clone {
             .get(self.unload.key())
             .ok_or_else(|| unknown(self.unload.name()))?;
         let source = &source.entry;
-        let (folder, _) = around.movable(&source.key, &source.name)?;
         around.expect_empty(self.key(), &self.entry.name)?;
-        self.is_own = around.is_own(&source.key, &folder);
-        if around.places.home(self.key(), self.is_own).is_none() {
+        let (folder, target, reserve) = if around.server.find(&source.key) == Loaded::Gone {
+            let (folder, _) = around.movable(&source.key, &source.name)?;
+            (Some(folder), &around.places.own, 0)
+        } else {
+            let folder = around.folder(&source.key);
+            (folder, &around.places.level, RESERVE)
+        };
+        let folder = folder.as_deref();
+        self.is_own = folder.is_some_and(|folder| around.is_own(&source.key, folder));
+        if reserve == 0 && around.places.home(self.key(), self.is_own).is_none() {
             return Err(Message::new("work.folder.no-space").arg(shown(&self.entry)));
         }
-        let bytes = around.measure(&folder)?;
-        if let Some(room) = around.server.room(&around.places.own)
-            && room < bytes
+        let bytes = folder.map_or(Ok(0), |folder| around.measure(folder))?;
+        if let Some(room) = around.server.room(target)
+            && room < bytes.saturating_add(reserve)
         {
-            return Err(Message::new("work.clone.room")
-                .arg(size(bytes))
-                .arg(size(room)));
+            let refused = if room < bytes {
+                Message::new("work.clone.room")
+            } else {
+                Message::new("work.clone.reserve")
+            };
+            return Err(refused.arg(size(bytes)).arg(size(room)));
         }
         let mut entry = Entry::clone(source);
         entry.made = Some(around.server.now());
@@ -206,8 +227,13 @@ impl Operation for Clone {
     fn next(&self, found: &Found) -> Step {
         let is_about_copy = Self::is_about_copy(found.past, found.is_resumed);
         let is_whole = matches!(found.place, Place::World { .. } | Place::Unfinished(_));
+        // The server has given its copy another one, and nobody has opened that yet.
+        let is_adopted = match &found.place {
+            Place::World { identity, .. } => *identity == self.entry.identity,
+            _ => true,
+        };
         if let Some(why) = &found.failed {
-            return if is_about_copy && is_whole && found.is_resumed {
+            return if is_about_copy && is_whole && is_adopted && found.is_resumed {
                 // The server may have died after somebody had built there.
                 Step::End(Ending::Unopened(why.clone()))
             } else {
@@ -221,9 +247,21 @@ impl Operation for Clone {
             }
             return match found.loaded {
                 Loaded::Open(_) => Step::End(Ending::Done),
+                Loaded::Gone if !is_adopted && !found.past.has(Did::Equip) => Step::Adopt {
+                    identity: self.entry.identity,
+                    without: self.without(),
+                },
                 Loaded::Gone if !found.past.has(Did::Open) => Step::Open(Opening::old(&self.entry)),
                 Loaded::Gone | Loaded::Opening => Step::Wait(Until::Open),
             };
+        }
+        if let Loaded::Open(_) = found.loaded {
+            if !found.has_no_snapshot {
+                return Step::Snapshot(self.entry.key.clone());
+            }
+            if self.unload.key().is_main() {
+                return Step::End(Ending::Failed(Message::new("work.clone.main")));
+            }
         }
         if let Some(step) = emptied(&self.unload, found) {
             return step;
@@ -242,11 +280,9 @@ impl Operation for Clone {
                 to: self.home(),
             };
         }
-        let all = [(RULES, self.resets.rules), (BORDER, self.resets.border)];
-        let without = all.into_iter().filter(|(_, is_reset)| *is_reset);
         Step::Copy {
             to: self.part(),
-            without: without.map(|(file, _)| file).collect(),
+            without: self.without(),
         }
     }
 
@@ -265,6 +301,7 @@ impl Operation for Clone {
         into.put("from", self.unload.key().as_str());
         into.put("from-name", &self.unload.name);
         into.put_flag("own-folder", self.is_own);
+        self.resets.write(into);
         into.put_entry("world", &self.entry);
     }
 

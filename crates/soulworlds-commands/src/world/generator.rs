@@ -7,6 +7,8 @@ use soulkit::message::Message;
 use soulworlds_core::name::Key;
 use soulworlds_core::world::SINGLE_BIOME;
 
+use crate::list::BUKKIT;
+use crate::seen::Registered;
 use crate::{SoulWorlds, list};
 
 /// The game's own terrains. The first one is the usual one, which stands for nothing in an entry.
@@ -25,8 +27,10 @@ const BIOME: &str = "biome";
 /// What stands in front of a biome that is everywhere.
 const SINGLE: &str = "@single:";
 
+const NATIVE: &str = "plugin:";
+const JAVA: &str = "bukkit:";
 /// What stands in front of the names of generators that plugins bring.
-const OF_PLUGINS: [&str; 2] = ["plugin:", "bukkit:"];
+const OF_PLUGINS: [&str; 2] = [NATIVE, JAVA];
 
 /// A generator: one of the server's own, a plugin's, or the key of a dimension that has one.
 #[derive(Clone, Copy, Debug)]
@@ -35,7 +39,7 @@ pub struct Generator;
 impl Kind<SoulWorlds> for Generator {
     type Value = Box<str>;
 
-    fn parse(&self, text: &str, _: &dyn Caller<SoulWorlds>) -> Result<Box<str>, Fault> {
+    fn parse(&self, text: &str, caller: &dyn Caller<SoulWorlds>) -> Result<Box<str>, Fault> {
         let mut own = list::GENERATORS.iter().map(|(name, _)| *name);
         if let Some(own) = own.find(|own| own.eq_ignore_ascii_case(text)) {
             return Ok(if own == "normal" { "" } else { own }.into());
@@ -47,6 +51,19 @@ impl Kind<SoulWorlds> for Generator {
             of_plugin.map_or_else(is_key, |name| !name.is_empty() && !name.starts_with(':'));
         if is_known {
             return Ok(text.into());
+        }
+        // The original has nothing in front of them. Which ones there are for Java only their plugins
+        // know, so the server says whether there is such a one.
+        let name = text.split(':').next().unwrap_or(text);
+        if of_plugin.is_none() && !name.is_empty() {
+            let all = caller.own().server.generators();
+            let is_native = |one: &Registered| one.name.strip_prefix(NATIVE) == Some(name);
+            if all.iter().any(|one| one.name != BUKKIT && is_native(one)) {
+                return Ok(format!("{NATIVE}{text}").into());
+            }
+            if all.iter().any(|one| one.name == BUKKIT) {
+                return Ok(format!("{JAVA}{text}").into());
+            }
         }
         Err(Fault::all(
             text,
@@ -176,10 +193,13 @@ mod tests {
             ("plugin:sky:high", "plugin:sky:high"),
             ("bukkit:Terra:overworld", "bukkit:Terra:overworld"),
             ("sky:islands", "sky:islands"),
+            ("sky", "plugin:sky"),
+            ("Terra", "bukkit:Terra"),
+            ("Terra:overworld", "bukkit:Terra:overworld"),
         ] {
             assert_eq!(read(typed).as_deref(), Some(kept), "{typed}");
         }
-        for wrong in ["", "Terra", "Terra:overworld", "plugin:", "bukkit::x"] {
+        for wrong in ["", ":x", "plugin:", "bukkit::x"] {
             assert_eq!(read(wrong), None, "{wrong}");
         }
     }

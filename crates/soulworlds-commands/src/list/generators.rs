@@ -24,7 +24,7 @@ pub const OWN: [(&str, &str); 5] = [
 
 /// The one of the layer for Bukkit plugins. It is registered for all of them, and typed with the name
 /// of one.
-const BUKKIT: &str = "plugin:bukkit";
+pub const BUKKIT: &str = "plugin:bukkit";
 
 /// Those that plugins have registered, but for the one of the layer for Bukkit plugins.
 pub fn registered(own: &Seen) -> impl Iterator<Item = Registered> {

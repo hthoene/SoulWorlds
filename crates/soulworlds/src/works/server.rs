@@ -8,7 +8,9 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use soulkit_server::sdk::abi::worlds::{environment, world_create_flag};
-use soulkit_server::sdk::{Ctx, NewWorld, Owner, Player, Result, Vec3, World, error, scheduler};
+use soulkit_server::sdk::{
+    Ctx, ErrorCode, NewWorld, Owner, Player, Result, Vec3, World, error, scheduler,
+};
 use soulkit_server::trouble;
 use soulworlds_core::name::Key;
 use soulworlds_core::view::View;
@@ -16,7 +18,7 @@ use soulworlds_core::work::order::Order;
 use soulworlds_core::work::{Ending, Loaded, Opening, Server};
 use soulworlds_core::world::{Environment, Identity};
 
-use super::{Works, lock};
+use super::{Copied, Works, lock};
 use crate::folders::MAIN;
 use crate::opened::{About, find, number};
 
@@ -84,6 +86,31 @@ impl Server for Here<'_> {
     fn unload(&self, key: &Key, is_saved: bool) -> std::result::Result<(), String> {
         let unloaded = World::find(key.as_str()).and_then(|world| world.unload(is_saved));
         unloaded.map_err(|why| why.to_string())
+    }
+
+    fn snapshot(&self, key: &Key, to: &Key) -> std::result::Result<bool, String> {
+        let copy = &self.works.0.copy;
+        // Before the call: the end may be told while it still runs.
+        *lock(copy) = Some((to.clone(), None));
+        let asked = World::find(key.as_str()).and_then(|world| world.snapshot(to.short()));
+        let Err(why) = asked else {
+            return Ok(true);
+        };
+        *lock(copy) = None;
+        if why.code() == ErrorCode::Unsupported {
+            Ok(false)
+        } else {
+            Err(why.to_string())
+        }
+    }
+
+    fn copied(&self, to: &Key) -> Option<std::result::Result<(), String>> {
+        let is_over = |copy: &mut Copied| copy.0 == *to && copy.1.is_some();
+        lock(&self.works.0.copy).take_if(is_over)?.1
+    }
+
+    fn is_copying(&self) -> bool {
+        self.works.is_copying()
     }
 
     fn delete(&self, key: &Key) -> std::result::Result<(), String> {

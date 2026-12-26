@@ -7,7 +7,9 @@ usage: trial_works.py [<trial>...]       build | afar | options | start | people
                                          links-lava | links-lava-waiting |
                                          links-lava-things | portals | portals-worlds |
                                          portals-things | portals-fill | kept | kept-people |
-                                         kept-refused | outside | outside-visitor | family |
+                                         kept-refused | clone-running | clone-quiet |
+                                         clone-main | clone-beside | clone-cut |
+                                         outside | outside-visitor | family |
                                          carried-menu | carried-play | carried-many |
                                          carried-regroup | players-join |
                                          players-gone | players-beds | players-kept |
@@ -29,7 +31,8 @@ command does; SKIP_BUILD=1 takes the one in dist/, and SERVER names the program 
 `beside` has SoulGuard on the server as well, whose package SOULGUARD=<path> names, and
 `editor` has SoulEdit, SOULEDIT=<path>. `family`, `beside-rest` and `beside-crash`
 need both and SOULPLOTS, `beside-proxy` the program PROXY.
-ROUNDS=<n> kills each operation so often, 8 times without.
+ROUNDS=<n> kills each operation so often, 8 times without. LARGE=<n> is how many megabytes the world
+has that is copied while something else happens, 1200 without.
 """
 
 import os
@@ -43,6 +46,7 @@ import time
 
 import tester
 import trial_beside
+import trial_clone
 import trial_crash
 import trial_crowd
 import trial_groups
@@ -474,7 +478,7 @@ def main():
     others = trial_links.TRIALS | trial_portals.TRIALS | trial_kept.TRIALS | trial_players.TRIALS
     others |= trial_groups.TRIALS | trial_inventories.TRIALS | trial_rest.TRIALS | trial_outside.TRIALS
     others |= trial_crash.TRIALS | trial_crowd.TRIALS | trial_beside.TRIALS
-    others |= trial_import.TRIALS
+    others |= trial_import.TRIALS | trial_clone.TRIALS
     for name, trial in others.items():
         trials[name] = lambda trial=trial: trial(Worlds, PLAYER)
     trials["beside"] = lambda: trial_rules.beside(Worlds, PLAYER, os.environ["SOULGUARD"])

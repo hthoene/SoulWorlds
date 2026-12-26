@@ -42,13 +42,10 @@ pub const COMMAND: Command = Command::new(&["clone"], "soulworlds.core.clone", |
     let naming = look::naming(&call.own().view, &key);
     let clone = CloneWorld::new(unload, &new_name, key, resets);
     call.own().work(Box::new(clone), asker(call.caller()))?;
-    let begun = Message::new(if world.is_open() {
-        "kept.clone.begun-loaded"
-    } else {
-        "kept.clone.begun"
-    });
-    let begun = begun.arg(&**name).arg(&*new_name);
-    Ok(std::iter::once(begun).chain(naming).collect::<Vec<_>>().into())
+    let begun = Message::new("kept.clone.begun").arg(&**name).arg(&*new_name);
+    let is_idle = remove_players && world.is_open();
+    let stay = is_idle.then(|| Message::new("kept.clone.stay"));
+    Ok(std::iter::once(begun).chain(stay).chain(naming).collect::<Vec<_>>().into())
 })
 .within(&WORLDS)
 .text("kept.clone")
@@ -83,7 +80,8 @@ mod tests {
         assert_eq!(town.asked(), [format!("{clone:?}")]);
         town.open("arena", 1);
         let told = typed("arena Twin --reset-world-config --reset-world-border -r");
-        assert_eq!(told[0], "Arena is being copied to Twin. It is unloaded until that is done.");
+        assert_eq!(told[0], "Arena is being copied to Twin.");
+        assert_eq!(told[1], "Nobody has to leave a loaded world for that, so --remove-players is not needed.");
         let others = Resets {
             config: true,
             rules: false,

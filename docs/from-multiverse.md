@@ -100,7 +100,7 @@ Everything else is meant to work as you know it. If something does not, please [
 |---|---|
 | `/worlds …` and `/wo …` instead of `/mv …`; `/worlds portals`, `/worlds netherportals` and `/worlds inventories` instead of `/mvp`, `/mvnp` and `/mvinv`; `/wtp` and `/wspawn` instead of `/mvtp` and `/mvspawn`. What follows is the same | SoulWorlds goes by its own name. `commands.extra-names` gives it more, for players who are used to something else |
 | One plugin with parts instead of five | a part that is off, as `[parts]` says, costs nothing |
-| Worlds are created, copied, made anew and deleted while everybody plays on | speed |
+| Worlds are created, copied, made anew and deleted while everybody plays on. Nobody has to leave a world that is copied, so `clone` does not need `--remove-players` | speed |
 | Deleted worlds and the old state of those made anew are kept for 24 hours; `/worlds restore` brings them back | loss of data |
 | What a player has in other worlds is saved with the player, not in a folder of its own | after a crash items were there twice, or nowhere |
 | Two groups that share the same in one world are refused or named | it was never said which of them counts |

@@ -5,8 +5,8 @@ use soulkit::message::Message;
 use soulkit_server::sdk::abi::Uuid;
 use soulkit_server::sdk::abi::worlds::{WorldInfo, environment, world_flag};
 use soulkit_server::sdk::event::{
-    ServerBackupFinish, ServerBackupStart, WorldLoad, WorldLoadFailed, WorldUnload,
-    WorldUnloadFailed,
+    ServerBackupFinish, ServerBackupStart, WorldLoad, WorldLoadFailed, WorldSnapshotFinish,
+    WorldUnload, WorldUnloadFailed,
 };
 use soulkit_server::sdk::{Concurrent, ErrorCode, Load, Priority, Result, World, WorldHandle};
 use soulkit_server::worlds::usual_name;
@@ -54,6 +54,16 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>) -> Result<()> {
         }
         Ok(())
     })?;
+    load.on::<WorldSnapshotFinish>()
+        .handle(|plugin, _, event| {
+            if let Some(key) = Key::parse(event.name()) {
+                let how = event.ok().then_some(());
+                plugin
+                    .works
+                    .copied(&key, how.ok_or_else(|| event.reason().to_owned()));
+            }
+            Ok(())
+        })?;
     load.on::<ServerBackupStart>()
         .priority(Priority::MONITOR)
         .ignore_cancelled()
