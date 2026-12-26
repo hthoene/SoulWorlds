@@ -12,6 +12,8 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>, wake: &mut Wake<Need>) 
     let handler = load
         .on::<WeatherChange>()
         .ignore_cancelled()
+        // Also hears of the clear sky a world gets from us when it opens.
+        .nested()
         .handle(|plugin, _, event| {
             if event.to() != weather::CLEAR && plugin.has(event.world(), Rule::NoWeather) {
                 event.cancel();

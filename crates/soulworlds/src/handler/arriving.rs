@@ -11,10 +11,13 @@ use crate::plugin::SoulWorlds;
 
 /// All but the last are always awake: nearly every world has a game mode, and nobody arrives often.
 pub fn register(load: &mut Load<SoulWorlds, Concurrent>, wake: &mut Wake<Need>) -> Result<()> {
-    load.on::<WorldInit>().handle(|plugin, ctx, event| {
-        plugin.keeper.begins(ctx, World(event.world()));
-        Ok(())
-    })?;
+    // Within our own call for the worlds the server waits for at the start.
+    load.on::<WorldInit>()
+        .nested()
+        .handle(|plugin, ctx, event| {
+            plugin.keeper.begins(ctx, World(event.world()));
+            Ok(())
+        })?;
     // Early, so that others can still give something else.
     load.on::<PlayerJoin>()
         .priority(Priority::LOWEST)
@@ -42,6 +45,8 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>, wake: &mut Wake<Need>) 
         .on::<PlayerGameModeChange>()
         .priority(Priority::MONITOR)
         .ignore_cancelled()
+        // Also when the game mode of the world itself has just been given.
+        .nested()
         .handle(|plugin, ctx, event| {
             if plugin.has_at(ctx, event.player(), Rule::LetsFly) {
                 plugin.keeper.lets_fly(event.player());

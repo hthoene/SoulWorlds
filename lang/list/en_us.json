@@ -33,6 +33,6 @@
   "soulworlds.list.worlds.flag-raw": "Names instead of aliases.",
   "soulworlds.list.worlds.help": "Lists all worlds, loaded or not.",
   "soulworlds.list.worlds.hidden": "hidden",
-  "soulworlds.list.worlds.none": "SoulWorlds knows no world yet.",
+  "soulworlds.list.worlds.none": "There is no world to show.",
   "soulworlds.list.worlds.title": "Worlds"
 }

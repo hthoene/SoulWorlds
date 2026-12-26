@@ -71,7 +71,7 @@ SoulWorlds does not read `multiverse.*`. **Put `soulworlds` in place of `multive
 | `mvinv.bypass.world.<world>`, `mvinv.bypass.group.<group>` | `soulworlds.inventories.bypass.world.<world>`, `soulworlds.inventories.bypass.group.<group>` |
 | none | `soulworlds.core.migrate`, `soulworlds.core.restore`, `soulworlds.core.purgedeleted` |
 
-All permissions with what they allow: [reference](reference.md#permissions).
+All permissions with what they allow: [reference](reference.md#permissions). Ready examples for LuckPerms: [who may do what](for-operators.md#who-may-do-what).
 
 ## Settings
 

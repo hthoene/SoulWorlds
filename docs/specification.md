@@ -492,7 +492,7 @@ Which place, in this order [RS] **[O9]**:
 ### 9.1 Access
 
 - `world.enforce-access` is off by default: everybody may go everywhere [CF]. If it is on, `soulworlds.access.<world>` is needed, for teleports, portals, Vanilla's portals and joining alike.
-- `list` shows only worlds one may enter if it is on; hidden worlds are shown only to those who may change them **[A]**.
+- `list` shows only worlds one may enter if it is on; those and hidden worlds are shown to whoever may change worlds all the same **[A]**.
 - `world-blacklist` of a world names worlds one cannot go to from there.
 - Somebody whose right is taken away while inside stays until they leave **[A]**.
 
