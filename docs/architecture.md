@@ -1113,7 +1113,7 @@ On `e7ca334e7`, with players of our own who move, die and click (`scripts/trial_
 | decorated, and 27 more in the ender chest | 0.144 (0.134) | 0.39 (0.32) | 0.61 |
 
 - **The computing is within T7; a single change among other work is not.** The same calls take three to five times as long then, evenly over all of them, because the processor has to fetch code and data again. With 20 players in one tick each took 0.2 to 0.3 ms, beside 6 to 11 ms of the server's own for each arrival.
-- **The ender chest** can only be read and written slot by slot. Empty slots cost nothing, full ones 2 to 3 µs each. Reported to Soulshale.
+- **The ender chest** can only be read and written slot by slot. Empty slots cost nothing, full ones 2 to 3 µs each. Gone since `f9ba0d650`: all 73 slots go in one call, below.
 - **Tried and left:** the format of the network for items, because it changes with the version.
 - **The server's stamp alone** says since 2026-12-26 that an item is a known one: Soulshale makes stamps with a secret key since `94275b108`. The version of the interface does not tell it, but no release lies between that and the SDK this plugin is built with, and older ones refuse the plugin by its interfaces **[R]**. A known slot of the ender chest is not read at all. `scripts/measure_sets.py 3` on `9f2a647da`, trial packages in turns, in ms, two runs of each at load 10 to 15 (three more at 21 to 63 gave the same picture):
 
@@ -1124,6 +1124,15 @@ On `e7ca334e7`, with players of our own who move, die and click (`scripts/trial_
   | decorated, and 27 more in the ender chest | 0.095 to 0.096 (0.088) → 0.092 to 0.094 (0.068) | 0.33 → 0.34 |
 
   So decorated items gain up to an eighth and the full ender chest a fifth at best, when changes follow each other. **A single change among other work gains nothing and still misses the 0.1 ms:** there the time goes into fetching code and data again, not into comparing.
+- **All 73 slots in one call** (`f9ba0d650`), where 41 went in one and the ender chest slot by slot. `scripts/measure_sets.py 1`, trial packages in turns, three runs of each at load 40 to 99, the middle of each run in ms:
+
+  | 41 slots both ways | one after the other: before → now | a single one: before → now |
+  |---|---|---|
+  | ordinary items | 0.031, 0.032, 0.049 → 0.022, 0.024, 0.030 | 0.20 to 0.22 → 0.18 to 0.28 |
+  | decorated items | 0.054, 0.061, 0.083 → 0.045, 0.075, 0.077 | 0.29 to 0.33 → 0.27 to 0.35 |
+  | decorated, and 27 more in the ender chest | 0.125, 0.128, 0.154 → 0.053, 0.091, 0.097 | 0.38 to 0.49 → 0.31 to 0.33 |
+
+  The full ender chest gains about a third, and is within T7 now when changes follow each other. Ordinary items gain a little; with decorated ones no difference shows. A single change still misses the target.
 - **Size (T11):** 0.7 KB for a record with a set of ordinary items, 12.4 KB with decorated ones, 21 KB with 27 more in the ender chest.
 - Not tried: sets of real players. A hundred players in one tick: 16.14.
 
@@ -1236,19 +1245,29 @@ On 2026-12-26 with Soulshale `dev` at `e7ca334e7`, on a shared machine whose loa
 | **T4** | 5 GB: 0.2 s until the answer, purged in 0.4 to 0.6 s with ticks of 5 ms at most | 50 GB not testable now, the disk has no room; the 100 ms were not measured alone |
 | **T5** | in the next tick, once after two | met |
 | **T6** | 0.35 s, 0.45 s at most (load 35); 0.62 and 1.25 s (load 53) | met |
-| **T7** | 0.055 to 0.082 ms in the median of 600 to 1,200 changes, with 100 in each tick (load 63 to 125). All 100 together 8 ms by the median, but 48 ms on average at load 63 to 90, where single ones wait up to 49 ms for a processor. A single change among other work 0.16 to 0.39 ms, 16.9 | one change among many met, a single one missed; 100 in a tick open |
+| **T7** | 0.055 to 0.082 ms in the median of 600 to 1,200 changes, with 100 in each tick (load 63 to 125). All 100 together 8 ms by the median, but 48 ms on average at load 63 to 90, where single ones wait up to 49 ms for a processor. A single change among other work 0.16 to 0.39 ms, 16.9 | one change among many met, a single one missed; 100 in a tick: what is left is the server's, below |
 | **T8** | 0.015 ms for 500 who run, 0.030 ms for 500 who fly fast (load 98) | met |
 | **T9** | 1,000 known instead of 20: 0.2 MB more, start not longer (release package, load 39 to 57) | met |
 | **T10** | see 16.13; 2,000 players in 4.3 s, longest tick 75 ms, 17 ms without, 6.3 ms of it at most in SoulWorlds (load 98) | time met; ticks open |
 | **T11** | 0.6 to 0.7 KB | met |
 | **T12** | above | met; a loss of power was not tried |
 
-- **100 players who change world and inventory in one tick** make that tick about twice as long as on the server alone: 470 against 273 ms in the median of three with the release package (load 97), 1,148 against 584 ms of six with that of the trials, which also writes two lines for each journey (load 63 to 90). SoulWorlds' own changes were some 48 ms of the latter. The rest is probably what the server sends when 41 slots of each change, to the player and to the 99 who see them; that was not taken apart. `scripts/measure_beside.py crowd` repeats it.
+- **100 players who change world and inventory in one tick** (`scripts/measure_beside.py crowd 4`, release packages in turns, three runs of each at load 72 to 115): that tick takes 281 to 367 ms, before the exchange in one call 447 to 499 ms. The server without SoulWorlds beside it took 173 to 319 ms.
+- **What is left is the server's.** Four servers side by side on `f9ba0d650`, two runs of five such ticks each at load 69 and 92, the middle in ms:
+
+  | 100 players to another world in one tick | run 1 | run 2 |
+  |---|---|---|
+  | without SoulWorlds | 184 | 335 |
+  | without SoulWorlds, a function changes the 41 slots of each in the same tick | 483 | 628 |
+  | with SoulWorlds, both worlds in one group | 170 | 256 |
+  | with SoulWorlds, another set in each | 377 | 485 |
+
+  So the journey costs nothing to be seen here, and exchanging a set no more than any other way of changing 41 slots. The server sends each changed slot to its player as a packet of its own, and the armour to all who see them; which of the two weighs more was not taken apart.
 - **100 who log in at once** are there after 1.2 s with a longest tick of 80 ms; `bulkedit` for 100 takes 0.45 to 0.49 s with one of 39 to 66 ms. There is no figure without SoulWorlds for either.
 - **`travel` was red now and then** in earlier packages. Twelve runs in a row at a load of about 55 were green, so the cause was not found.
 - Not tried: a loss of power, a full disk on a server, 50 GB, real players' sets.
 
-**To be repeated on beta.40:** `cut-*`, `crash-*`, `groups-*`, `beside-*` and `family` once, since worlds are opened and saved there by other code, and T2, T3 and T7 on a quiet machine.
+**Repeated on `f9ba0d650`** (after beta.40), where worlds are opened and saved by other code: `cut-*`, `crash-*`, `groups-*`, `carried-*`, `beside-*` and `family` are green. That includes 400 kills in the four series (`ROUNDS=100`), 80 double kills with one of them during the start, and 48 kills around a payment (`beside-paid-*`). T2 and T3 on a quiet machine are still to be measured.
 
 ### 16.15 Pages in a browser
 

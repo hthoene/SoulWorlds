@@ -16,7 +16,7 @@ usage: trial_works.py [<trial>...]       build | afar | options | start | people
                                          import | import-cut | import-refused |
                                          import-files |
                                          beside | editor | cut-<operation> | crash-steps |
-                                         crash-start | crash-backup | crash-storm-<0 to 3> |
+                                         crash-start-<operation> | crash-backup | crash-storm-<0 to 3> |
                                          crowd-logins | crowd-tick | crowd-bulk |
                                          crowd-foreign | crowd-anchor | crowd-riders |
                                          beside-chunks | beside-gone | beside-money |

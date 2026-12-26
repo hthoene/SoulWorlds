@@ -11,6 +11,7 @@ plugin needs, or the program SERVER names. By starting the server you accept Min
 (https://aka.ms/MinecraftEULA). `measure` needs Linux.
 """
 
+import contextlib
 import functools
 import hashlib
 import os
@@ -121,17 +122,19 @@ class Server:
         self.news = threading.Condition()
         self.process = launched(self.folder, [server_program()], console)
         if not console:
-            threading.Thread(target=self.read, daemon=True).start()
+            threading.Thread(target=self.read, args=(self.process, self.lines), daemon=True).start()
             if waits:
                 self.wait_for(r"Done \(", START_SECONDS)
 
-    def read(self):
-        with open(self.folder / "console.log", "w") as log:
-            for line in self.process.stdout:
+    def read(self, process, lines):
+        """Of its own process, since the next one may have started before this gets its turn."""
+        # The process stays known until the end, so its pipes are closed here and in `ended`.
+        with open(self.folder / "console.log", "w") as log, process.stdout as output:
+            for line in output:
                 line = re.sub(r"\x1b\[[0-9;]*m", "", line.rstrip())
                 print(line, file=log, flush=True)
                 with self.news:
-                    self.lines.append(line)
+                    lines.append(line)
                     self.news.notify_all()
 
     def wait_for(self, pattern, seconds, start=0):
@@ -177,6 +180,7 @@ class Server:
         except subprocess.TimeoutExpired:
             self.process.kill()
             sys.exit(f"the server did not stop within {STOP_SECONDS} s")
+        self.ended()
         if code:
             sys.exit(f"the server ended with {code}, see {self.folder / 'console.log'}")
 
@@ -184,6 +188,11 @@ class Server:
         """Ends it at once, as a crash does: nothing more is saved."""
         self.process.kill()
         self.process.wait(STOP_SECONDS)
+        self.ended()
+
+    def ended(self):
+        with contextlib.suppress(BrokenPipeError):
+            self.process.stdin.close()
 
     def memory_mb(self, field):
         status = pathlib.Path(f"/proc/{self.process.pid}/status").read_text()

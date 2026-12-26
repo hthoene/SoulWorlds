@@ -2,7 +2,7 @@
 while several operations run and players move about with what they carry. Each folder is in exactly
 one place, everything is there once, and other plugins have heard of all that has happened.
 
-`crash-steps` and `crash-start` have crates/soulworlds/examples/neighbour.rs on the server. ROUNDS
+`crash-steps` and `crash-start-*` have crates/soulworlds/examples/neighbour.rs on the server. ROUNDS
 says how often each of the `crash-storm` trials kills its server.
 """
 
@@ -186,13 +186,15 @@ def steps(worlds, _player):
     server.stop()
 
 
-def again(worlds, _player):
+def again(operation):
     """The same with a server that waits for its worlds, and that is killed once more while it starts."""
-    trial = Steps(worlds, "crash-start", "world.wait-for-worlds = true\n")
-    server, resumed = trial.server, 0
-    for name in SPARE:
-        trial.do(f"create {name} normal --generator void", f"{name} is ready")
-    for operation, (line, done, news, _, _) in CHAIN.items():
+    line, done, news, _, _ = CHAIN[operation]
+
+    def trial_of(worlds, _player):
+        trial = Steps(worlds, f"crash-start-{operation}", "world.wait-for-worlds = true\n")
+        server, resumed = trial.server, 0
+        for name in SPARE:
+            trial.do(f"create {name} normal --generator void", f"{name} is ready")
         for number in range(ROUNDS):
             prepare(trial, operation)
             before, start = len(trial.heard()), len(server.lines)
@@ -220,8 +222,10 @@ def again(worlds, _player):
             what = f"{operation}, killed twice, left {left}, heard after the first {first}, the second {second}"
             server.expect(is_heard == after, f"{what}: done {after}, heard {is_heard}")
             report("ok ", f"{what}: done {after}")
-    server.expect(resumed, "nothing was ever left to go on with")
-    server.stop()
+        server.expect(resumed, "nothing was ever left to go on with")
+        server.stop()
+
+    return trial_of
 
 
 NAMES = ("a", "b", "c", "d")
@@ -412,5 +416,6 @@ def backup(worlds, _player):
     server.stop()
 
 
-TRIALS = {"crash-steps": steps, "crash-start": again, "crash-backup": backup}
+TRIALS = {"crash-steps": steps, "crash-backup": backup}
+TRIALS |= {f"crash-start-{operation}": again(operation) for operation in CHAIN}
 TRIALS |= {f"crash-storm-{seed}": storm(seed) for seed in range(4)}
