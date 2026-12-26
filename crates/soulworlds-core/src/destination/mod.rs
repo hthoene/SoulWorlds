@@ -6,8 +6,10 @@
 mod anchor;
 mod cannon;
 mod exact;
+mod last;
 mod place;
 mod player;
+mod portal;
 mod respawn;
 mod world;
 
@@ -17,6 +19,7 @@ use std::sync::Arc;
 use soulkit::message::Message;
 
 pub use place::{Place, Wanted};
+pub use respawn::own_respawn;
 pub use world::spawn_of;
 
 use crate::name::Key;
@@ -51,12 +54,15 @@ pub trait Around {
     /// The respawn point of a player by name, who need not be in the game, or of the one who goes.
     /// `None` if they have none. May wait, so it is asked for beside the tick only.
     fn respawn(&self, name: Option<&str>) -> Option<Place>;
+
+    /// Where the one who goes was last in a world or its group, if it remembers that.
+    fn last(&self, world: &Key) -> Option<Place>;
 }
 
 /// What reading a destination takes to know.
 #[derive(Clone, Copy)]
 pub struct Reader<'a> {
-    /// The worlds and anchors.
+    /// The worlds, anchors and portals.
     pub view: &'a View,
     /// The key of a loaded world SoulWorlds does not know.
     pub loaded: &'a dyn Fn(&str) -> Option<Key>,
@@ -113,6 +119,8 @@ pub struct Offer<'a> {
     pub worlds: &'a [String],
     /// The anchors.
     pub anchors: &'a [String],
+    /// The portals.
+    pub portals: &'a [String],
     /// Everybody in the game the sender can see.
     pub players: &'a [String],
     /// The block the sender is in.
@@ -125,8 +133,10 @@ pub const KINDS: &[Kind] = &[
     anchor::KIND,
     exact::KIND,
     player::KIND,
+    portal::KIND,
     cannon::KIND,
     respawn::KIND,
+    last::KIND,
 ];
 
 impl fmt::Debug for Kind {
@@ -164,7 +174,7 @@ impl Reader<'_> {
     }
 
     /// The world a text means, also one that is only loaded.
-    fn world(&self, text: &str) -> Result<Key, Message> {
+    pub(crate) fn world(&self, text: &str) -> Result<Key, Message> {
         let known = self.view.find(text).map(|world| world.entry.key.clone());
         known
             .or_else(|| (self.loaded)(text))

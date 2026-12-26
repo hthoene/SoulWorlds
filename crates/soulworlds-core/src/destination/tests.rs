@@ -31,6 +31,9 @@ impl Around for Kim {
     fn respawn(&self, name: Option<&str>) -> Option<Place> {
         name.is_none().then(|| place("lobby", [0.0, 60.0, 0.0]))
     }
+    fn last(&self, world: &Key) -> Option<Place> {
+        (world.short() == "arena").then(|| place("arena", [7.0, 70.0, 7.0]))
+    }
 }
 
 fn view() -> View {

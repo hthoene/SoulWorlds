@@ -39,21 +39,24 @@ fn read(text: &str, reader: &Reader<'_>) -> Result<Read, Message> {
         && let Some((world, direction)) = text.rsplit_once(':')
         && let Ok(world) = reader.world(world)
     {
-        let is_meant = |(short, long, _): &&(&str, &str, f32)| {
-            direction.eq_ignore_ascii_case(short) || direction.eq_ignore_ascii_case(long)
-        };
-        let found = DIRECTIONS.iter().find(is_meant);
-        let (.., yaw) =
-            found.ok_or_else(|| Message::new("travel.not-a-direction").arg(direction))?;
-        return Ok(Arc::new(Spawn {
-            world,
-            yaw: Some(*yaw),
-        }));
+        let yaw = Some(yaw_of(direction)?);
+        return Ok(Arc::new(Spawn { world, yaw }));
     }
     Ok(Arc::new(Spawn {
         world: whole?,
         yaw: None,
     }))
+}
+
+/// The yaw of a direction.
+pub(super) fn yaw_of(direction: &str) -> Result<f32, Message> {
+    let is_meant = |(short, long, _): &&(&str, &str, f32)| {
+        direction.eq_ignore_ascii_case(short) || direction.eq_ignore_ascii_case(long)
+    };
+    let found = DIRECTIONS.iter().find(is_meant);
+    found
+        .map(|(.., yaw)| *yaw)
+        .ok_or_else(|| Message::new("travel.not-a-direction").arg(direction))
 }
 
 /// The spawn of a world.

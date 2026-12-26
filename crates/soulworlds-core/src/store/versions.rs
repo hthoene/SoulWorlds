@@ -11,12 +11,15 @@ pub(super) const FOLDER: &str = "versions";
 /// How many of each file are kept.
 const MOST: u32 = 5;
 
-/// Keeps a text a file is about to lose. Touches files.
+/// Keeps a text a file is about to lose, unless it was kept last. Touches files.
 pub(super) fn keep(folder: &Path, file: &str, text: &str) -> io::Result<()> {
     let path = |number: u32| -> PathBuf {
         let (name, kind) = file.rsplit_once('.').unwrap_or((file, "old"));
         folder.join(FOLDER).join(format!("{name}.{number}.{kind}"))
     };
+    if fs::read_to_string(path(1)).is_ok_and(|kept| kept == text) {
+        return Ok(());
+    }
     for number in (1..MOST).rev() {
         match fs::rename(path(number), path(number + 1)) {
             Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
@@ -36,6 +39,7 @@ mod tests {
     fn the_last_five_are_kept() {
         let folder = folder("versions");
         for number in 1..=7 {
+            keep(&folder, "worlds.toml", &number.to_string()).unwrap();
             keep(&folder, "worlds.toml", &number.to_string()).unwrap();
         }
         let read = |number| {

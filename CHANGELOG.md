@@ -2,23 +2,57 @@
 
 Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises the middle number.
 
-## Unreleased
+## 0.1.0
 
-- The plugin loads and answers `/worlds version`.
-- Worlds with their properties are kept in `worlds.toml`, settings in `config.toml`, each with its last
-  five versions. A damaged `worlds.toml` is named with its line and never written over.
-- `/worlds reload` reads settings, worlds and texts again and names what is different.
-  `/worlds config` shows and sets a setting.
-- The engine that creates, imports, loads, unloads and removes worlds: each operation writes what it is
-  about to do before it touches a world, so that one cut off by a crash is finished at the next start.
-- `/worlds list`, `who`, `whoall`, `generators`, `info` and `modify` show worlds, who is in them and
-  their properties, and change these. Lists have pages in the chat, are whole on the console and take
-  a filter.
-- `/worlds tp`, `spawn` and `check` take players to worlds, anchors, exact places, other players and
-  respawn points, without a tick that waits for a chunk. `setspawn` and `anchor set`, `list` and
-  `delete` name places; anchors are kept in `anchors.toml`.
-- Access, blacklist, player limit and entry fee of a world hold for these journeys and, with
-  `teleport.teleport-intercept`, for teleports of the game and of other plugins. A fee is taken right
-  before the step and goes back if nothing comes of it.
-- `/worlds help`, `debug` and `confirm`, with the settings `command.confirm-mode`,
-  `command.use-confirm-otp`, `command.confirm-timeout` and `misc.global-debug`.
+The first version: many worlds on one server, for Soulshale 0.1.0-beta.40 or newer, with the subcommands, properties and settings Multiverse's users know. [Installation and first steps](README.md), [for server operators](docs/for-operators.md), [reference](docs/reference.md), [changing over from Multiverse](docs/from-multiverse.md).
+
+- **Very untested,** and its further development is not guaranteed. It moves and deletes whole worlds and changes what players carry: try it on a copy of your server first, and read the [known limits](docs/for-operators.md#known-limits).
+- **Native only.** Plugins in the sandbox can neither copy nor delete a world, so there is no `soulworlds.wasm`.
+- **German:** players whose game is set to German read SoulWorlds in German. [How to add a language](https://github.com/hthoene/SoulKit/blob/main/docs/translating.md)
+- **[Not there yet](docs/from-multiverse.md#not-there-yet):** portals on signs, sharing of economy, recipes, advancements and statistics, a bonus chest, flat worlds with layers of your own, worlds of a single biome. Java plugins that need Multiverse do not find it with SoulWorlds.
+
+### Worlds
+
+- `/worlds create`, `import`, `load`, `unload` and `remove` work while everybody plays on. A world can have a seed, a type, a generator of another plugin and properties from the start.
+- `/worlds clone` copies a world, `regen` gives it new ground, `delete` deletes it, each beside the game.
+- Deleted worlds and the old state of those made anew are kept for 24 hours, at most 20 GB of them (`[deleted-worlds]`), and their name is free at once. `/worlds deleted` lists them, `restore` brings one back, also under another name or in exchange for the present one, `purge-deleted` lets it go.
+- A new world under the name of an old one is another world: nobody appears in it because they left the old one, and beds and inventories of the old one do not count there.
+- Work a crash has cut off is finished at the next start.
+- Worlds go by themselves after `unload-empty-after` minutes without players and open again for the next visitor. `world.most-loaded` limits how many are loaded.
+- Worlds of the server's own settings and of other plugins become known by themselves.
+- `/worlds list`, `info`, `who`, `whoall`, `generators`, `deleted` and `usage` tell about worlds, with pages and a filter.
+
+### Rules
+
+- `/worlds modify` sets game mode, difficulty, fighting, flight, hunger, healing, weather, advancements, portals, distances, player limit, entry fee, respawn and more for each world. They hold at once and from its first chunk on.
+- `/worlds entity-spawn-config` says which beings appear, how often and how many; `purge-entities` and `purge-all-entities` remove them and leave those with a name, tamed ones and those that carry something.
+- `/worlds gamerule` and `worldborder` set game rules and border of each world, `meta` keeps texts of your own.
+- With `world.enforce-access` players need a permission for each world, and see no others in the list.
+
+### Travel and portals
+
+- `/worlds tp` and `spawn` lead to worlds, anchors, exact places, other players, beds and portals, look for a safe place, and hold up no tick for a chunk. `setspawn`, `anchor` and `check` go with them.
+- Limit, access, blacklist and entry fee count for teleports of the game and of other plugins as well. A fee goes back if nothing comes of the journey.
+- Portals are boxes, selected with a wand or SoulEdit, that take whoever enters to a destination, run a command or lead to another server, for a price and with a permission of their own.
+- Nether and End portals lead to the worlds that belong together by name, or as `/worlds netherportals link` says.
+- `[spawn]` says where players appear the first time, each time they join and after a death.
+
+### Inventories
+
+- Groups of worlds share inventory, ender chest, health, hunger, experience, effects, respawn point and last location, or some of them. Every world without a group has them for itself, also a new one. Each game mode can have a set of its own.
+- What a player has in other worlds is kept in the server's own file of the player, so that a crash neither loses nor doubles an item.
+- `/worlds inventories view`, `modify` and `give` work for players who are away as well. `bulkedit` empties or copies the sets of many players and can be undone for 24 hours.
+- The console names other plugins that exchange inventories too.
+
+### Changing over
+
+- `/worlds migrate multiverse` takes over worlds, anchors, portals, links, groups, settings and the inventories of all players of Multiverse 5 while everybody plays on. `--dry-run` shows it before. What does not come over is named with the reason in `import-report.txt`; the old files stay untouched.
+- `/worlds inventories playerdata import` gives players what they had in a world on another server.
+
+### With other plugins
+
+- Regions of SoulGuard, plots of SoulPlots and the history of SoulEdit go and come back with their world and are copied with it.
+- Other plugins can refuse what is about to happen to a world, hear what has become of it, and claim worlds of their own: [for developers](docs/for-developers.md).
+- Plugins can look up worlds, change their properties without writing over each other, and create, load, copy, make anew, delete and restore them. How work has ended they learn after a crash, too.
+- **SoulWorlds in a browser,** with [SoulPanel](https://github.com/hthoene/SoulPanel), as a draft: [pages](docs/for-operators.md#in-a-browser) for worlds, deleted worlds, portals, inventory groups and the settings, with the permissions of the commands.
+- Placeholders `%soulworlds_…%` for worlds and groups, also under Multiverse's names.

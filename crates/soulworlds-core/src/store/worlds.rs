@@ -158,6 +158,9 @@ fn lines(entry: &Entry) -> Vec<Line> {
     if let Some(identity) = entry.identity {
         lines.push(Line::new(&["identity"], identity.to_string()));
     }
+    if let Some(made) = entry.made.and_then(|made| i64::try_from(made).ok()) {
+        lines.push(Line::new(&["made"], made));
+    }
     if !entry.generator.is_empty() {
         lines.push(Line::new(&["generator"], &*entry.generator));
     }
@@ -185,8 +188,16 @@ fn line_of<T>(property: &Property<T>, of: &T, below: &[&str]) -> Line {
     let name = property.name();
     let mut path = below.to_vec();
     path.push(&name);
+    Line {
+        is_default: property.is_default(of),
+        ..Line::new(&path, value_of(property, of))
+    }
+}
+
+/// A property as it stands in a file.
+pub(super) fn value_of<T>(property: &Property<T>, of: &T) -> Value {
     let text = property.get(of);
-    let value = match property.form {
+    match property.form {
         Form::Text => text.into(),
         Form::Plain => {
             let whole = text.parse::<i64>().map(Value::from);
@@ -199,10 +210,6 @@ fn line_of<T>(property: &Property<T>, of: &T, below: &[&str]) -> Line {
             let values = text.split(',').filter(|value| !value.is_empty());
             values.collect::<Array>().into()
         }
-    };
-    Line {
-        is_default: property.is_default(of),
-        ..Line::new(&path, value)
     }
 }
 
@@ -486,6 +493,10 @@ impl Reader<'_> {
             "name" => text.and_then(one_line).map(|name| entry.name = name),
             "generator" => text.and_then(one_line).map(|name| entry.generator = name),
             "seed" => item.as_integer().map(|seed| entry.seed = Some(seed)),
+            "made" => item
+                .as_integer()
+                .and_then(|made| u64::try_from(made).ok())
+                .map(|made| entry.made = Some(made)),
             "structures" => item.as_bool().map(|has| entry.has_structures = has),
             "identity" => text
                 .and_then(Identity::parse)
@@ -501,6 +512,7 @@ impl Reader<'_> {
         if is_right.is_none() {
             let key = match name {
                 "seed" => "world.file.not-a-seed",
+                "made" => "world.file.not-a-time",
                 "structures" => "common.config.not-switch",
                 "identity" => "world.file.not-an-identity",
                 _ => "common.config.not-text",
@@ -571,7 +583,7 @@ impl Reader<'_> {
 }
 
 /// A value as somebody would type it: a list with commas between its values.
-fn typed(item: &Item) -> Option<String> {
+pub(super) fn typed(item: &Item) -> Option<String> {
     let one = |value: &Value| match value {
         Value::String(text) => Some(text.value().clone()),
         Value::Integer(number) => Some(number.value().to_string()),

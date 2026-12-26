@@ -35,6 +35,11 @@ fn read(text: &str, _: &Reader<'_>) -> Result<Read, Message> {
     Ok(Arc::new(ToRespawn((!is_self).then(|| text.into()))))
 }
 
+/// Where the one who goes respawns.
+pub fn own_respawn() -> Read {
+    Arc::new(ToRespawn(None))
+}
+
 impl Destination for ToRespawn {
     fn kind(&self) -> &'static str {
         "r"

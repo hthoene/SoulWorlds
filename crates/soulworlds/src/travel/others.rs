@@ -6,13 +6,15 @@ use soulkit::command::{OnlinePlayer, Sender};
 use soulkit::message::Tone;
 use soulkit_server::sdk::abi::events::teleport_cause;
 use soulkit_server::sdk::event::{Event as _, PlayerTeleportEvent};
-use soulkit_server::sdk::{Player, World};
+use soulkit_server::sdk::{Ctx, Player, World};
 use soulworlds_core::access;
 use soulworlds_core::destination::{Place, Target};
+use soulworlds_core::link::{self, Portal};
 use soulworlds_core::name::Key;
 use soulworlds_core::world::Environment;
 use std::sync::{Arc, PoisonError};
 
+use super::portals::leave_beside;
 use super::way::{Tally, Way};
 use super::{Journeys, may, world_of};
 
@@ -21,7 +23,14 @@ const AGAIN: Duration = Duration::from_secs(3);
 
 impl Journeys {
     /// Looks at somebody whom others send to another world.
-    pub fn sent_by_others(&self, event: &mut PlayerTeleportEvent<'_>) {
+    pub fn sent_by_others(&self, ctx: &Ctx<'_>, event: &mut PlayerTeleportEvent<'_>) {
+        self.look_at(event);
+        if event.is_cancelled() && event.cause() == teleport_cause::END_PORTAL {
+            leave_beside(ctx, event.player());
+        }
+    }
+
+    fn look_at(&self, event: &mut PlayerTeleportEvent<'_>) {
         let (from, to) = (event.from(), event.to());
         if World(from.world) == World(to.world) {
             return;
@@ -45,6 +54,19 @@ impl Journeys {
             cause,
             teleport_cause::NETHER_PORTAL | teleport_cause::END_PORTAL
         );
+        if let Some(last) = self.last_place(player, &key) {
+            event.set_cancelled(true);
+            return self.go_and_pay(player, last, is_portal);
+        }
+        let is_linked = cause == teleport_cause::NETHER_PORTAL
+            && view.has_links
+            && view.get(&from).is_some_and(|from| {
+                let way = link::way(&view, &from.entry, Portal::Nether);
+                matches!(way, link::Way::To(to) if to.entry.key == key)
+            });
+        if !is_linked && !view.settings.teleport.teleport_intercept {
+            return;
+        }
         let why = match access::terms(&view, &from, &key, &|node| may(player, node)) {
             Ok(terms) if terms.fee.is_some() => {
                 event.set_cancelled(true);
@@ -85,7 +107,10 @@ impl Journeys {
         };
         let asker = Sender::Player(player);
         let who = OnlinePlayer { id: player, name };
-        let way = Way::new(who, asker, Arc::new(Tally::new(self, asker, 1)));
+        let mut way = Way::new(who, asker, Arc::new(Tally::new(self, asker, 1)));
+        if is_portal {
+            way = way.through_portal();
+        }
         self.set_out(way, Target::at(place), true);
     }
 

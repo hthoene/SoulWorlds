@@ -62,6 +62,11 @@ impl Key {
         id(&text.to_ascii_lowercase()).map(|id| Self(id.into()))
     }
 
+    /// That of the main world.
+    pub fn main() -> Self {
+        Self("minecraft:overworld".into())
+    }
+
     /// The whole key.
     pub fn as_str(&self) -> &str {
         &self.0
@@ -178,6 +183,30 @@ pub fn without_colors(text: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// Whether a text fits a pattern in which `*` stands for anything, in any case.
+pub(crate) fn fits(pattern: &str, text: &str) -> bool {
+    let (pattern, text) = (pattern.as_bytes(), text.as_bytes());
+    // Where to go on if what the last star stands for was too short.
+    let (mut at, mut star) = ((0, 0), None);
+    while at.1 < text.len() {
+        match pattern.get(at.0) {
+            Some(b'*') => {
+                star = Some(at);
+                at.0 += 1;
+            }
+            Some(sign) if sign.eq_ignore_ascii_case(&text[at.1]) => at = (at.0 + 1, at.1 + 1),
+            _ => {
+                let Some(last) = &mut star else {
+                    return false;
+                };
+                last.1 += 1;
+                at = (last.0 + 1, last.1);
+            }
+        }
+    }
+    pattern[at.0..].iter().all(|&sign| sign == b'*')
 }
 
 #[cfg(test)]

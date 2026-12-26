@@ -1,6 +1,7 @@
 //! Who may come into a world, and for what.
 
 use soulkit::message::Message;
+use soulkit::price::Price;
 
 use super::kind::{Choice, Decimal, Form, Kind, List, OneWorld, Switch, Whole};
 use super::{Properties, properties};
@@ -21,8 +22,30 @@ pub enum Currency {
     Item(Box<str>),
 }
 
+impl Currency {
+    /// So much of it; `None` for nothing.
+    pub fn price(&self, amount: f64) -> Option<Price> {
+        if amount <= 0.0 {
+            return None;
+        }
+        Some(match self {
+            Self::Money => Price::Money(amount),
+            Self::Item(item) => Price::Items {
+                item: item.to_string(),
+                #[allow(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "it is above 0, and a cast to a smaller number stops at its limits"
+                )]
+                count: amount.ceil() as u32,
+            },
+        })
+    }
+}
+
+/// Reads a [`Currency`].
 #[derive(Clone, Copy, Debug)]
-struct AnyCurrency;
+pub(crate) struct AnyCurrency;
 
 impl Kind for AnyCurrency {
     type Value = Currency;

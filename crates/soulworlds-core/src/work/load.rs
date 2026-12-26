@@ -8,6 +8,7 @@ use super::{
     cannot_open,
 };
 use crate::name::Key;
+use crate::outside::{Deed, What, World};
 use crate::view::{Status, View};
 
 pub(super) const KIND: Kind = Kind {
@@ -51,6 +52,10 @@ impl Operation for Load {
         &self.key
     }
 
+    fn deed(&self, view: &View) -> Deed {
+        Deed::new(What::Load, World::of(view, self.key()))
+    }
+
     fn weight(&self) -> Weight {
         Weight::Opening
     }
@@ -60,7 +65,9 @@ impl Operation for Load {
             None => Err(unknown(self.name())),
             Some(Status::Unloaded(_)) => Ok(()),
             // Another plugin does that.
-            Some(Status::Closing(_)) => Err(Message::new("work.load.closing").arg(self.name())),
+            Some(Status::Closing(_) | Status::Leaving(_)) => {
+                Err(Message::new("work.load.closing").arg(self.name()))
+            }
             Some(Status::Opening | Status::Open(_)) => {
                 Err(Message::new("work.load.loaded").arg(self.name()))
             }

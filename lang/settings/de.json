@@ -1,0 +1,5 @@
+{
+  "soulworlds.settings.not-a-command": "Hier muss das erste Wort eines Befehls ohne den Schrägstrich stehen: kleine Buchstaben, Ziffern, _ und -, höchstens 32.",
+  "soulworlds.settings.not-an-id": "Hier muss die ID eines Gegenstands oder Blocks stehen, zum Beispiel \"minecraft:stone\".",
+  "soulworlds.settings.not-optional": "`%s` lässt sich nicht einschalten. Es gibt \"last_location\"."
+}

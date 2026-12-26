@@ -27,6 +27,8 @@ When goals collide, the higher one wins:
 
 Everything in the repository is in English: code, comments, documentation, texts for players, commit messages and branch names. Texts for players live in language files, so that an admin can change them or add a language.
 
+One exception: translations, as `lang/<language>.json` beside `en_us.json`. The file has the name of the language alone, `de.json`, which players from all its countries read; one with a country, `pt_br.json`, holds only what differs there. A language ships once somebody who speaks it has read it, whoever or whatever wrote it.
+
 ## Structure
 
 - **Layers:** core, commands, plugin. The core knows neither Soulshale nor threads nor clocks. The commands know the core. Only the plugin crate knows Soulshale, and it holds no logic that could be tested without a server.
@@ -198,3 +200,4 @@ similar_names = "allow"
 - **Tests on servers** start many worlds only in small steps and with limits for memory, processor and tasks.
 - **Releases:** `scripts/release.sh`, the same in all repositories; SoulKit has the original.
 - **The specification** (`docs/specification.md`) decides on behaviour. Whoever deviates changes it in the same commit.
+- **Changes to work on worlds** are tried with `scripts/trial_works.py`: each operation on real servers, and each cut off by killing the server. The package it builds has the command `/worldstrial`, which tells the state of all worlds and the longest tick, and is never given to others. `scripts/measure_works.py` then tells the longest tick of each operation, `scripts/measure_rest.py` what worlds cost that come and go, and `scripts/measure_import.py` how long players take who move over.

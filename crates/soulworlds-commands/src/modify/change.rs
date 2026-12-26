@@ -1,33 +1,16 @@
 //! `/worlds modify`: changes a property of a world.
 
 use soulkit::arguments;
-use soulkit::command::kind::{Choice, Rest};
-use soulkit::command::{Call, Caller, Failure, Fault, Kind, Offers, Optional, Required};
-use soulkit::message::{Message, Tone};
+use soulkit::command::kind::Rest;
+use soulkit::command::{Caller, Fault, Kind, Offers, Optional, Required};
+use soulkit::message::Message;
 use soulworlds_core::name::Key;
-use soulworlds_core::store;
 use soulworlds_core::view::World;
-use soulworlds_core::world::property::{self, Choice as Offered, Form, Properties, Property};
+use soulworlds_core::world::property::{self, Form, Properties, Property};
 
-use super::NODE;
-use crate::kind::{KnownWorld, world_of};
+use super::{ACTIONS, Action, NODE, ask, at_value, edit, needed};
+use crate::kind::{KnownWorld, offer_values, world_of};
 use crate::{Command, SoulWorlds, WORLDS, look};
-
-/// What to do with a property.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Action {
-    Set,
-    Add,
-    Remove,
-    Reset,
-}
-
-const ACTIONS: Choice<Action> = Choice(&[
-    (&["set"], Action::Set),
-    (&["add"], Action::Add),
-    (&["remove"], Action::Remove),
-    (&["reset"], Action::Reset),
-]);
 
 arguments! {
     struct Input for SoulWorlds {
@@ -45,40 +28,16 @@ pub const COMMAND: Command = Command::new(&["modify"], NODE, |given, call| {
         property,
         value,
     } = Input::read(given)?;
-    if call.own().view.is_closed {
-        return Err(store::closed().message().into());
-    }
     let world = world_of(call, world)?;
-    let value = match (action, value) {
-        (Action::Reset, None) => String::new(),
-        (Action::Reset, Some(value)) => {
-            return Err(at_value(call, &value, Message::new("common.surplus")));
-        }
-        (_, None) => return Err(Fault::end(Message::new("common.missing").arg("value")).into()),
-        (_, Some(value)) => value,
-    };
-    let apply = |to: &mut Properties| match action {
-        Action::Set => property.set(to, &value),
-        Action::Add => property.add(to, &value),
-        Action::Remove => property.remove(to, &value),
-        Action::Reset => {
-            property.reset(to);
-            Ok(())
-        }
-    };
+    let value = needed(call, action, value)?;
+    let apply = |to: &mut Properties| action.apply(property, to, &value);
     // A mistake touches nothing.
-    apply(&mut world.entry.properties.clone()).map_err(|why| at_value(call, &value, why))?;
-    let mut changed = None;
-    call.own().server.change(&mut |view| {
-        if !view.is_closed {
-            // The world may have another value by now, or be gone.
-            changed = view.edit(&world.entry.key, |entry| {
-                apply(&mut entry.properties).map(|()| look::value(property, entry))
-            });
-        }
-    });
-    let gone = || Message::new("kind.unknown-here").arg(&*world.entry.name);
-    let now = changed.ok_or_else(gone)??;
+    let mut tried = world.entry.properties.clone();
+    apply(&mut tried).map_err(|why| at_value(call, &value, why))?;
+    ask(call, &world, &property.name(), Some(&property.get(&tried)))?;
+    let now = edit(call, &world, |entry| {
+        apply(&mut entry.properties).map(|()| look::value(property, entry))
+    })?;
     Ok(Message::new("modify.change.done")
         .arg(property.name())
         .arg(&*world.entry.name)
@@ -88,16 +47,6 @@ pub const COMMAND: Command = Command::new(&["modify"], NODE, |given, call| {
 .within(&WORLDS)
 .text("modify.change")
 .takes(Input::PARAMS);
-
-/// Something wrong with the value, which stands at the end of the line.
-fn at_value(call: &Call<'_, SoulWorlds>, value: &str, what: Message) -> Failure {
-    let line = call.line().trim_end();
-    let end = line.trim_end_matches(['"', '\'']);
-    match end.strip_suffix(value) {
-        Some(before) if !value.is_empty() => Fault::new(before.len()..end.len(), what).into(),
-        _ => what.tone(Tone::Error).into(),
-    }
-}
 
 /// A property by its name.
 #[derive(Clone, Copy, Debug)]
@@ -142,7 +91,6 @@ impl Kind<SoulWorlds> for NewValue {
         let Some(property) = property.filter(|_| !is_reset) else {
             return;
         };
-        let view = &caller.own().view;
         if property.form == Form::List {
             offers.from(offers.typed.rfind(',').map_or(0, |comma| comma + 1));
         }
@@ -152,18 +100,7 @@ impl Kind<SoulWorlds> for NewValue {
             }
             return;
         }
-        for choice in property.choices() {
-            match choice {
-                Offered::Word(word) => offers.add(word),
-                Offered::World => view
-                    .worlds()
-                    .iter()
-                    .filter(|world| look::is_shown(world, caller))
-                    .for_each(|world| offers.add(&look::typed_name(view, world))),
-                // The server knows them, and nobody has asked for a list of them yet.
-                Offered::Being | Offered::Item => {}
-            }
-        }
+        offer_values(property, caller, offers);
     }
 
     fn explain(&self) -> Message {
@@ -240,6 +177,11 @@ mod tests {
             assert_eq!(told[0].replace('`', ""), why.replace('`', ""), "{line}");
             assert!(told[1].contains(place), "{line} {told:?}");
         }
+        let mut kept = Somebody::player(town.seen());
+        kept.plugins.refuse = vec!["property=pvp\n".into()];
+        let told = type_line(COMMANDS, "/worlds modify arena set pvp no", &kept, &english());
+        assert_eq!(told.lines, ["arena does not allow it: A match is on."]);
+        assert!(kept.plugins.heard()[0].1.ends_with("property=pvp\nvalue=false\n"));
         assert_eq!(town.entry("arena"), before);
         town.close();
         let anna = Somebody::player(town.seen());

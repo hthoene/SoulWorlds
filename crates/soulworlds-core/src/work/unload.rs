@@ -5,6 +5,7 @@ use soulkit::message::Message;
 use super::load::unknown;
 use super::{Did, Ending, Found, Kind, Loaded, Operation, Step, Until, Weight};
 use crate::name::Key;
+use crate::outside::{Deed, What, World};
 use crate::view::{Status, View, Why};
 
 pub(super) const KIND: Kind = Kind {
@@ -73,6 +74,10 @@ impl Operation for Unload {
         &self.key
     }
 
+    fn deed(&self, view: &View) -> Deed {
+        Deed::new(What::Unload, World::of(view, self.key()))
+    }
+
     fn weight(&self) -> Weight {
         Weight::Light
     }
@@ -85,6 +90,14 @@ impl Operation for Unload {
             Some(Status::Unloaded(_)) => Err(Message::new("work.unload.gone").arg(self.name())),
             Some(_) => Ok(()),
         }
+    }
+
+    fn stays_unloaded(&self) -> bool {
+        true
+    }
+
+    fn is_for_rest(&self) -> bool {
+        self.why == Why::Empty
     }
 
     fn next(&self, found: &Found) -> Step {
@@ -103,6 +116,8 @@ impl Operation for Unload {
         } else if self.people == People::Stay && !found.people.is_empty() {
             let refused = Message::new("work.unload.people").arg(self.name());
             Step::End(Ending::Failed(refused.arg(names())))
+        } else if found.is_needed {
+            Step::End(Ending::Failed(Message::new("work.unload.needed")))
         } else if !past.has(Did::Close) {
             Step::Close
         } else if found.people.is_empty() {

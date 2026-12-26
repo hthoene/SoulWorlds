@@ -6,9 +6,13 @@ mod worlds;
 use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};
+use soulkit::pos::{BlockBox, BlockPos};
 use soulkit::state::State;
-use soulworlds_core::view::Rule;
+use soulworlds_core::portal::{Portal, Portals};
+use soulworlds_core::view::{Rule, View};
 use worlds::{COUNT, key, number, view};
+
+const PLAYERS: i32 = 500;
 
 #[allow(clippy::expect_used, reason = "a benchmark may stop")]
 fn asking(c: &mut Criterion) {
@@ -50,5 +54,43 @@ fn changing(c: &mut Criterion) {
     });
 }
 
-criterion_group!(benches, asking, changing);
+/// A world with 1,000 portals, one in every third chunk both ways.
+fn with_portals() -> View {
+    let mut view = view();
+    let portals = (0..1000).map(|at| {
+        let [x, z] = [at % 32, at / 32].map(|at| (at - 16) * 48 + 14);
+        let area = BlockBox::new(BlockPos::new(x, 64, z), BlockPos::new(x + 3, 67, z));
+        Portal::new(&format!("p{at}"), key(500), area, &view)
+    });
+    let portals: Vec<_> = portals.collect();
+    view.change_portals(|all| *all = Portals::new(portals));
+    view.run_portals(true);
+    view
+}
+
+/// What a tick asks for 500 players who all run, spread over the portals, some of them through one.
+#[allow(clippy::expect_used, reason = "a benchmark may stop")]
+fn stepping(c: &mut Criterion) {
+    let state = State::new(with_portals());
+    // A step on foot, and one in fast flight.
+    for (what, far) in [("run", 0.28), ("fly_fast", 3.0)] {
+        let steps: Vec<_> = (0..PLAYERS)
+            .map(|at| {
+                let [x, z] = [at * 7919 % 1500 - 750, at * 6101 % 1500 - 750];
+                let from = [f64::from(x) + 0.9, 65.0, f64::from(z) + 0.9];
+                (from, [from[0] + far, 65.0, from[2] + far])
+            })
+            .collect();
+        c.bench_function(&format!("500_players_{what}"), |b| {
+            b.iter(|| {
+                let view = state.read();
+                let portals = view.portals_at(number(500)).expect("the portals");
+                let entered = |(from, to): &&(_, _)| portals.passed(*from, *to).is_some();
+                black_box(&steps).iter().filter(entered).count()
+            });
+        });
+    }
+}
+
+criterion_group!(benches, asking, changing, stepping);
 criterion_main!(benches);

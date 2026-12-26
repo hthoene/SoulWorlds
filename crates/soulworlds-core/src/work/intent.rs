@@ -1,96 +1,20 @@
 //! What has to be finished if the server dies, as files `work/<number>.toml`.
 
+use std::collections::HashMap;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use soulkit::files::Problem;
 use soulkit::folders::{self, Disk};
-use soulkit::message::Message;
-use toml_edit::{Array, DocumentMut, Item, Value};
 
+use super::order::Order;
 use super::place::Places;
 use super::{KINDS, Operation};
-use crate::name::Key;
-use crate::store::{entry_from_text, entry_to_text};
-use crate::world::{Entry, Identity};
+use crate::fields::{Fields, NotRead};
 
 /// The kind of operation.
 const OPERATION: &str = "operation";
-
-/// What stands in an intent.
-#[derive(Clone, Debug, Default)]
-pub struct Fields(DocumentMut);
-
-/// Why an intent cannot be read.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum NotRead {
-    /// It is no TOML, or no text at all.
-    Damaged,
-    /// This is missing or wrong.
-    Missing(&'static str),
-    /// Nobody here knows such an operation.
-    Unknown,
-}
-
-impl NotRead {
-    fn message(&self) -> Message {
-        match self {
-            Self::Damaged => Message::new("work.intent.damaged"),
-            Self::Missing(field) => Message::new("work.intent.missing").arg(*field),
-            Self::Unknown => Message::new("work.intent.unknown"),
-        }
-    }
-}
-
-impl Fields {
-    pub(super) fn put(&mut self, name: &str, text: &str) {
-        self.0[name] = Item::Value(text.into());
-    }
-
-    pub(super) fn put_numbers(&mut self, name: &str, numbers: &[f64]) {
-        let numbers: Array = numbers.iter().copied().collect();
-        self.0[name] = Item::Value(Value::Array(numbers));
-    }
-
-    /// A world with everything known about it, as `worlds.toml` has it.
-    pub(super) fn put_entry(&mut self, name: &str, entry: &Entry) {
-        self.put(name, &entry_to_text(entry));
-    }
-
-    pub(super) fn text(&self, name: &'static str) -> Result<&str, NotRead> {
-        let text = self.0.get(name).and_then(Item::as_str);
-        text.ok_or(NotRead::Missing(name))
-    }
-
-    pub(super) fn key(&self, name: &'static str) -> Result<Key, NotRead> {
-        Key::parse(self.text(name)?).ok_or(NotRead::Missing(name))
-    }
-
-    /// `None` if there is none.
-    pub(super) fn identity(&self, name: &'static str) -> Result<Option<Identity>, NotRead> {
-        if !self.0.contains_key(name) {
-            return Ok(None);
-        }
-        let identity = Identity::parse(self.text(name)?);
-        identity.map(Some).ok_or(NotRead::Missing(name))
-    }
-
-    /// `None` if there are none.
-    pub(super) fn numbers(&self, name: &'static str) -> Result<Option<Vec<f64>>, NotRead> {
-        let Some(item) = self.0.get(name) else {
-            return Ok(None);
-        };
-        let numbers = item.as_array().and_then(|numbers| {
-            let numbers = numbers.iter().map(Value::as_float);
-            numbers.collect::<Option<Vec<_>>>()
-        });
-        numbers.map(Some).ok_or(NotRead::Missing(name))
-    }
-
-    pub(super) fn entry(&self, name: &'static str) -> Result<Entry, NotRead> {
-        entry_from_text(self.text(name)?).map_err(|_| NotRead::Missing(name))
-    }
-}
 
 fn file(places: &Places, number: u64) -> PathBuf {
     places.work().join(format!("{number}.toml"))
@@ -102,11 +26,15 @@ pub(super) fn write(
     places: &Places,
     number: u64,
     operation: &dyn Operation,
+    order: Option<&Order>,
 ) -> io::Result<()> {
     let mut fields = Fields::default();
     fields.put(OPERATION, operation.kind().word);
+    if let Some(order) = order {
+        order.write(&mut fields);
+    }
     operation.write(&mut fields);
-    let text = fields.0.to_string();
+    let text = fields.to_string();
     folders::write(disk, &file(places, number), text.as_bytes())
 }
 
@@ -124,6 +52,8 @@ pub(super) fn strike(disk: &dyn Disk, places: &Places, number: u64) -> io::Resul
 pub struct Left {
     /// The operations to go on with, by the numbers of their intents, oldest first.
     pub operations: Vec<(u64, Box<dyn Operation>)>,
+    /// Those of them that somebody has ordered, by the same numbers.
+    pub orders: HashMap<u64, Arc<Order>>,
     /// What cannot be read. It is put aside, and no folder is touched because of it.
     pub problems: Vec<Problem>,
     /// The first number that is free.
@@ -174,7 +104,11 @@ pub fn left(disk: &dyn Disk, places: &Places) -> Left {
             // It may be better at the next start, so it stays.
             Err(error) => left.problems.push(problem(&path, &error)),
             Ok(text) => match read(&text) {
-                Ok(operation) => left.operations.push((number, operation)),
+                Ok((operation, order)) => {
+                    left.operations.push((number, operation));
+                    let order = order.map(|order| (number, Arc::new(order)));
+                    left.orders.extend(order);
+                }
                 Err(why) => {
                     let name = path.display().to_string();
                     left.problems.push(Problem::of(name, why.message()));
@@ -197,13 +131,13 @@ fn number(name: &str, end: &str) -> Option<u64> {
     is_number.then(|| number.parse().ok()).flatten()
 }
 
-fn read(text: &[u8]) -> Result<Box<dyn Operation>, NotRead> {
+fn read(text: &[u8]) -> Result<(Box<dyn Operation>, Option<Order>), NotRead> {
     let text = str::from_utf8(text).map_err(|_| NotRead::Damaged)?;
-    let fields = Fields(text.parse().map_err(|_| NotRead::Damaged)?);
+    let fields = Fields::read(text)?;
     let word = fields.text(OPERATION)?;
     let kind = KINDS.iter().find(|kind| kind.word == word);
     let read = kind.and_then(|kind| kind.read).ok_or(NotRead::Unknown)?;
-    read(&fields)
+    Ok((read(&fields)?, Order::read(&fields)))
 }
 
 fn put_aside(disk: &dyn Disk, path: &Path) -> Option<Problem> {
@@ -222,7 +156,7 @@ mod tests {
     use super::super::{Create, Spawn};
     use super::*;
     use crate::name::new_world;
-    use crate::world::Environment;
+    use crate::world::{Entry, Environment};
 
     fn places() -> Places {
         Places {
@@ -240,17 +174,25 @@ mod tests {
         entry.meta.set("a", "b \"\"\" \\ \n c").unwrap();
         let spawn = Spawn {
             at: [0.5, -64.0, 1e6],
+            pitch: -30.5,
             yaw: 0.1,
         };
         let create = Create::new(entry, i64::MIN).spawn(Some(spawn));
         let tree = Tree::new();
-        write(&tree, &places(), 7, &create).unwrap();
+        let order = Order {
+            id: 9,
+            plugin: "panel".into(),
+            work: "create".into(),
+            world: "sky_Arena".into(),
+        };
+        write(&tree, &places(), 7, &create, Some(&order)).unwrap();
         let left = left(&tree, &places());
         assert!(left.problems.is_empty() && left.next == 8);
         let [(7, read)] = &left.operations[..] else {
             panic!("{left:?}");
         };
         assert_eq!(format!("{read:?}"), format!("{create:?}"));
+        assert_eq!(*left.orders[&7], order);
         strike(&tree, &places(), 7).unwrap();
         strike(&tree, &places(), 7).unwrap();
         assert!(tree.below(places().work()).is_empty());

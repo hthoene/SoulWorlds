@@ -6,14 +6,19 @@ use soulkit::files::Problem;
 use soulkit::message::Message;
 use soulworlds_core::store::{Change, What};
 
-use super::after_restart;
 use crate::{Command, SoulWorlds, WORLDS};
 
 /// How many worlds that have changed are named.
 const MOST: usize = 20;
 
-pub const COMMAND: Command = Command::new(&["reload"], "soulworlds.core.reload", |_, _| {
-    Ok(Outcome::later(|caller: &dyn Caller<SoulWorlds>| {
+pub const COMMAND: Command =
+    Command::new(&["reload"], "soulworlds.core.reload", |_, _| Ok(reload()))
+        .within(&WORLDS)
+        .text("admin.reload");
+
+/// Reads all of it again and says what has changed.
+pub fn reload() -> Outcome<SoulWorlds> {
+    Outcome::later(|caller: &dyn Caller<SoulWorlds>| {
         let renewed = caller.own().files.reload();
         let texts = if renewed.settings.iter().all(Problem::is_notice) {
             caller.reload_texts()
@@ -27,14 +32,9 @@ pub const COMMAND: Command = Command::new(&["reload"], "soulworlds.core.reload",
             let more = renewed.changes.len() - MOST;
             lines.push(Message::new("admin.reload.more").arg(more));
         }
-        if !renewed.at_start.is_empty() {
-            lines.push(after_restart(&renewed.at_start));
-        }
         Ok(lines.into())
-    }))
-})
-.within(&WORLDS)
-.text("admin.reload");
+    })
+}
 
 fn told(change: &Change) -> Message {
     let line = |key| Message::new(key).arg(&*change.name);
@@ -72,17 +72,17 @@ mod tests {
             reload(),
             [
                 done,
+                "config.toml: These count after the next start of the server: commands.short-names",
                 "worlds.toml:4: worlds.a.hunger: Must be true or false.",
                 "a has changed: pvp.",
                 "b is no longer there.",
-                "Only after a restart: commands.short-names",
             ]
         );
 
         write("worlds.toml", "[worlds.a\n");
         write("config.toml", "commands.short-names = 1\n");
         let told = reload();
-        assert_eq!(told.len(), 5, "{told:?}");
+        assert_eq!(told.len(), 4, "{told:?}");
         assert!(told[0].starts_with("The settings have errors"), "{told:?}");
         assert!(told[2].starts_with("worlds.toml:1: ") && told[3].contains("versions"), "{told:?}");
 

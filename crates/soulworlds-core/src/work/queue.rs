@@ -56,12 +56,12 @@ impl Busy {
 #[derive(Debug)]
 pub struct Queue<T> {
     waiting: VecDeque<Waiting<T>>,
-    running: Vec<(Key, Weight)>,
+    running: Vec<(Vec<Key>, Weight)>,
 }
 
 #[derive(Debug)]
 struct Waiting<T> {
-    key: Key,
+    keys: Vec<Key>,
     weight: Weight,
     turns: Turns,
     what: T,
@@ -77,9 +77,15 @@ impl<T> Default for Queue<T> {
 }
 
 impl<T> Queue<T> {
-    /// Takes an operation and its world.
-    pub fn add(&mut self, key: Key, weight: Weight, turns: Turns, what: T) -> Result<(), Busy> {
-        if self.has(&key) {
+    /// Takes an operation and its worlds, of which the first stands for it.
+    pub fn add(
+        &mut self,
+        keys: Vec<Key>,
+        weight: Weight,
+        turns: Turns,
+        what: T,
+    ) -> Result<(), Busy> {
+        if keys.iter().any(|key| self.has(key)) {
             return Err(Busy::Taken);
         }
         if self.waiting.len() >= MOST {
@@ -92,7 +98,7 @@ impl<T> Queue<T> {
             Turns::AtLast => self.waiting.len(),
         };
         let one = Waiting {
-            key,
+            keys,
             weight,
             turns,
             what,
@@ -113,7 +119,7 @@ impl<T> Queue<T> {
             may
         })?;
         let one = self.waiting.remove(at)?;
-        self.running.push((one.key, one.weight));
+        self.running.push((one.keys, one.weight));
         Some(one.what)
     }
 
@@ -134,15 +140,16 @@ impl<T> Queue<T> {
         }
     }
 
-    /// The operation on this world has ended.
+    /// The operation this world stands for has ended.
     pub fn over(&mut self, key: &Key) {
-        self.running.retain(|(own, _)| own != key);
+        self.running.retain(|(own, _)| own.first() != Some(key));
     }
 
     /// Whether an operation has this world.
     pub fn has(&self, key: &Key) -> bool {
-        let mut waiting = self.waiting.iter().map(|one| &one.key);
-        self.running.iter().any(|(own, _)| own == key) || waiting.any(|own| own == key)
+        let waiting = self.waiting.iter().map(|one| &one.keys);
+        let running = self.running.iter().map(|(own, _)| own);
+        running.chain(waiting).any(|own| own.contains(key))
     }
 
     /// Whether nothing waits and nothing runs.
@@ -160,7 +167,7 @@ mod tests {
     }
 
     fn add(queue: &mut Queue<&'static str>, name: &'static str, weight: Weight) {
-        let added = queue.add(key(name), weight, Turns::Asked, name);
+        let added = queue.add(vec![key(name)], weight, Turns::Asked, name);
         assert_eq!(added, Ok(()));
     }
 
@@ -172,7 +179,7 @@ mod tests {
         add(&mut queue, "c", Weight::Heavy);
         add(&mut queue, "d", Weight::Creating);
         add(&mut queue, "e", Weight::Light);
-        let taken = queue.add(key("b"), Weight::Light, Turns::Asked, "b");
+        let taken = queue.add(vec![key("x"), key("b")], Weight::Light, Turns::Asked, "b");
         assert_eq!(taken, Err(Busy::Taken));
 
         assert_eq!(queue.begin(1), Some("a"));
@@ -198,7 +205,7 @@ mod tests {
     fn worlds_of_the_start_come_after_those_somebody_waits_for() {
         let mut queue = Queue::default();
         for name in ["a", "b", "c"] {
-            let added = queue.add(key(name), Weight::Opening, Turns::AtLast, name);
+            let added = queue.add(vec![key(name)], Weight::Opening, Turns::AtLast, name);
             assert_eq!(added, Ok(()));
         }
         assert_eq!((queue.begin(1), queue.begin(1)), (Some("a"), Some("b")));
@@ -216,9 +223,12 @@ mod tests {
         let mut queue = Queue::default();
         for number in 0..MOST {
             let key = key(&format!("w{number}"));
-            assert_eq!(queue.add(key, Weight::Heavy, Turns::Asked, ()), Ok(()));
+            assert_eq!(
+                queue.add(vec![key], Weight::Heavy, Turns::Asked, ()),
+                Ok(())
+            );
         }
-        let more = queue.add(key("more"), Weight::Heavy, Turns::Asked, ());
+        let more = queue.add(vec![key("more")], Weight::Heavy, Turns::Asked, ());
         assert_eq!(more, Err(Busy::Full));
     }
 }

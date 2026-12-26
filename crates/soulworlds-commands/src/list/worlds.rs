@@ -30,7 +30,7 @@ pub const COMMAND: Command = Command::new(&["list"], "soulworlds.core.list.world
             let info = format!("/worlds info {}", look::typed_name(view, world));
             shown = shown.tone(Tone::Accent).click(Click::Run(info));
         }
-        let mut parts = vec![shown, Message::new(kind(world))];
+        let mut parts = vec![shown, Message::new(look::kind(entry.environment))];
         if !world.is_open() {
             parts.push(look::status(&world.status));
         }
@@ -56,17 +56,6 @@ pub const COMMAND: Command = Command::new(&["list"], "soulworlds.core.list.world
 .within(&WORLDS)
 .text("list.worlds")
 .takes(Input::PARAMS);
-
-/// What kind of world it is.
-fn kind(world: &World) -> &'static str {
-    use soulworlds_core::world::Environment;
-
-    match world.entry.environment {
-        Environment::Normal => "list.environment.normal",
-        Environment::Nether => "list.environment.nether",
-        Environment::End => "list.environment.end",
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -99,6 +88,15 @@ mod tests {
         assert_eq!(typed("/worlds list --filter x", &anna), ["Nothing fits “x”."]);
         let ben = Somebody::player(town.seen()).without("soulworlds.core.modify");
         assert_eq!(typed("/worlds list", &ben).len(), 3);
+        town.configure("world.enforce-access", "true");
+        let ben = Somebody::player(town.seen())
+            .without("soulworlds.core.modify")
+            .without("soulworlds.access.arena");
+        assert_eq!(typed("/worlds list", &ben).len(), 2);
+        town.configure("world.enforce-access", "false");
+        town.claim("plots", "ar*");
+        let anna = Somebody::player(town.seen());
+        assert_eq!(typed("/worlds list", &anna).len(), 3);
     }
 
     #[test]

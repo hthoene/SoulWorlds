@@ -1,0 +1,11 @@
+{
+  "soulworlds.players.damaged": "What SoulWorlds keeps with the player %s cannot be read. It is set aside as `%s` in their data, and they begin anew.",
+  "soulworlds.players.destination": "`%s` leads nowhere: %s",
+  "soulworlds.players.first": "From now on each world outside the main one has its own inventory, health and experience. Which worlds share them stands in `groups.toml`; `parts.inventories` switches it off.",
+  "soulworlds.players.no-destination-place": "There is no safe place at %s.",
+  "soulworlds.players.no-respawn-world": "Players come back in %s who die in %s, but that world is not loaded. The server decides where they go.",
+  "soulworlds.players.not-changed": "The inventory of %s could not be changed for %s. They keep what they carry, and it is tried again at their next change of world.",
+  "soulworlds.players.other-plugin": "%s may exchange inventories between worlds as well, and items would be lost. Switch it off there, or here with `parts.inventories`.",
+  "soulworlds.players.unread-items": "%s has %s items in %s that the server does not know now. They stay in their data and come back once it does.",
+  "soulworlds.players.unread-shares": "What %s has of %s in %s cannot be read. It stays in their data as it is, and they begin with an empty one."
+}

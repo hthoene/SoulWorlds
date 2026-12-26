@@ -20,7 +20,7 @@ use crate::kind::AnyWorld;
 pub struct AnyDestination;
 
 /// Reads something with the worlds and anchors as they are now.
-fn reading<T>(
+pub fn reading<T>(
     caller: &dyn Caller<SoulWorlds>,
     read: impl FnOnce(&Reader<'_>) -> Result<T, Message>,
 ) -> Result<T, Message> {
@@ -59,10 +59,13 @@ impl Kind<SoulWorlds> for AnyDestination {
         }
         let anchors = view.anchors.all().iter();
         let anchors: Vec<_> = anchors.map(|anchor| anchor.name.to_string()).collect();
+        let portals = view.portals().all().iter();
+        let portals: Vec<_> = portals.map(|portal| portal.name.to_string()).collect();
         let players: Vec<_> = visible(caller).into_iter().map(|one| one.name).collect();
         let offer = Offer {
             worlds: &worlds,
             anchors: &anchors,
+            portals: &portals,
             players: &players,
             here: caller.position().map(|at| [at.x, at.y, at.z]),
         };

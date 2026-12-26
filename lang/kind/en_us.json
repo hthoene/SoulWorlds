@@ -2,7 +2,10 @@
   "soulworlds.kind.filter": "a part of the text, or a regular expression",
   "soulworlds.kind.filter.nothing": "Nothing fits “%s”.",
   "soulworlds.kind.filter.too-long": "At most %s characters.",
+  "soulworlds.kind.named-by": "This names it already and means it now: %s.",
   "soulworlds.kind.no-world": "There is no world %s.",
+  "soulworlds.kind.portal": "the portal %s",
   "soulworlds.kind.unknown-here": "SoulWorlds does not know the world %s.",
-  "soulworlds.kind.world": "the name, key or alias of a world"
+  "soulworlds.kind.world": "the name, key or alias of a world",
+  "soulworlds.kind.worlds": "worlds with commas between them, or * for all that are loaded"
 }

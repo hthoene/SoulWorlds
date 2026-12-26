@@ -4,10 +4,11 @@ use std::io;
 
 use soulkit::message::Message;
 
-use super::intent::{Fields, NotRead};
 use super::load::unknown;
 use super::{Around, Ending, Found, Kind, Operation, People, Step, Unload, Weight, removed};
+use crate::fields::{Fields, NotRead};
 use crate::name::Key;
+use crate::outside::{Deed, What, World};
 use crate::view::View;
 
 pub(super) const KIND: Kind = Kind {
@@ -56,6 +57,10 @@ impl Operation for Remove {
 
     fn key(&self) -> &Key {
         self.unload.key()
+    }
+
+    fn deed(&self, view: &View) -> Deed {
+        Deed::new(What::Remove, World::of(view, self.key()))
     }
 
     fn weight(&self) -> Weight {

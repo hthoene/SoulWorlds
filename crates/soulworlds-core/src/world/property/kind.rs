@@ -3,6 +3,7 @@
 use std::fmt::Display;
 use std::str::FromStr;
 
+use soulkit::config::Shape;
 use soulkit::message::Message;
 
 use crate::name::{Key, id};
@@ -39,7 +40,7 @@ pub enum Choice {
 }
 
 /// What a property may be.
-pub(super) trait Kind {
+pub(crate) trait Kind {
     type Value: PartialEq;
     const FORM: Form;
 
@@ -51,21 +52,30 @@ pub(super) trait Kind {
     fn choices(&self) -> Vec<Choice> {
         Vec::new()
     }
+    /// What [`Self::read`] takes, for programs that show it and let somebody change it. What only
+    /// `read` knows is [`Shape::Checked`].
+    fn shape(&self) -> Shape {
+        Shape::Checked
+    }
+    /// What means "none" besides that.
+    fn none(&self) -> Option<&'static str> {
+        None
+    }
 }
 
 /// The form of a kind.
-pub(super) const fn form<K: Kind>(_: &K) -> Form {
+pub(crate) const fn form<K: Kind>(_: &K) -> Form {
     K::FORM
 }
 
 /// Whether two values are the same.
-pub(super) fn is_same<T: PartialEq>(one: &T, other: &T) -> bool {
+pub(crate) fn is_same<T: PartialEq>(one: &T, other: &T) -> bool {
     one == other
 }
 
 /// `true` or `false`.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Switch;
+pub(crate) struct Switch;
 
 impl Kind for Switch {
     type Value = bool;
@@ -89,11 +99,15 @@ impl Kind for Switch {
     fn choices(&self) -> Vec<Choice> {
         vec![Choice::Word("true"), Choice::Word("false")]
     }
+
+    fn shape(&self) -> Shape {
+        Shape::Switch
+    }
 }
 
 /// A whole number between two others, both included.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Whole<T>(pub T, pub T);
+pub(crate) struct Whole<T>(pub T, pub T);
 
 impl<T: Copy + PartialOrd + Display + FromStr> Kind for Whole<T> {
     type Value = T;
@@ -112,11 +126,50 @@ impl<T: Copy + PartialOrd + Display + FromStr> Kind for Whole<T> {
     fn write(&self, value: &T) -> String {
         value.to_string()
     }
+
+    fn shape(&self) -> Shape {
+        let end = |end: &T| end.to_string().parse();
+        match (end(&self.0), end(&self.1)) {
+            (Ok(from), Ok(to)) => Shape::whole(from, to),
+            _ => Shape::Checked,
+        }
+    }
+}
+
+/// A number of chunks the server takes as a distance, or 0 for its own.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Distance;
+
+impl Kind for Distance {
+    type Value = u8;
+    const FORM: Form = Form::Plain;
+
+    fn read(&self, text: &str) -> Result<u8, Message> {
+        let own = (text == "0").then_some(0);
+        let far = || Whole(2, 32).read(text);
+        own.map_or_else(far, Ok).map_err(|_| {
+            Message::new("world.property.not-a-distance")
+                .arg("2")
+                .arg("32")
+        })
+    }
+
+    fn write(&self, value: &u8) -> String {
+        value.to_string()
+    }
+
+    fn shape(&self) -> Shape {
+        Shape::whole(2, 32)
+    }
+
+    fn none(&self) -> Option<&'static str> {
+        Some("0")
+    }
 }
 
 /// A number between two others, both included.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Decimal(pub f64, pub f64);
+pub(crate) struct Decimal(pub f64, pub f64);
 
 impl Kind for Decimal {
     type Value = f64;
@@ -135,11 +188,15 @@ impl Kind for Decimal {
     fn write(&self, value: &f64) -> String {
         value.to_string()
     }
+
+    fn shape(&self) -> Shape {
+        Shape::decimal(self.0, self.1)
+    }
 }
 
 /// One of some words. Several may stand for the same; the first of them is written.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct OneOf<T: 'static>(pub &'static [(&'static str, T)]);
+pub(crate) struct OneOf<T: 'static>(pub &'static [(&'static str, T)]);
 
 impl<T: Copy + PartialEq> OneOf<T> {
     fn words(&self) -> impl Iterator<Item = &'static str> {
@@ -174,11 +231,15 @@ impl<T: Copy + PartialEq> Kind for OneOf<T> {
     fn choices(&self) -> Vec<Choice> {
         self.words().map(Choice::Word).collect()
     }
+
+    fn shape(&self) -> Shape {
+        Shape::words(self.words())
+    }
 }
 
 /// Any text on one line.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Line;
+pub(crate) struct Line;
 
 impl Kind for Line {
     type Value = Box<str>;
@@ -194,11 +255,15 @@ impl Kind for Line {
     fn write(&self, value: &Box<str>) -> String {
         value.to_string()
     }
+
+    fn shape(&self) -> Shape {
+        Shape::text(0, Some(LONGEST))
+    }
 }
 
 /// Another kind, or [`UNSET`].
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Unset<K>(pub K);
+pub(crate) struct Unset<K>(pub K);
 
 impl<K: Kind> Kind for Unset<K> {
     type Value = Option<K::Value>;
@@ -221,11 +286,19 @@ impl<K: Kind> Kind for Unset<K> {
         choices.push(Choice::Word(UNSET));
         choices
     }
+
+    fn shape(&self) -> Shape {
+        self.0.shape()
+    }
+
+    fn none(&self) -> Option<&'static str> {
+        Some(UNSET)
+    }
 }
 
 /// The name or key of a world, which need not exist.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct OneWorld;
+pub(crate) struct OneWorld;
 
 impl Kind for OneWorld {
     type Value = Box<str>;
@@ -248,7 +321,7 @@ impl Kind for OneWorld {
 
 /// A kind of beings, such as `minecraft:zombie`.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct OneBeing;
+pub(crate) struct OneBeing;
 
 impl Kind for OneBeing {
     type Value = Box<str>;
@@ -266,11 +339,15 @@ impl Kind for OneBeing {
     fn choices(&self) -> Vec<Choice> {
         vec![Choice::Being]
     }
+
+    fn shape(&self) -> Shape {
+        Shape::Id
+    }
 }
 
 /// Another kind, or nothing at all.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct OrNothing<K>(pub K);
+pub(crate) struct OrNothing<K>(pub K);
 
 impl<K: Kind<Value = Box<str>>> Kind for OrNothing<K> {
     type Value = Box<str>;
@@ -294,7 +371,7 @@ impl<K: Kind<Value = Box<str>>> Kind for OrNothing<K> {
 
 /// Values of a kind with commas between them, each once, at most so many.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct List<K>(pub K, pub usize);
+pub(crate) struct List<K>(pub K, pub usize);
 
 impl<K: Kind<Value = Box<str>>> Kind for List<K> {
     type Value = Box<[Box<str>]>;
@@ -321,6 +398,10 @@ impl<K: Kind<Value = Box<str>>> Kind for List<K> {
     fn choices(&self) -> Vec<Choice> {
         self.0.choices()
     }
+
+    fn shape(&self) -> Shape {
+        Shape::list(self.0.shape(), self.1)
+    }
 }
 
 /// A number the server has as well.
@@ -337,7 +418,7 @@ pub enum Rate {
 
 /// Reads and writes a [`Rate`].
 #[derive(Clone, Copy, Debug)]
-pub(super) struct AnyRate;
+pub(crate) struct AnyRate;
 
 impl Kind for AnyRate {
     type Value = Rate;

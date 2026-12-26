@@ -1,6 +1,6 @@
 //! When a world is loaded, and how much of it.
 
-use super::kind::{OneOf, Switch, Whole};
+use super::kind::{Distance, OneOf, Switch, Whole};
 use super::{Properties, properties};
 
 /// Whether somebody who wants to go to a world loads it.
@@ -35,8 +35,8 @@ properties! {
         /// Kept as it is, without effect: the game holds no chunks at the spawn any more.
         keep_spawn_in_memory: bool = true => Switch,
         /// How many chunks far players see. 0: as the server says.
-        view_distance: u8 = 0 => Whole(0, 32),
+        view_distance: u8 = 0 => Distance,
         /// How many chunks around players are alive. 0: as the server says.
-        simulation_distance: u8 = 0 => Whole(0, 32),
+        simulation_distance: u8 = 0 => Distance,
     }
 }

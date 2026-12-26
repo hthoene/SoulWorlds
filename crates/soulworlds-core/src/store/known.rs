@@ -13,9 +13,15 @@ use soulkit::folders::{Disk as _, RealDisk};
 use soulkit::message::Message;
 use soulkit::state::{Follow, State};
 
-use super::anchors::AnchorsFile;
+use super::names::{Kept, NamesFile};
 use super::worlds::{Change, FILE, Found, differences, read, told};
 use super::{versions, worlds};
+use crate::anchor::Anchor;
+use crate::group::Group;
+use crate::link::Link;
+use crate::name::Key;
+use crate::named::All;
+use crate::portal::Portal;
 use crate::settings::{self, Settings};
 use crate::view::View;
 use crate::world::Entry;
@@ -39,13 +45,18 @@ use crate::world::Entry;
 /// ```
 #[derive(Debug)]
 pub struct Known<F> {
+    folder: PathBuf,
     state: State<View>,
     follow: F,
-    settings: Current<Settings>,
-    /// The settings the plugin has started with.
-    at_start: Arc<Settings>,
+    settings: Arc<Current<Settings>>,
+    /// One at a time keeps the last versions of the settings.
+    keeping: Mutex<()>,
     file: Mutex<WorldsFile>,
-    anchors: Mutex<AnchorsFile>,
+    written: Mutex<Written>,
+    anchors: Mutex<NamesFile<Anchor>>,
+    links: Mutex<NamesFile<Link>>,
+    portals: Mutex<NamesFile<Portal>>,
+    groups: Mutex<NamesFile<Group>>,
 }
 
 /// What commands do with the files. All of it touches files, so it belongs into the background.
@@ -53,9 +64,19 @@ pub trait Files: Send + Sync {
     /// Reads settings and worlds again. A file with mistakes changes nothing.
     fn reload(&self) -> Renewed;
 
+    /// The settings as they stand in the file. Those that wait for a restart are not in force yet.
+    /// Touches no files.
+    fn stored(&self) -> Arc<Settings>;
+
     /// Sets a setting in the file and in force, typed as in the file or without its quotes and
     /// brackets. Answers the value as it stands there now.
     fn configure(&self, key: &str, typed: &str) -> Result<Configured, Vec<Problem>>;
+
+    /// Changes several settings at once. Answers those that count only after a restart.
+    fn settle(
+        &self,
+        edit: &mut dyn FnMut(&Settings) -> Settings,
+    ) -> Result<Vec<String>, Vec<Problem>>;
 }
 
 /// What reading the files again has led to.
@@ -63,12 +84,10 @@ pub trait Files: Send + Sync {
 pub struct Renewed {
     /// What is wrong with the settings.
     pub settings: Vec<Problem>,
-    /// What is wrong with the worlds and with the anchors.
+    /// What is wrong with the worlds, the anchors, the links, the portals and the groups.
     pub worlds: Vec<Problem>,
     /// What is different about worlds.
     pub changes: Vec<Change>,
-    /// Settings that count only after a restart.
-    pub at_start: Vec<String>,
 }
 
 /// A setting that has been set.
@@ -78,6 +97,22 @@ pub struct Configured {
     pub value: String,
     /// Whether it counts only after a restart.
     pub is_at_start: bool,
+}
+
+/// What was last written into `worlds.toml` or read from it.
+#[derive(Clone, Debug, Default)]
+pub struct Written {
+    /// The worlds as they stand there.
+    pub entries: Vec<Arc<Entry>>,
+    /// Why the last attempt to write it has failed.
+    pub problem: Option<String>,
+}
+
+impl Written {
+    /// The world with this key.
+    pub fn get(&self, key: &Key) -> Option<&Arc<Entry>> {
+        self.entries.iter().find(|entry| entry.key == *key)
+    }
 }
 
 /// `worlds.toml` and what is known to stand in it.
@@ -94,13 +129,17 @@ impl<F: Follow<View>> Known<F> {
     /// [closed](View::is_closed) and the file stays as it is. Touches files.
     pub fn open(folder: PathBuf, follow: F) -> (Self, Vec<Problem>) {
         let (settings, mut problems) = Current::open(folder.join(settings::FILE));
-        let mut anchors = AnchorsFile::new(folder.clone());
+        let mut anchors = NamesFile::new(folder.clone());
+        let mut links = NamesFile::new(folder.clone());
+        let mut portals = NamesFile::new(folder.clone());
+        let mut groups = NamesFile::new(folder.clone());
         let mut file = WorldsFile {
             folder,
             saved: Vec::new(),
             is_damaged: false,
         };
         let mut view = View::new(settings.get(), Vec::new());
+        view.has_links = view.settings.parts.netherportals;
         match file.read() {
             Ok(found) => {
                 problems.extend(found.problems);
@@ -115,13 +154,33 @@ impl<F: Follow<View>> Known<F> {
         let (found, wrong) = anchors.read();
         view.anchors = found;
         problems.extend(wrong);
+        let (found, wrong) = links.read();
+        view.links = found;
+        problems.extend(wrong);
+        let (found, wrong) = portals.read();
+        view.change_portals(|all| *all = found);
+        view.run_portals(view.settings.parts.portals);
+        problems.extend(wrong);
+        let (found, wrong) = groups.read();
+        view.change_groups(|all| *all = found);
+        view.has_inventories = view.settings.parts.inventories;
+        problems.extend(wrong);
+        let written = Written {
+            entries: file.saved.clone(),
+            problem: None,
+        };
         let known = Self {
+            folder: file.folder.clone(),
             state: State::new(view),
             follow,
-            at_start: settings.get(),
-            settings,
+            settings: Arc::new(settings),
+            keeping: Mutex::default(),
             file: Mutex::new(file),
+            written: Mutex::new(written),
             anchors: Mutex::new(anchors),
+            links: Mutex::new(links),
+            portals: Mutex::new(portals),
+            groups: Mutex::new(groups),
         };
         (known, problems)
     }
@@ -151,55 +210,116 @@ impl<F: Follow<View>> Known<F> {
         }
     }
 
+    /// The view with all changes, also one that does not count yet because another thread is still busy
+    /// with what happens around it.
+    fn newest(&self) -> View {
+        // An error changes nothing.
+        let kept = self.state.change(&self.follow, |now| {
+            Err::<(View, Infallible), _>(now.clone())
+        });
+        match kept {
+            Err(view) => view,
+            Ok(never) => match never {},
+        }
+    }
+
     /// What happens around a change.
     pub const fn follow(&self) -> &F {
         &self.follow
     }
 
-    /// Writes what has changed about worlds into `worlds.toml` and about anchors into
-    /// `anchors.toml`, and nothing if nothing has. When
+    /// Writes what has changed into the files, and nothing if nothing has. When
     /// this returns, it is on the disk. A damaged file stays as it is, which is an error if there
     /// was something to write. Touches files.
     pub fn save(&self) -> io::Result<()> {
-        let worlds = self.file().save(&self.view());
-        self.save_anchors()?;
+        let mut file = self.file();
+        let worlds = file.save(&self.newest());
+        self.note_written(&file, worlds.as_ref().err());
+        drop(file);
+        self.save_names()?;
         worlds
     }
 
-    /// The same only for the anchors, as long as `worlds.toml` is damaged. Touches files.
-    pub fn save_anchors(&self) -> io::Result<()> {
-        self.anchors().save(&self.view().anchors)
+    /// The same without `worlds.toml`, as long as that is damaged. Touches files.
+    pub fn save_names(&self) -> io::Result<()> {
+        // Each under the lock of its file, so that nobody writes an older state after a newer one.
+        let mut file = lock(&self.anchors);
+        let anchors = file.save(&self.newest().anchors);
+        drop(file);
+        let mut file = lock(&self.links);
+        let links = file.save(&self.newest().links);
+        drop(file);
+        let mut file = lock(&self.portals);
+        let portals = file.save(self.newest().portals());
+        drop(file);
+        lock(&self.groups).save(self.newest().groups())?;
+        links.and(anchors).and(portals)
     }
 
-    fn anchors(&self) -> MutexGuard<'_, AnchorsFile> {
-        self.anchors.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn renew_anchors(&self, renewed: &mut Renewed) {
-        let mut file = self.anchors();
+    /// Reads one of the files with names again.
+    fn renew<T: Kept>(
+        &self,
+        file: &Mutex<NamesFile<T>>,
+        now: impl Fn(&View) -> &All<T>,
+        put: impl FnOnce(&mut View, All<T>),
+        renewed: &mut Renewed,
+    ) {
+        let mut file = lock(file);
         // As for the worlds: what the file does not know yet is not taken back.
-        if let Err(error) = file.save(&self.view().anchors)
+        if let Err(error) = file.save(now(&self.newest()))
             && error.kind() != ErrorKind::InvalidData
         {
-            renewed
-                .worlds
-                .push(Problem::failed(super::anchors::FILE, &error));
+            renewed.worlds.push(Problem::failed(T::FILE, &error));
         }
-        let (anchors, problems) = file.read();
+        let (found, problems) = file.read();
         renewed.worlds.extend(problems);
-        self.change(|view| view.anchors = anchors);
+        self.change(|view| put(view, found));
+    }
+
+    /// The worlds as their file has them. Waits for no file.
+    pub fn written(&self) -> Written {
+        lock(&self.written).clone()
+    }
+
+    fn note_written(&self, file: &WorldsFile, error: Option<&io::Error>) {
+        *lock(&self.written) = Written {
+            entries: file.saved.clone(),
+            problem: error.map(ToString::to_string),
+        };
+    }
+
+    /// The settings with their file, for a page that shows them. After a change there,
+    /// [`use_settings`](Self::use_settings) puts them in force.
+    pub const fn settings(&self) -> &Arc<Current<Settings>> {
+        &self.settings
+    }
+
+    /// The settings count from now on as they stand in [`settings`](Self::settings).
+    pub fn use_settings(&self) {
+        // Under the lock, so that nobody puts older ones in force after newer ones.
+        self.change(|view| view.set(self.settings.get()));
+    }
+
+    /// Keeps the settings' file as it is now among its last versions, before it is changed. Touches
+    /// files.
+    pub fn keep_settings(&self) -> Result<(), Vec<Problem>> {
+        let failed = |error: io::Error| vec![Problem::failed(settings::FILE, &error)];
+        let _one = lock(&self.keeping);
+        match text(&self.folder.join(settings::FILE)).map_err(failed)? {
+            Some(old) => versions::keep(&self.folder, settings::FILE, &old).map_err(failed),
+            None => Ok(()),
+        }
     }
 
     fn file(&self) -> MutexGuard<'_, WorldsFile> {
-        // Every step leaves the file and what is known about it whole.
-        self.file.lock().unwrap_or_else(PoisonError::into_inner)
+        lock(&self.file)
     }
 
     fn renew_worlds(&self, renewed: &mut Renewed) {
         let mut file = self.file();
         // Otherwise the file would seem to take back what it does not know yet. A file that is
         // damaged by now is named below.
-        if let Err(error) = file.save(&self.view())
+        if let Err(error) = file.save(&self.newest())
             && error.kind() != ErrorKind::InvalidData
         {
             renewed.worlds.push(Problem::failed(FILE, &error));
@@ -224,6 +344,7 @@ impl<F: Follow<View>> Known<F> {
                 renewed.changes = pairs.into_iter().filter_map(told).collect();
                 renewed.worlds.extend(found.problems);
                 file.saved = found.entries;
+                self.note_written(&file, None);
             }
         }
     }
@@ -235,39 +356,69 @@ impl<F: Follow<View> + Send + Sync> Files for Known<F> {
             settings: self.settings.reload(),
             ..Renewed::default()
         };
-        let settings = self.settings.get();
-        renewed.at_start = settings::waiting(&self.at_start, &settings);
-        self.change(|view| view.settings = settings);
+        self.use_settings();
         self.renew_worlds(&mut renewed);
-        self.renew_anchors(&mut renewed);
+        let put = |view: &mut View, all| view.anchors = all;
+        self.renew(&self.anchors, |view| &view.anchors, put, &mut renewed);
+        let put = |view: &mut View, all| view.links = all;
+        self.renew(&self.links, |view| &view.links, put, &mut renewed);
+        let put = |view: &mut View, all| view.change_portals(|portals| *portals = all);
+        self.renew(&self.portals, View::portals, put, &mut renewed);
+        let put = |view: &mut View, all| view.change_groups(|groups| *groups = all);
+        self.renew(&self.groups, View::groups, put, &mut renewed);
         renewed
     }
 
+    fn stored(&self) -> Arc<Settings> {
+        self.settings.stored()
+    }
+
     fn configure(&self, key: &str, typed: &str) -> Result<Configured, Vec<Problem>> {
+        let at_start = self.put_settings(|now| settings::with(now, key, typed))?;
+        let mut all = settings::all(&self.settings.stored()).into_iter();
+        let value = all.find(|setting| setting.key == key);
+        Ok(Configured {
+            value: value.map(|setting| setting.value).unwrap_or_default(),
+            is_at_start: at_start.iter().any(|own| own == key),
+        })
+    }
+
+    fn settle(
+        &self,
+        edit: &mut dyn FnMut(&Settings) -> Settings,
+    ) -> Result<Vec<String>, Vec<Problem>> {
+        self.put_settings(|now| Ok(edit(now)))
+    }
+}
+
+impl<F: Follow<View>> Known<F> {
+    /// Puts other settings into the file and in force. Answers those that count only after a restart.
+    fn put_settings(
+        &self,
+        edit: impl FnOnce(&Settings) -> Result<Settings, Vec<Problem>>,
+    ) -> Result<Vec<String>, Vec<Problem>> {
+        let mut refused = Vec::new();
         // One at a time, so that no change is lost between reading and writing.
-        let file = self.file();
-        let new = settings::with(&self.settings.get(), key, typed)?;
-        let failed = |error: io::Error| vec![Problem::failed(settings::FILE, &error)];
-        let path = file.folder.join(settings::FILE);
-        if let Some(old) = text(&path).map_err(failed)? {
-            versions::keep(&file.folder, settings::FILE, &old).map_err(failed)?;
-        }
-        let problems = self.settings.change(|settings| *settings = new);
+        let mut problems = self.settings.change(|settings| {
+            let new = edit(settings).and_then(|new| self.keep_settings().map(|()| new));
+            match new {
+                Ok(new) => *settings = new,
+                Err(why) => refused = why,
+            }
+        });
+        problems.extend(refused);
         if !problems.is_empty() {
             return Err(problems);
         }
-        let settings = self.settings.get();
-        let mut all = settings::all(&settings).into_iter();
-        let value = all.find(|setting| setting.key == key);
-        let is_at_start = settings::waiting(&self.at_start, &settings)
-            .iter()
-            .any(|own| own == key);
-        self.change(|view| view.settings = settings);
-        Ok(Configured {
-            value: value.map(|setting| setting.value).unwrap_or_default(),
-            is_at_start,
-        })
+        self.use_settings();
+        let waiting = self.settings.waiting().into_iter();
+        Ok(waiting.map(|one| one.key).collect())
     }
+}
+
+fn lock<T>(file: &Mutex<T>) -> MutexGuard<'_, T> {
+    // Every step leaves the file and what is known about it whole.
+    file.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl WorldsFile {
@@ -348,11 +499,13 @@ pub(super) fn put(path: &Path, old: Option<&str>, new: &str) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::mpsc;
+
     use soulkit::testing::folder;
 
     use super::super::worlds::What;
     use super::*;
-    use crate::name::{Key, new_world};
+    use crate::name::new_world;
     use crate::view::{Status, WorldNumber};
     use crate::world::Environment;
 
@@ -371,6 +524,38 @@ mod tests {
         let changed =
             known.change(|view| view.edit(&key(name), |entry| entry.properties.play.pvp = pvp));
         assert_eq!(changed, Some(()));
+    }
+
+    /// Says when it is busy with a change, and goes on when it may.
+    struct Busy(mpsc::SyncSender<()>, Mutex<mpsc::Receiver<()>>);
+
+    impl Follow<View> for Busy {
+        fn before(&self, _: &View) {
+            self.0.send(()).unwrap();
+            lock(&self.1).recv().unwrap();
+        }
+
+        fn after(&self, _: &View) {}
+    }
+
+    #[test]
+    fn what_is_saved_has_a_change_that_does_not_count_yet() {
+        let folder = folder("known-newest");
+        let (says, hears) = mpsc::sync_channel(0);
+        let (lets, may) = mpsc::channel();
+        let (known, _) = Known::open(folder.clone(), Busy(says, Mutex::new(may)));
+        std::thread::scope(|scope| {
+            scope.spawn(|| known.change(|view| view.put(entry("first"))));
+            hears.recv().unwrap();
+            known.change(|view| view.put(entry("second")));
+            assert!(known.view().worlds().is_empty());
+            known.save().unwrap();
+            let file = fs::read_to_string(folder.join(FILE)).unwrap();
+            assert!(file.contains("[worlds.second]"), "{file}");
+            lets.send(()).unwrap();
+            hears.recv().unwrap();
+            lets.send(()).unwrap();
+        });
     }
 
     #[test]
@@ -500,7 +685,14 @@ mod tests {
         );
         let text = fs::read_to_string(folder.join(settings::FILE)).unwrap();
         assert!(text.contains("resolve-alias-name = false"), "{text}");
-        assert_eq!(known.reload().at_start, ["commands.extra-names"]);
+        // It waits for a restart, which is no mistake.
+        assert_eq!(
+            known.read().settings.commands.extra_names,
+            [] as [String; 0]
+        );
+        assert_eq!(known.stored().commands.extra_names, ["welten"]);
+        let told = known.reload().settings;
+        assert!(told.len() == 1 && told[0].is_notice(), "{told:?}");
         assert!(folder.join("versions/config.2.toml").exists());
 
         fs::write(folder.join(settings::FILE), "command = 5\n").unwrap();

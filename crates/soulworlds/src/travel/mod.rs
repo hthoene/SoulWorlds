@@ -9,7 +9,11 @@
 //! ```
 
 mod around;
+mod beside;
+mod boxes;
 mod others;
+mod platform;
+mod portals;
 mod riders;
 mod spawn;
 mod way;
@@ -37,10 +41,21 @@ use soulworlds_core::name::Key;
 use soulworlds_core::store::FILE;
 use soulworlds_core::view::{Status, View, WorldNumber};
 
-use self::around::{Around, Point};
+pub use self::around::{Around, Point};
+pub use self::beside::put_beside;
+pub use self::boxes::Seats;
+pub use self::portals::riders;
+pub use self::riders::companions;
+pub use self::way::{Toll, search};
+
+use self::portals::Portals;
 use self::way::{Tally, Way};
+use crate::opened::find;
+use crate::players::{Lasts, respawn_point};
 use crate::plugin::SoulWorlds;
+use crate::rest::Rests;
 use crate::server::{key_of, place_of};
+use crate::spawns::Spawns;
 use crate::worlds::Worlds;
 
 /// Until the plugin with the money is there as well.
@@ -58,6 +73,10 @@ struct Shared {
     underway: Mutex<Underway>,
     /// Who was refused in a portal, and when: they stand in it and would hear it each tick.
     refused: Mutex<HashMap<u128, Instant>>,
+    portals: Portals,
+    spawns: Spawns,
+    rests: Rests,
+    lasts: Lasts,
     start: Instant,
 }
 
@@ -74,26 +93,36 @@ impl fmt::Debug for Journeys {
 #[derive(Clone, Copy, Debug)]
 enum Door {
     Open(World),
-    /// It is being loaded.
+    /// It is being loaded, or is as soon as somebody wants to go there.
     Opening,
     Shut,
 }
 
 impl Journeys {
     /// Nobody is on the way.
-    pub fn new(worlds: Worlds) -> Self {
+    pub fn new(worlds: Worlds, spawns: Spawns, rests: Rests, lasts: Lasts) -> Self {
         Self(Arc::new(Shared {
             worlds,
             ways: Ways::new(),
             till: OnceLock::new(),
             underway: Mutex::default(),
             refused: Mutex::default(),
+            portals: Portals::default(),
+            spawns,
+            rests,
+            lasts,
             start: Instant::now(),
         }))
     }
 
     /// Follows who comes and goes, and opens the payments. Touches files.
     pub fn load(&self, load: &mut Load<SoulWorlds, Concurrent>) -> Result<()> {
+        let me = Arc::downgrade(&self.0);
+        self.0.worlds.follow(move |view| {
+            if let Some(me) = me.upgrade() {
+                Self(me).turn_back(view);
+            }
+        });
         self.0.ways.load(load)?;
         if let Some(texts) = self.0.worlds.texts() {
             let till = Till::open("soulworlds", texts, &data_dir()?);
@@ -133,6 +162,23 @@ impl Journeys {
         texts.log(&problems.collect::<Vec<_>>());
     }
 
+    /// Ends the journeys to worlds that are about to go, so that nobody waits for one that is not there
+    /// any more.
+    fn turn_back(&self, view: &View) {
+        let is_going = |to: &Key| {
+            let status = view.get(to).map(|world| &world.status);
+            matches!(status, Some(Status::Closing(_)))
+        };
+        let underway = self.underway();
+        let back = underway.all().filter(|(_, to)| is_going(to));
+        let back: Vec<_> = back.map(|(player, _)| player).collect();
+        // Whoever is stopped is taken out there.
+        drop(underway);
+        for player in back {
+            self.0.ways.stop(player);
+        }
+    }
+
     fn view(&self) -> Arc<View> {
         self.0.worlds.view()
     }
@@ -147,26 +193,39 @@ impl Journeys {
         self.0.start.elapsed()
     }
 
+    /// Where somebody goes who sets out for a world that leads them to where they were last.
+    fn last_place(&self, player: u128, to: &Key) -> Option<Place> {
+        let view = self.view();
+        if !view.leads_to_last() {
+            return None;
+        }
+        let from = here(&view, player).map(|here| here.world);
+        self.0.lasts.of(&view, player, from.as_ref(), to)
+    }
+
     fn tell(&self, to: Sender, line: Message) {
         if let Some(texts) = self.0.worlds.texts() {
             texts.send(to, vec![line]);
         }
     }
 
-    /// Whether one can go to a world. One that the server has loaded without SoulWorlds is open.
+    /// Tells a player at once that a world is being opened for them.
+    fn tell_opening(&self, player: u128, name: &str) {
+        if let Some(texts) = self.0.worlds.texts() {
+            let (uuid, line) = (Uuid::from_u128(player), Message::new("travel.opening"));
+            // They have just left.
+            let _ = Player::new(uuid).action_bar(texts.text(&line.arg(name), Some(uuid)));
+        }
+    }
+
+    /// Whether one can go to a world. One that SoulWorlds does not know is asked for.
     fn door(view: &View, key: &Key) -> Door {
         match view.get(key).map(|world| &world.status) {
             Some(Status::Open(number)) => Door::Open(World(handle(*number))),
             Some(Status::Opening) => Door::Opening,
-            Some(Status::Closing(_)) => Door::Shut,
-            Some(Status::Unloaded(_)) | None => {
-                let mut all = World::all().unwrap_or_default().into_iter();
-                let is_it = |world: &World| {
-                    let id = world.dimension().ok();
-                    id.and_then(|id| Key::parse(&id)).as_ref() == Some(key)
-                };
-                all.find(is_it).map_or(Door::Shut, Door::Open)
-            }
+            Some(_) if view.will_come(key) => Door::Opening,
+            Some(_) => Door::Shut,
+            None => find(key).ok().flatten().map_or(Door::Shut, Door::Open),
         }
     }
 
@@ -178,7 +237,8 @@ impl Journeys {
         to: Read,
         then: impl FnOnce(std::result::Result<Target, Message>) + Send + 'static,
     ) {
-        let around = Around::new(self.view(), player, asker, Point::Unknown);
+        let lasts = self.0.lasts.clone();
+        let around = Around::new(self.view(), player, asker, Point::Unknown, lasts.clone());
         let found = to.resolve(&around);
         let Some(other) = around.wants() else {
             return then(found);
@@ -186,9 +246,10 @@ impl Journeys {
         // Only the world of a player in the game knows the respawn point of now.
         let view = self.view();
         let asked = scheduler::run_on(Owner::of_entity(other), 0, move |ctx| {
-            let point = around::respawn_point(ctx, other)?;
+            let point = respawn_point(ctx, other)?;
             scheduler::run_async(move || {
-                then(to.resolve(&Around::new(view, player, asker, Point::Found(point))));
+                let around = Around::new(view, player, asker, Point::Found(point), lasts);
+                then(to.resolve(&around));
             })?;
             Ok(())
         });
@@ -223,10 +284,15 @@ impl Journeys {
         let from = here(&view, player).ok_or_else(not_loaded)?.world;
         let terms = access::terms(&view, &from, to, &|node| may(player, node));
         let terms = terms.map_err(|why| why.message())?;
-        if let (Some(limit), Door::Open(world)) = (terms.limit, door) {
+        if let Some(limit) = terms.limit {
+            // In one that is not open yet there is nobody.
+            let there = match door {
+                Door::Open(world) => inside(world),
+                Door::Opening | Door::Shut => Vec::new(),
+            };
             let name = access::name(&view, to);
             let room = self.underway();
-            let room = room.has_room(player, (to, &name), limit, inside(world), self.now());
+            let room = room.has_room(player, (to, &name), limit, there, self.now());
             room.map_err(|why| why.message())?;
         }
         Ok(terms.fee)
@@ -311,7 +377,7 @@ fn here(view: &View, player: u128) -> Option<Place> {
 }
 
 /// Whether a player has a permission.
-fn may(player: u128, node: &str) -> bool {
+pub fn may(player: u128, node: &str) -> bool {
     let player = Player::new(Uuid::from_u128(player));
     player.has_permission(node).unwrap_or(false)
 }
@@ -324,7 +390,7 @@ fn inside(world: World) -> Vec<u128> {
         .collect()
 }
 
-const fn handle(number: WorldNumber) -> soulkit_server::sdk::WorldHandle {
+pub const fn handle(number: WorldNumber) -> soulkit_server::sdk::WorldHandle {
     soulkit_server::sdk::WorldHandle {
         index: number.index,
         generation: number.generation,

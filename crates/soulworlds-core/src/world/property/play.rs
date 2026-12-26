@@ -1,21 +1,9 @@
 //! How a world is played.
 
+pub use soulkit::game_mode::GameMode;
+
 use super::kind::{OneOf, Switch, Unset};
 use super::{Properties, properties};
-
-/// How somebody plays.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum GameMode {
-    /// Survival.
-    #[default]
-    Survival,
-    /// Creative.
-    Creative,
-    /// Adventure.
-    Adventure,
-    /// Spectator.
-    Spectator,
-}
 
 /// How hard it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -28,6 +16,13 @@ pub enum Difficulty {
     Normal,
     /// Hard.
     Hard,
+}
+
+impl Difficulty {
+    /// The number the game gives it.
+    pub const fn number(self) -> u8 {
+        self as u8
+    }
 }
 
 const GAME_MODES: OneOf<GameMode> = OneOf(&[

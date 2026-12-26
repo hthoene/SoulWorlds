@@ -1,10 +1,12 @@
-"""The player of the server tests. It is in SoulGuard's repository and is taken from the commit below."""
+"""The player and the other plugin of the server tests, and SoulGuard's cases of known tricks. All of
+them are in SoulGuard's repository and are taken from the commit below.
+"""
 
 import os
 import pathlib
 import subprocess
 
-REV = "23c85d1bf3b60abdb9506567e78c9f14a204d7b7"
+REV = "2f7513d8ae469b8b4b3e18d2d699f6ed26e1c129"
 
 
 def source(cache):
@@ -23,9 +25,9 @@ def source(cache):
 
 
 def build(root, cache):
-    """The program that plays, built once."""
+    """The folder with `player` and `libneighbour.so`, built once."""
     folder = source(cache)
     target = folder / "tester"
     command = f"cargo build --quiet --locked --manifest-path {folder / "scripts/tester/Cargo.toml"} --target-dir {target}"
     subprocess.run(["bash", "-c", f". {root}/scripts/env.sh && {command}"], check=True)
-    return target / "debug/player"
+    return target / "debug"
