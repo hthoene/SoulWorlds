@@ -299,19 +299,24 @@ impl Journeys {
         if is_opening {
             self.tell_opening(id, &name);
         }
+        let is_spawn = matches!(target.spot, Spot::Spawn { .. });
         let bed = target.bed().filter(|_| !is_unsafe);
-        let journey = if is_opening || bed.is_some() {
-            let (me, stake) = (self.clone(), stake.clone());
-            journey.first(move |go| {
-                let rests = me.0.rests.clone();
-                rests.visit(to.clone(), move |opened| match opened {
-                    Ok(()) => me.look_for_bed(&to, bed, stake, go),
-                    Err(why) => stake.stop(why, go),
-                });
-            })
-        } else {
-            journey
-        };
+        let (me, waits) = (self.clone(), stake.clone());
+        let journey = journey.first(move |go| {
+            let (rests, key) = (me.0.rests.clone(), to.clone());
+            let opened = move |opened| match opened {
+                Ok(()) if is_spawn => me.0.rests.await_spawn(&key, || {
+                    go.on();
+                }),
+                Ok(()) => me.look_for_bed(&key, bed, waits, go),
+                Err(why) => waits.stop(why, go),
+            };
+            if is_opening {
+                rests.visit(to, opened);
+            } else {
+                opened(Ok(()));
+            }
+        });
         let (me, world, mine) = (self.clone(), target.world.clone(), stake.clone());
         let (platform, going) = (way.platform, Arc::clone(&way));
         let journey = journey.last(move |go| {

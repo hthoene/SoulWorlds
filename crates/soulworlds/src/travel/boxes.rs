@@ -151,8 +151,14 @@ impl Journeys {
             place: place(target),
             search,
         };
+        let (rests, to) = (self.0.rests.clone(), target.world.clone());
         let journey = Journey::new(one.to_u128(), goal)
             .at_most(Duration::from_secs(set.wait_at_most.into()))
+            .first(move |go| {
+                rests.await_spawn(&to, || {
+                    go.on();
+                });
+            })
             .over(move |to| super::riders::carry_from(from, one, *to))
             .then(move |end| match end {
                 End::Arrived(_) => there(),

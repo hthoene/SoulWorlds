@@ -454,7 +454,7 @@ Named places with direction; `set` on an existing name moves it [AN]. An anchor 
 > **`/worlds setspawn [world:]<x,y,z[,pitch,yaw]>`** · `soulworlds.core.spawn.set` · common · any
 
 - Without a place it is where the player stands and looks. It is the world's real spawn, which Vanilla and other plugins see too.
-- `adjust-spawn`: if the spawn is not safe when a world is created or imported, the nearest safe place takes its stead, at most 16 blocks to each side: under the open sky if there is one, for the nearest may be a cave. After `regen` as well. A spawn given with `-f` stays. The console says where it is now, or that there is no safe place. Setting it to an unsafe place on purpose switches the property off for this world [P].
+- `adjust-spawn`: if the spawn is not safe when a world is created or imported, the nearest safe place takes its stead, at most 16 blocks to each side: under the open sky if there is one, for the nearest may be a cave. After `regen` as well. A spawn given with `-f` stays. The console says where it is now, or that there is no safe place. Whoever goes to the spawn meanwhile waits for it, at most `teleport.wait-at-most`. Setting it to an unsafe place on purpose switches the property off for this world [P].
 
 ### 8.2 Joining
 

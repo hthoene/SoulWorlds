@@ -47,6 +47,7 @@ use crate::usage::timed;
 use crate::worlds::Worlds;
 use away::Away;
 use clean::Cleaning;
+use ground::Looks;
 
 pub use resting::Refused;
 pub use server::now;
@@ -77,6 +78,8 @@ struct Shared {
     /// The players who were sent out of a world.
     away: Away,
     cleaning: Cleaning,
+    /// The spawns that are being looked at.
+    looks: Looks,
     /// Who looks after worlds that come and go by themselves.
     rest: OnceLock<Link>,
     /// Loaded worlds that somebody else has opened.
@@ -172,6 +175,7 @@ impl Works {
             began: Instant::now(),
             away: Away::default(),
             cleaning: Cleaning::default(),
+            looks: Looks::default(),
             rest: OnceLock::new(),
             foreign: Mutex::default(),
             orders: Orders::default(),
@@ -181,6 +185,11 @@ impl Works {
     /// The worlds they are about.
     pub fn worlds(&self) -> &Worlds {
         &self.0.worlds
+    }
+
+    /// The spawns that are being looked at.
+    pub fn looks(&self) -> &Looks {
+        &self.0.looks
     }
 
     /// What plugins and pages have ordered.
@@ -524,10 +533,11 @@ impl Works {
                     let after = self.with(ctx, |around| job.run.after(around, &ending));
                     lock(&self.0.queue).over(&key);
                     self.end(job.run.order().cloned(), ending.clone());
-                    self.tell(&job.asker, answer, ending != Ending::Done);
+                    // Before anybody knows that they can go there.
                     if after.has_new_spawn {
-                        ground::adjust(&self.0.worlds.view(), &key);
+                        ground::adjust(&self.0.looks, &self.0.worlds.view(), &key);
                     }
+                    self.tell(&job.asker, answer, ending != Ending::Done);
                     let keys = job.run.operation().keys();
                     self.come_after(after, &keys);
                     self.has_ended(

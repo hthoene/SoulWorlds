@@ -382,14 +382,15 @@ def trial_spawn():
     server.say("gamemode survival Anna")
     snow = "--seed -6764725194720697356"
     start = len(server.lines)
+    # Whoever goes at once waits until the spawn is where one can stand.
     server.do(f"create snow normal {snow}", "snow is ready")
+    server.do("tp Anna snow", "Anna is in snow", 20)
     report("ok ", server.wait_for("the spawn of minecraft:snow was not safe and is at", 20, start))
-    server.do("tp Anna snow", "Anna is in snow")
     server.do("tp Anna overworld", "Anna is in world")
     start = len(server.lines)
     server.do("regen snow", "snow is new", 20)
+    server.do("tp Anna snow", "Anna is in snow", 20)
     report("ok ", server.wait_for("the spawn of minecraft:snow was not safe and is at", 20, start))
-    server.do("tp Anna snow", "Anna is in snow")
     server.do("tp Anna overworld", "Anna is in world")
     start = len(server.lines)
     server.do(f"create left normal {snow} --no-adjust-spawn", "left is ready")
