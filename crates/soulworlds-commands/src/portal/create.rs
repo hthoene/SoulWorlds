@@ -1,7 +1,7 @@
 //! `/worlds portals create`: makes the selected box a portal.
 
 use soulkit::arguments;
-use soulkit::command::{Optional, Required};
+use soulkit::command::{Optional, Required, Sender};
 use soulkit::message::Message;
 use soulworlds_core::portal::Portal;
 
@@ -21,12 +21,16 @@ pub const COMMAND: Command = Command::new(
     "soulworlds.portal.create",
     |given, call| {
         let Input { name, destination } = Input::read(given)?;
-        let player = call.player()?;
         let (world, area) = selected(call)?;
         ask_if_large(call, &name, &area)?;
         let mut portal = Portal::new(&name, world, area, &call.own().view);
         portal.rules.action = destination.unwrap_or_default().into();
-        portal.rules.owner = call.caller().player_name(player).unwrap_or_default().into();
+        let player = match call.sender() {
+            Sender::Player(player) => Some(player),
+            _ => None,
+        };
+        let owner = player.and_then(|player| call.caller().player_name(player));
+        portal.rules.owner = owner.unwrap_or_default().into();
         change(call, &mut |view| {
             view.change_portals(|all| {
                 if all.find(&name).is_some() {
@@ -36,7 +40,9 @@ pub const COMMAND: Command = Command::new(
                 Ok(())
             })
         })?;
-        call.own().portals.choose(player, &portal);
+        if let Some(player) = player.filter(|_| call.own().through.trial.is_none()) {
+            call.own().portals.choose(player, &portal);
+        }
         let made = Message::new("portal.created")
             .arg(shown(&portal))
             .arg(look::name(&call.own().view, &portal.world))

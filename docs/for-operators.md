@@ -9,6 +9,7 @@
 - [Worlds that rest](#worlds-that-rest)
 - [Where players appear](#where-players-appear)
 - [Together with SoulEdit, SoulGuard and SoulPlots](#together-with-souledit-soulguard-and-soulplots)
+- [In a browser](#in-a-browser)
 - [Files and backups](#files-and-backups)
 - [After a crash](#after-a-crash)
 - [Keeping an eye on it](#keeping-an-eye-on-it)
@@ -216,6 +217,26 @@ All of them work without each other. If they are there, what belongs to a world 
 - **Fighting, hunger, healing, beings:** whoever forbids it wins. `pvp: allow` of a region does not help where the world has `pvp` off.
 - **If a world was exchanged without SoulWorlds,** by hand or from a backup, the others can only guess whether it is the same one. `/rg takeback -w <world>` and `/plot takeback <area>` bring back what was put aside by mistake.
 - Portals are made from SoulEdit's selection as well as from the wand.
+
+## In a browser
+
+**This is a draft** and can still change. With [SoulPanel](https://github.com/hthoene/SoulPanel) SoulWorlds has five pages there. Without it nothing runs.
+
+| Page | What it does |
+|---|---|
+| Worlds | all worlds with their players, alias and inventory groups, with search by name and alias and filters; changes every property of `/worlds modify`. Buttons create, load, unload, copy, make anew and delete a world, take it off the list, set a game rule and move the spawn |
+| Deleted worlds | what is kept, why, until when and how large; brings a world back, also under another name or in the place of the present one, or deletes it for good |
+| Portals | makes, changes and removes portals |
+| Inventory groups | makes, changes and removes groups: their worlds and what they share |
+| Settings | everything in `config.toml` |
+
+- **Who may:** whoever may do it with commands. A player needs the same permissions as for `/worlds modify`, `/worlds delete` and the others, and has to be in the game, since the server knows their permissions only then. The console may do everything. For settings SoulPanel also decides, by how much power a setting gives.
+- **It asks before something is lost,** as the commands do. Where players still are, nothing is done unless "Send players away first" is on.
+- **Work on a world goes on** if the browser is closed, and the page says how it ended, also after a crash. "Stop" there has no effect: work that has begun is finished. It counts for `api.max-open-orders`.
+- **Two people at once:** if somebody else has changed the same value meanwhile, in a browser, with a command or in the file, the page shows both and you decide.
+- **Files edited by hand are not written over.** Only the lines that change are written; comments and everything else stay. What you have edited counts after `/worlds reload`, as always.
+- **Not there:** importing worlds, anchors, links between Nether and End, the world border, what players carry, and moving over from Multiverse. The size of a loaded world is not shown, since the whole folder would have to be read for it.
+- **To switch it off:** `denied-plugins = ["soulpanel"]` in the section `[api]` of `config.toml`.
 
 ## Files and backups
 

@@ -8,7 +8,7 @@ use soulkit::uuid;
 use crate::kept::Reason;
 use crate::name::Key;
 use crate::view::View;
-use crate::world::property::{self, Spawn};
+use crate::world::property::Part;
 use crate::world::{Entry, Identity};
 
 /// Something is about to happen. Whoever cancels it keeps it from happening.
@@ -288,16 +288,9 @@ pub fn changes(old: &View, new: &View, player: Option<u128>) -> Vec<Lines> {
                 told.push(lines.with_some("value", value));
             }
         };
-        for property in property::all() {
-            let value = |of: &Entry| Some(property.get(&of.properties));
-            tell(&property.name(), value(before), value(now));
-        }
-        let kinds = before.properties.spawning.iter();
-        for ((kind, before), (_, now)) in kinds.zip(now.properties.spawning.iter()) {
-            for property in Spawn::PROPERTIES {
-                let name = format!("spawning.{}.{}", kind.word(), property.name());
-                tell(&name, Some(property.get(before)), Some(property.get(now)));
-            }
+        for part in Part::all() {
+            let value = |of: &Entry| Some(part.get(&of.properties));
+            tell(&part.to_string(), value(before), value(now));
         }
         let value = |of: &Entry, key: &str| of.meta.get(key).map(str::to_owned);
         for (key, text) in now.meta.iter() {

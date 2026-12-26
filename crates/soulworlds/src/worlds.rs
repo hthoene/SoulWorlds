@@ -8,14 +8,17 @@ use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 use std::time::Duration;
 
 use soulkit::command::Sender;
+use soulkit::config::Current;
 use soulkit::files::Problem;
 use soulkit::message::Message;
 use soulkit::state::Follow as _;
-use soulkit_server::sdk::info;
+use soulkit_server::api::Tell;
+use soulkit_server::sdk::{Ctx, info};
 use soulkit_server::texts::Markup;
 use soulkit_server::{Soon, Texts, Wait, Wake, who};
+use soulworlds_api::{SAVED, Saved};
 use soulworlds_core::settings::Settings;
-use soulworlds_core::store::{Configured, FILE, Files, Known, Renewed};
+use soulworlds_core::store::{Configured, FILE, Files, Known, Renewed, Written};
 use soulworlds_core::view::{Need, View};
 
 use crate::needs::Handlers;
@@ -33,6 +36,8 @@ const WAIT: Wait = Wait {
 pub struct Worlds {
     known: Arc<Known<Handlers>>,
     saving: Soon,
+    /// Tells that the file of the worlds was written, or could not be.
+    saved: Tell<Saved>,
     /// They take their colours and the name from the settings. The commands bring them, which need
     /// the worlds themselves.
     texts: Arc<OnceLock<Arc<Texts>>>,
@@ -50,6 +55,21 @@ impl fmt::Debug for Follower {
     }
 }
 
+/// Writes what has changed, and tells others of it.
+fn save(known: &Known<Handlers>, saved: &Tell<Saved>) -> io::Result<()> {
+    let before = known.written();
+    let done = known.save();
+    let now = known.written();
+    let is_same = |(old, new)| Arc::ptr_eq(old, new);
+    let is_same = before.problem == now.problem
+        && before.entries.len() == now.entries.len()
+        && before.entries.iter().zip(&now.entries).all(is_same);
+    if !is_same {
+        saved.add(Saved::new(now.problem));
+    }
+    done
+}
+
 impl Worlds {
     /// Reads the files and puts the handlers to rest that nobody needs.
     pub fn open(folder: PathBuf, wake: Wake<Need>, others: Others) -> (Self, Vec<Problem>) {
@@ -57,12 +77,14 @@ impl Worlds {
         known.follow().after(&known.view());
         let known = Arc::new(known);
         let file = Arc::clone(&known);
+        let saved = Tell::new(SAVED);
+        let telling = saved.clone();
         let saving = Soon::new(FILE, WAIT, move || {
             // The console has said so, and a repaired file is written after it has been read.
             if file.read().is_closed {
                 return file.save_names();
             }
-            file.save()?;
+            save(&file, &telling)?;
             if file.read().settings.misc.global_debug > 2 {
                 info!("{FILE} is written");
             }
@@ -71,6 +93,7 @@ impl Worlds {
         let worlds = Self {
             known,
             saving,
+            saved,
             texts: Arc::default(),
             followers: Arc::default(),
             others,
@@ -180,12 +203,40 @@ impl Worlds {
 
     /// Writes what has changed. When this returns, it is on the disk. Beside the tick only.
     pub fn save(&self) -> io::Result<()> {
-        self.known.save()
+        save(&self.known, &self.saved)
+    }
+
+    /// What writes the files after a change.
+    pub const fn saving(&self) -> &Soon {
+        &self.saving
+    }
+
+    /// The settings with their file, for a page that shows them.
+    pub fn settings(&self) -> &Arc<Current<Settings>> {
+        self.known.settings()
+    }
+
+    /// Keeps the settings' file as it is among its last versions, and says why it cannot.
+    pub fn keep_settings(&self) -> Vec<Problem> {
+        self.known.keep_settings().err().unwrap_or_default()
+    }
+
+    /// Settings somebody has changed on a page count from now on.
+    pub fn use_settings(&self) {
+        self.known.use_settings();
+        self.look_again();
+        self.tell_followers();
+    }
+
+    /// The worlds as their file has them. Waits for no file.
+    pub fn written(&self) -> Written {
+        self.known.written()
     }
 
     /// Writes what is left, for the end of the plugin.
-    pub fn finish(&self) {
+    pub fn finish(&self, ctx: &Ctx<'_>) {
         self.saving.finish();
+        self.saved.finish(ctx);
     }
 
     /// These texts look as the settings say from now on.
@@ -239,6 +290,10 @@ impl Files for Worlds {
         self.tell_followers();
         notice::conflicts(self);
         renewed
+    }
+
+    fn stored(&self) -> Arc<Settings> {
+        self.known.stored()
     }
 
     fn configure(&self, key: &str, typed: &str) -> Result<Configured, Vec<Problem>> {

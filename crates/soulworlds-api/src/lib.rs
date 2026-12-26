@@ -35,6 +35,8 @@
 //! | [`WORLD`] | what has become of a world: a copy, new ground, deleted, restored, exchanged |
 //! | [`follow`] | time to follow it in the background, safe from a crash |
 //! | [`PROPERTY`], [`TRAVEL`], [`PORTAL`], [`INVENTORY`] | values of worlds, journeys of players, portals, what players carry |
+//! | [`LIST`], [`world`], [`change`] | the worlds there are, and their properties |
+//! | [`Work`] | makes, loads, copies, deletes and restores worlds, and says how it has ended |
 //! | [`claim_worlds`], [`Claim`] | worlds your plugin looks after itself |
 //! | [`SOULWORLDS`] | says whether SoulWorlds is there |
 //!
@@ -49,6 +51,8 @@
 mod claim;
 mod events;
 mod follow;
+mod work;
+mod world;
 
 use soulkit_api::sdk::Ctx;
 use soulkit_api::{Api, Function, Heard, record};
@@ -59,7 +63,14 @@ pub use events::{
     Travelled, WORLD, Was, What, World, WorldChanged,
 };
 pub use follow::{DONE, Follow, News, WAIT, follow};
-pub use soulkit_api::sdk;
+pub use soulkit_api::{Conflict, Fault, Outcome, Reason, Refused, Stored, Version, Versions, sdk};
+pub use work::{
+    Deed, Done, ENDED, End, Order, PROGRESS, Progress, Reset, State, WORK, WORKS, Work, progress,
+};
+pub use world::{
+    ARE_SAVED, CHANGE, Change, Changed, Details, GET, Kept, LIST, Listed, MOST_SEEN, OnDisk, SAVED,
+    Saved, Seen, Unsure, Which, Worlds, change, world,
+};
 
 /// Compiles the example of the guide.
 #[cfg(doctest)]
@@ -67,7 +78,7 @@ pub use soulkit_api::sdk;
 struct Guide;
 
 /// The version of the interface, not that of the plugin.
-pub const VERSION: (u32, u32) = (1, 0);
+pub const VERSION: (u32, u32) = (1, 1);
 
 /// Calls the functions of SoulWorlds, and says whether it is there.
 pub static SOULWORLDS: Api = Api::new("soulworlds", VERSION);
@@ -116,7 +127,7 @@ mod tests {
 What other plugins can do with SoulWorlds, for authors in any language. Plugins in Rust use the crate \
 `soulworlds-api`, whose documentation has an example.
 
-Version 1.0. A plugin listens to the events by their names, calls the functions of the interface \
+Version 1.1. A plugin listens to the events by their names, calls the functions of the interface \
 `soulworlds` as Soulshale's guide for calls between plugins describes it, and offers a small interface \
 itself to claim worlds. All of it works whichever of the two plugins starts first, and none of it costs \
 anything while nobody listens.
@@ -171,6 +182,26 @@ does not allow it: …\".
   loaded at the start, and those that rest while nobody is in them, are not. The server's own events tell \
   of these.";
 
+    const CHANGING: &str = "\
+Since version 1.1. Properties have the names and the values of `/worlds modify`, always as text.
+
+- **Nobody overwrites anybody:** `world.get` gives a version of each value if you ask for them. Send those \
+  you have seen in `expects`: if somebody else was faster, nothing changes, and `conflict` says what it is \
+  now.
+- **It counts at once and is on the disk a moment later.** `worlds.saved` says of the versions you got \
+  whether they are: `saved`, `waiting`, `failed` or `different`, if somebody has changed them since.
+- **A plugin has all rights,** as the console has. Check yourself whom you let change something.";
+
+    const WORKING: &str = "\
+Since version 1.1. Make up a random UUID, keep it, and order the work with it.
+
+- **The same UUID never works twice,** so send the call again if you do not know whether it has arrived.
+- **Nobody is asked:** what `/worlds` would ask a player, such as before it deletes a world, counts as \
+  answered.
+- **After a restart** ask `work.get`: work that had begun goes on by itself, and how it ends stays known.
+- **How many may be open** at the same time for one plugin, the operator sets with \
+  `api.max-open-orders`.";
+
     const CLAIMING: &str = "\
 A plugin that makes, loads and deletes worlds by itself says so by offering a small interface: `<its \
 id>:soulworlds`, version 1.0, with the one function below. SoulWorlds finds it, whichever of the two \
@@ -201,6 +232,16 @@ starts first and whichever is loaded anew, and asks once each time. In Rust `cla
         page.event(&TRAVEL);
         page.event(&PORTAL);
         page.event(&INVENTORY);
+        page.section("Reading and changing worlds", CHANGING);
+        page.function(&LIST);
+        page.function(&GET);
+        page.function(&CHANGE);
+        page.function(&ARE_SAVED);
+        page.event(&SAVED);
+        page.section("Work on worlds", WORKING);
+        page.function(&WORK);
+        page.function(&PROGRESS);
+        page.event(&ENDED);
         page.section("Worlds of your own", CLAIMING);
         page.function(&describe::<Adds>());
         page.check(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/api.md"));

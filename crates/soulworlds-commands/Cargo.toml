@@ -11,6 +11,10 @@ publish.workspace = true
 [lib]
 bench = false
 
+[features]
+# The small server of the tests, for those of the plugin.
+testing = ["soulkit/config", "soulkit/testing"]
+
 [dependencies]
 regex-lite.workspace = true
 soulkit = { workspace = true, features = ["commands"] }

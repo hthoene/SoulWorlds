@@ -12,7 +12,8 @@ use soulkit_server::sdk::{Ctx, NewWorld, Owner, Player, Result, Vec3, World, err
 use soulkit_server::trouble;
 use soulworlds_core::name::Key;
 use soulworlds_core::view::View;
-use soulworlds_core::work::{Loaded, Opening, Server};
+use soulworlds_core::work::order::Order;
+use soulworlds_core::work::{Ending, Loaded, Opening, Server};
 use soulworlds_core::world::{Environment, Identity};
 
 use super::{Works, lock};
@@ -147,6 +148,10 @@ impl Server for Here<'_> {
 
     fn save(&self) -> io::Result<()> {
         self.works.0.worlds.save()
+    }
+
+    fn note_end(&self, order: &Arc<Order>, ending: &Ending) -> io::Result<()> {
+        self.works.note_end(order, ending)
     }
 }
 

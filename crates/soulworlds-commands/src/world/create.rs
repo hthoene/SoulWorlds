@@ -50,7 +50,7 @@ pub const COMMAND: Command = Command::new(&["create"], "soulworlds.core.create",
         entry.properties.respawn.adjust_spawn = false;
     }
     let create = Create::new(entry, call.own().server.draw_seed()).spawn(given.spawn);
-    call.own().server.work(Box::new(create), call.sender())?;
+    call.own().work(Box::new(create), call.sender())?;
     let begun = Message::new("world.create.begun").arg(&*name);
     let lines = std::iter::once(begun).chain(naming).chain(own);
     Ok(lines.collect::<Vec<_>>().into())

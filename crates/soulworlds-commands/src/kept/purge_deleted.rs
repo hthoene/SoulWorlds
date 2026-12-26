@@ -19,7 +19,7 @@ arguments! {
 
 pub const COMMAND: Command = Command::new(&["purge-deleted"], "soulworlds.core.purgedeleted", |given, call| {
     let numbers = Input::read(given)?.world;
-    let (view, server) = (&call.own().view, &call.own().server);
+    let view = &call.own().view;
     let these = || numbers.iter().filter_map(|&number| view.kept.find(number));
     let named = these().take(NAMED).map(|kept| {
         let shown = Message::new("kept.purge-deleted.one");
@@ -34,7 +34,7 @@ pub const COMMAND: Command = Command::new(&["purge-deleted"], "soulworlds.core.p
     let why = Message::new("kept.purge-deleted.sure").arg(names);
     call.confirm(question(&view.settings, why, &numbers))?;
     for purge in these().filter_map(|kept| Purge::new(kept)) {
-        server.work(Box::new(purge), call.sender())?;
+        call.own().work(Box::new(purge), call.sender())?;
     }
     let begun = Message::new("kept.purge-deleted.begun").arg(numbers.len());
     Ok(begun.into())

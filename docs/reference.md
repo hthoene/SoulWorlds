@@ -1073,13 +1073,13 @@ They are in `plugins/soulworlds/config.toml`.
 
 ### `[parts]`
 
-Whole parts of SoulWorlds. One that is off has no commands and costs nothing. Takes effect after a restart.
+Whole parts of SoulWorlds. One that is off has no commands and costs nothing.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `netherportals` | `true` | Links between worlds for Nether and End portals. |
-| `portals` | `true` | Boxes in worlds that do something with whoever enters them. |
-| `inventories` | `true` | Inventories, health, experience and more of their own for groups of worlds. |
+| `netherportals` | `true` | Links between worlds for Nether and End portals. **Counts after a restart.** |
+| `portals` | `true` | Boxes in worlds that do something with whoever enters them. **Counts after a restart.** |
+| `inventories` | `true` | Inventories, health, experience and more of their own for groups of worlds. **Counts after a restart.** |
 
 ### `[commands]`
 
@@ -1087,8 +1087,8 @@ The names of the commands.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `short-names` | `true` | Whether /worlds also answers to /wo. A name another plugin has already taken stays with it. Takes effect after a restart. |
-| `extra-names` | `[]` | Further names for /worlds, for players who are used to something else, such as ["welten"]. Takes effect after a restart. |
+| `short-names` | `true` | Whether /worlds also answers to /wo. A name another plugin has already taken stays with it. **Counts after a restart.** |
+| `extra-names` | `[]` | Further names for /worlds, for players who are used to something else, such as ["welten"]. **Counts after a restart.** |
 
 ### `[command]`
 
@@ -1100,7 +1100,7 @@ How commands understand what is typed.
 | `simplified-destination-tab-completion` | `false` | Whether only the names of worlds are suggested where a destination is typed, instead of every kind of destination. |
 | `confirm-mode` | `"enable"` | Who is asked before something that cannot be taken back: "enable" for everybody, "player_only", "disable_command_blocks" and "disable_console" for all but those, or "disable" for nobody. |
 | `use-confirm-otp` | `true` | Whether the answer needs the number of three digits that the question shows. |
-| `confirm-timeout` | `30` | How many seconds a question waits for its answer. |
+| `confirm-timeout` | `30` | How many seconds a question waits for its answer. Unit: s. |
 
 ### `[spawn]`
 
@@ -1112,7 +1112,7 @@ Where players appear who join and who have died.
 | `first-spawn-location` | `""` | A destination, such as "arena", "a:hub" or "e:arena:10,64,-3". |
 | `enable-join-destination` | `false` | Whether everybody begins at join-destination each time they join. Those with soulworlds.bypass.joinlocation appear where they have left. |
 | `join-destination` | `""` | A destination as well. |
-| `wait-on-join` | `5` | How many seconds the login waits at most for a world that is being loaded and for a safe place. After that players appear at the spawn of the main world. |
+| `wait-on-join` | `5` | How many seconds the login waits at most for a world that is being loaded and for a safe place. After that players appear at the spawn of the main world. Unit: s. |
 | `default-respawn-in-overworld` | `true` | Whether those who have died in a Nether or an End come back in the world it belongs to by its name. The property respawn-world of the world goes first, and beds and respawn anchors before that. |
 | `default-respawn-within-same-world` | `true` | Whether all others come back in the world they have died in. Without it the server decides. |
 | `enforce-respawn-at-world-spawn` | `true` | Whether they come back at its spawn even if they have a respawn point there that does not count where they have died. |
@@ -1130,10 +1130,10 @@ How worlds become known and are worked on, and who may go there.
 | `auto-import-ignore` | `[]` | Worlds of other plugins that never become known by themselves, by name or key. \* stands for anything, such as ["plot_\*"]. |
 | `create-limit-at-once` | `1` | How many worlds are made beside each other. Further ones wait. |
 | `most-loaded` | `0` | How many worlds are loaded at most besides the main one, its Nether and its End. If somebody wants to go to a further one, the world goes that is empty the longest. 0: any number. |
-| `wait-for-worlds` | `false` | Whether nobody can join until all worlds are loaded that are loaded at the start. Without it the server opens as soon as the main world is there, and the others follow. |
+| `wait-for-worlds` | `false` | Whether nobody can join until all worlds are loaded that are loaded at the start. Without it the server opens as soon as the main world is there, and the others follow. **Counts after a restart.** |
 | `enforce-gamemode` | `true` | Whether players get the game mode of the world they come to. |
 | `enforce-flight` | `true` | Whether players can fly in a world only if its property allow-flight says so. Creative and spectator mode always can. |
-| `gamemode-and-flight-enforce-delay` | `10` | How many ticks after the arrival both happen. 0: at once. |
+| `gamemode-and-flight-enforce-delay` | `10` | How many ticks after the arrival both happen. 0: at once. Unit: ticks. |
 | `apply-entity-spawn-rate` | `true` | Whether the ticks between two rounds of natural spawning that a world has for a kind of beings are handed to the server. Without it they are left to other plugins. |
 | `apply-entity-spawn-limit` | `true` | The same for how many of a kind there may be. |
 | `auto-purge-entities` | `false` | Whether beings that may not appear in a world are removed each time it is loaded. |
@@ -1146,12 +1146,12 @@ How players are taken somewhere.
 |---|---|---|
 | `use-finer-teleport-permissions` | `true` | Whether the permission for a kind of destination is not enough, and the one for the very destination is needed as well: soulworlds.teleport.self.w and soulworlds.teleport.self.w.arena. |
 | `passenger-mode` | `"default"` | What happens to who rides on a player and to what the player rides. "default": what the server does. "dismount_passengers", "dismount_vehicle" and "dismount_all": these get off before. "retain_passengers", "retain_vehicle" and "retain_all": these come along, all others get off. Other players on the same vehicle always get off. |
-| `concurrent-teleport-limit` | `50` | How many players one command takes somewhere at most. |
+| `concurrent-teleport-limit` | `50` | How many players one command takes somewhere at most. Unit: players. |
 | `teleport-intercept` | `true` | Whether access, player limit, entry fee and blacklist of a world also hold for teleports of other plugins and of the game. |
-| `safe-location-horizontal-search-radius` | `3` | How many blocks to each side a safe place is looked for. 0: only right there. |
-| `safe-location-vertical-search-radius` | `3` | The same up and down. |
+| `safe-location-horizontal-search-radius` | `3` | How many blocks to each side a safe place is looked for. 0: only right there. Unit: blocks. |
+| `safe-location-vertical-search-radius` | `3` | The same up and down. Unit: blocks. |
 | `check-exact` | `false` | Whether a safe place is looked for with destinations that name a block (e: and ca:) as well. |
-| `wait-at-most` | `20` | How many seconds a journey waits for a world and its chunks before it is given up. |
+| `wait-at-most` | `20` | How many seconds a journey waits for a world and its chunks before it is given up. Unit: s. |
 
 ### `[netherportals]`
 
@@ -1191,7 +1191,7 @@ How the way out of a Nether portal is found.
 | Setting | Default | What it does |
 |---|---|---|
 | `use-custom-portal-search` | `false` | Whether custom-portal-search-radius counts. Without it the game's own numbers do: 16 blocks in a Nether and 128 elsewhere. |
-| `custom-portal-search-radius` | `128` | How many blocks around an existing portal is looked for before a new one is built. |
+| `custom-portal-search-radius` | `128` | How many blocks around an existing portal is looked for before a new one is built. Unit: blocks. |
 
 ### `[portals.portal-creation]`
 
@@ -1203,7 +1203,7 @@ How portals are made.
 | `bucket-filling` | `true` | Whether buckets and flint and steel fill portals, for those with soulworlds.portal.fill.\<portal>. |
 | `frame-materials` | `[]` | What the block that is clicked while filling may be, such as ["minecraft:obsidian"]. Empty: anything. |
 | `clear-on-remove` | `false` | Whether the purple blocks go when their portal is removed. |
-| `ask-above` | `100000` | With more blocks than this a portal is made only after a question, and not filled. |
+| `ask-above` | `100000` | With more blocks than this a portal is made only after a question, and not filled. Unit: blocks. |
 
 ### `[portals.portal-usage]`
 
@@ -1213,7 +1213,7 @@ What happens in portals.
 |---|---|---|
 | `enforce-portal-access` | `true` | Whether players need soulworlds.portal.access.\<portal>. |
 | `send-no-permission-messages` | `true` | Whether players are told that they may not use a portal. |
-| `portal-cooldown` | `1000` | How many milliseconds after the last portal the next one works. |
+| `portal-cooldown` | `1000` | How many milliseconds after the last portal the next one works. Unit: ms. |
 | `portals-default-to-nether` | `false` | Whether a portal that does nothing yet and is filled with purple blocks leads where a Nether portal would lead. |
 | `nether-animation` | `true` | Whether the picture of a player sways while a journey through a portal takes its time. |
 | `teleport-vehicles` | `false` | Whether vehicles go through portals, with everybody in them. Without players only if the portal has teleport-non-players. Without this setting nothing happens to who rides. |
@@ -1246,8 +1246,8 @@ Worlds that are deleted or made anew are kept for a while, so that /worlds resto
 
 | Setting | Default | What it does |
 |---|---|---|
-| `keep-for` | `24` | How many hours they are kept. 0: a deleted world is gone at once, and the old state of one that is made anew goes as soon as the new one is there. |
-| `at-most` | `20` | How many gigabytes they take together at most. The oldest go first, but the newest never within its first hour. 0: no limit. |
+| `keep-for` | `24` | How many hours they are kept. 0: a deleted world is gone at once, and the old state of one that is made anew goes as soon as the new one is there. Unit: h. |
+| `at-most` | `20` | How many gigabytes they take together at most. The oldest go first, but the newest never within its first hour. 0: no limit. Unit: GB. |
 
 ### `[files]`
 
@@ -1255,7 +1255,7 @@ Work on the folders of worlds.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `copy-speed` | `200` | How many megabytes a second are copied at most, so that saving the other worlds is not held up. 0: no limit. |
+| `copy-speed` | `200` | How many megabytes a second are copied at most, so that saving the other worlds is not held up. 0: no limit. Unit: MB/s. |
 
 ### `[limits]`
 
@@ -1263,7 +1263,7 @@ How much SoulWorlds does at a time.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `tick-time` | `2` | How many milliseconds of a tick work on many beings takes at most. The rest goes on in the next tick. |
+| `tick-time` | `2` | How many milliseconds of a tick work on many beings takes at most. The rest goes on in the next tick. Unit: ms. |
 
 ### `[api]`
 

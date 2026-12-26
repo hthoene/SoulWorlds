@@ -20,8 +20,7 @@ pub(crate) fn begin(
     begun: &'static str,
     name: &str,
 ) -> Result<Outcome<SoulWorlds>, Failure> {
-    let server = &call.own().server;
-    server.work(Box::new(operation), call.sender())?;
+    call.own().work(Box::new(operation), call.sender())?;
     Ok(Message::new(begun).arg(name).into())
 }
 

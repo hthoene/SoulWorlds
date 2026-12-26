@@ -275,15 +275,25 @@ impl Shares {
         Ok(found)
     }
 
+    /// The names there are, those for several first.
+    pub fn words() -> impl Iterator<Item = &'static str> {
+        let several = BUNDLES.iter().map(|(names, _)| names[0]);
+        several.chain(Share::all().map(Share::name))
+    }
+
     /// The shortest list of names that reads as these.
     pub fn names(self) -> Vec<String> {
-        let (mut left, mut names) = (self, Vec::new());
         let missing = Self::ALL - self;
         if missing.iter().count() <= 4 {
-            names.push("all".to_owned());
-            names.extend(missing.iter().map(|share| format!("-{}", share.name())));
-            return names;
+            let missing = missing.iter().map(|share| format!("-{}", share.name()));
+            return std::iter::once("all".to_owned()).chain(missing).collect();
         }
+        self.plain_names()
+    }
+
+    /// Names that read as these, each one of [`words`](Self::words).
+    pub fn plain_names(self) -> Vec<String> {
+        let (mut left, mut names) = (self, Vec::new());
         for (words, shares) in BUNDLES {
             if left & *shares == *shares {
                 names.push(words[0].to_owned());

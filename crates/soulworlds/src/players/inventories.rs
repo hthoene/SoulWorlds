@@ -208,6 +208,10 @@ impl Files for Carried {
         renewed
     }
 
+    fn stored(&self) -> Arc<Settings> {
+        self.works.stored()
+    }
+
     fn configure(&self, key: &str, typed: &str) -> Result<Configured, Vec<Problem>> {
         let _alone = lock(&self.regrouping);
         let before = self.works.worlds().view();

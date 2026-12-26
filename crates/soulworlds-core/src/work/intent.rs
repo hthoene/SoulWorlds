@@ -1,11 +1,14 @@
 //! What has to be finished if the server dies, as files `work/<number>.toml`.
 
+use std::collections::HashMap;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use soulkit::files::Problem;
 use soulkit::folders::{self, Disk};
 
+use super::order::Order;
 use super::place::Places;
 use super::{KINDS, Operation};
 use crate::fields::{Fields, NotRead};
@@ -23,9 +26,13 @@ pub(super) fn write(
     places: &Places,
     number: u64,
     operation: &dyn Operation,
+    order: Option<&Order>,
 ) -> io::Result<()> {
     let mut fields = Fields::default();
     fields.put(OPERATION, operation.kind().word);
+    if let Some(order) = order {
+        order.write(&mut fields);
+    }
     operation.write(&mut fields);
     let text = fields.to_string();
     folders::write(disk, &file(places, number), text.as_bytes())
@@ -45,6 +52,8 @@ pub(super) fn strike(disk: &dyn Disk, places: &Places, number: u64) -> io::Resul
 pub struct Left {
     /// The operations to go on with, by the numbers of their intents, oldest first.
     pub operations: Vec<(u64, Box<dyn Operation>)>,
+    /// Those of them that somebody has ordered, by the same numbers.
+    pub orders: HashMap<u64, Arc<Order>>,
     /// What cannot be read. It is put aside, and no folder is touched because of it.
     pub problems: Vec<Problem>,
     /// The first number that is free.
@@ -95,7 +104,11 @@ pub fn left(disk: &dyn Disk, places: &Places) -> Left {
             // It may be better at the next start, so it stays.
             Err(error) => left.problems.push(problem(&path, &error)),
             Ok(text) => match read(&text) {
-                Ok(operation) => left.operations.push((number, operation)),
+                Ok((operation, order)) => {
+                    left.operations.push((number, operation));
+                    let order = order.map(|order| (number, Arc::new(order)));
+                    left.orders.extend(order);
+                }
                 Err(why) => {
                     let name = path.display().to_string();
                     left.problems.push(Problem::of(name, why.message()));
@@ -118,13 +131,13 @@ fn number(name: &str, end: &str) -> Option<u64> {
     is_number.then(|| number.parse().ok()).flatten()
 }
 
-fn read(text: &[u8]) -> Result<Box<dyn Operation>, NotRead> {
+fn read(text: &[u8]) -> Result<(Box<dyn Operation>, Option<Order>), NotRead> {
     let text = str::from_utf8(text).map_err(|_| NotRead::Damaged)?;
     let fields = Fields::read(text)?;
     let word = fields.text(OPERATION)?;
     let kind = KINDS.iter().find(|kind| kind.word == word);
     let read = kind.and_then(|kind| kind.read).ok_or(NotRead::Unknown)?;
-    read(&fields)
+    Ok((read(&fields)?, Order::read(&fields)))
 }
 
 fn put_aside(disk: &dyn Disk, path: &Path) -> Option<Problem> {
@@ -166,13 +179,20 @@ mod tests {
         };
         let create = Create::new(entry, i64::MIN).spawn(Some(spawn));
         let tree = Tree::new();
-        write(&tree, &places(), 7, &create).unwrap();
+        let order = Order {
+            id: 9,
+            plugin: "panel".into(),
+            work: "create".into(),
+            world: "sky_Arena".into(),
+        };
+        write(&tree, &places(), 7, &create, Some(&order)).unwrap();
         let left = left(&tree, &places());
         assert!(left.problems.is_empty() && left.next == 8);
         let [(7, read)] = &left.operations[..] else {
             panic!("{left:?}");
         };
         assert_eq!(format!("{read:?}"), format!("{create:?}"));
+        assert_eq!(*left.orders[&7], order);
         strike(&tree, &places(), 7).unwrap();
         strike(&tree, &places(), 7).unwrap();
         assert!(tree.below(places().work()).is_empty());

@@ -19,7 +19,7 @@ pub const COMMAND: Command = Command::new(
     |given, call| {
         let name = Input::read(given)?.name;
         let mut is_closed = false;
-        call.own().server.change(call.sender(), &mut |view| {
+        call.own().change(call.sender(), &mut |view| {
             is_closed = view.anchors.is_closed;
             if !is_closed {
                 view.anchors.take(&name);

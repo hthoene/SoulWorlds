@@ -123,6 +123,7 @@ impl Works {
                 operation: Box::new(purge),
                 asker: Asker::Sender(Sender::Console),
                 resumed: None,
+                order: None,
             };
             // Whoever has it already restores it or lets it go.
             let _ = self.add(what, Turns::AtLast);

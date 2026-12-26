@@ -3,11 +3,19 @@
 //! | File | For |
 //! |---|---|
 //! | here | the questions and events, which cost one look while nobody listens |
+//! | `caller` | the server around such a call, as commands see it |
+//! | `reading` | the worlds, their properties and changes of them |
+//! | `working` | work that others order |
 //! | `claims` | worlds other plugins look after themselves |
+//! | `page` | the pages for a panel |
 //! | `placeholders` | `%soulworlds_…%` |
 
+mod caller;
 mod claims;
+mod page;
 mod placeholders;
+mod reading;
+mod working;
 
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -21,10 +29,12 @@ use soulkit_server::sdk::{Concurrent, Ctx, Load, Owner, Result, scheduler};
 use soulkit_server::trouble;
 use soulworlds_api as api;
 use soulworlds_core::outside::{Following, Lines, Questions, changes};
+use soulworlds_core::settings::Settings;
 use soulworlds_core::view::View;
 
 use crate::plugin::SoulWorlds;
-use crate::worlds::Worlds;
+use crate::works::Works;
+pub use caller::Outside;
 
 /// How long work on a world waits for what other plugins say.
 pub const PATIENCE: Duration = Duration::from_secs(5);
@@ -230,21 +240,45 @@ impl Others {
 /// answer. Belongs into `load`.
 pub fn register(
     load: &mut Load<SoulWorlds, Concurrent>,
-    worlds: &Worlds,
+    outside: &Outside,
+    works: &Works,
 ) -> Result<Extensions<api::Adds>> {
+    let worlds = outside.worlds();
     placeholders::register(worlds)?;
     let known = worlds.clone();
-    let gate = Gate::new(
+    let gate = Arc::new(Gate::new(
         move || Arc::clone(&known.view().settings),
-        |settings| &settings.api,
-    );
+        |settings: &Settings| &settings.api,
+    ));
     let others = worlds.others().clone();
     let (waits, done) = (others.clone(), others.clone());
     let over = |news| {
         let what = format!("news {news} to follow");
         Err(Refused::new(Reason::NotFound, format!("there are no {what}")).into())
     };
+    let (changing, ordering, limits) = (outside.clone(), outside.clone(), Arc::clone(&gate));
     offer(load, "soulworlds", api::VERSION, &gate)
+        .function(&api::LIST, |plugin, _, _, ()| {
+            Ok(reading::all(&plugin.worlds.view()))
+        })
+        .function(&api::GET, |plugin, _, _, which| {
+            Ok(reading::one(&plugin.worlds.view(), &which)?)
+        })
+        .function(&api::CHANGE, move |_, ctx, call, change| {
+            reading::change(&changing, ctx, call.caller(), &change)
+        })
+        .function(&api::ARE_SAVED, |plugin, _, _, asked| {
+            // First: what is on the disk in it counts in the newer one as well, or no more.
+            let written = plugin.worlds.written();
+            reading::are_saved(&plugin.worlds.view(), &written, &asked.worlds)
+        })
+        .function(&api::WORK, move |plugin, _, call, work| {
+            let most = limits.most_open_orders();
+            working::work(&ordering, &plugin.works, most, call.caller(), &work)
+        })
+        .function(&api::PROGRESS, |plugin, _, call, order| {
+            working::progress(plugin.works.orders(), call.caller(), order.id)
+        })
         .function(&api::REFUSE, move |_, _, call, why| {
             let plugin = call.caller();
             let is_open = others.questions().explain(why.ask, plugin, &why.text);
@@ -267,5 +301,6 @@ pub fn register(
             if was_there { Ok(()) } else { over(news.news) }
         })
         .register()?;
+    page::register(load, outside, works, &gate)?;
     claims::listen(load, worlds, &gate)
 }

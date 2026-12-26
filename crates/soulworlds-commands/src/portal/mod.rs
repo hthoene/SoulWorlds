@@ -20,7 +20,7 @@ type Edit<'a> = &'a mut dyn FnMut(&mut View) -> Result<(), Message>;
 /// Changes portals, unless their file cannot be read.
 fn change(call: &Call<'_, SoulWorlds>, edit: Edit<'_>) -> Result<(), Message> {
     let mut done = Err(Message::new("portal.closed"));
-    call.own().server.change(call.sender(), &mut |view| {
+    call.own().change(call.sender(), &mut |view| {
         if !view.portals().is_closed {
             done = edit(view);
         }
@@ -43,8 +43,12 @@ fn one(call: &Call<'_, SoulWorlds>, named: Option<Portal>) -> Result<Portal, Mes
 
 /// The box a player has selected, if it can become a portal.
 fn selected(call: &Call<'_, SoulWorlds>) -> Result<Selected, Message> {
-    let player = call.player()?;
-    fits(&call.own().view, call.own().portals.selected(player)?)
+    let own = call.own();
+    let selected = match &own.through.area {
+        Some(named) => named.clone(),
+        None => own.portals.selected(call.player()?)?,
+    };
+    fits(&own.view, selected)
 }
 
 /// Whether there is a world a portal can be made in.

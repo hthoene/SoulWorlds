@@ -16,13 +16,17 @@ use crate::{SoulWorlds, modify};
 /// Whether a world is in lists for this sender. Whoever can change worlds has to find those that are
 /// hidden or closed to them; one another plugin looks after is nobody's here.
 pub fn is_shown(world: &World, caller: &dyn Caller<SoulWorlds>) -> bool {
-    let view = &caller.own().view;
+    is_shown_to(world, &caller.own().view, &|node| caller.may(node))
+}
+
+/// The same for somebody with these permissions.
+pub fn is_shown_to(world: &World, view: &View, may: &dyn Fn(&str) -> bool) -> bool {
     let entry = &world.entry;
     if view.claims.of(&entry.name, &entry.key).is_some() {
         return false;
     }
-    let is_open = || access::has_access(view, &entry.key, &|node| caller.may(node)).is_ok();
-    (!entry.properties.look.hidden && is_open()) || caller.may(modify::NODE)
+    let is_open = || access::has_access(view, &entry.key, may).is_ok();
+    (!entry.properties.look.hidden && is_open()) || may(modify::NODE)
 }
 
 /// What to type for a world: its name, or its key if the name has spaces or means another one.

@@ -8,6 +8,7 @@
 
 mod admin;
 mod being;
+pub mod foreign;
 mod inventory;
 mod kept;
 mod kind;
@@ -22,8 +23,9 @@ mod portal;
 mod reference;
 mod rule;
 mod seen;
-#[cfg(test)]
-mod testing;
+#[cfg(any(test, feature = "testing"))]
+#[allow(clippy::unwrap_used, reason = "a failure ends the test")]
+pub mod testing;
 mod travel;
 mod world;
 
@@ -33,6 +35,7 @@ use soulkit::command::{self, App};
 use soulworlds_core::settings::Parts;
 
 pub use admin::question;
+pub use look::is_shown_to;
 pub use portal::does as portal_does;
 pub use seen::{
     AtBorder, BeforeAndAfter, Counted, Edit, Gift, Inventories, Moving, Person, Portals, Seen,

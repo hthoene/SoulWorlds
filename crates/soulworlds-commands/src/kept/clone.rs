@@ -40,7 +40,7 @@ pub const COMMAND: Command = Command::new(&["clone"], "soulworlds.core.clone", |
     let unload = Unload::new(world.entry.key.clone(), name, people(remove_players));
     let naming = look::naming(&call.own().view, &key);
     let clone = CloneWorld::new(unload, &new_name, key, resets);
-    call.own().server.work(Box::new(clone), call.sender())?;
+    call.own().work(Box::new(clone), call.sender())?;
     let begun = Message::new(if world.is_open() {
         "kept.clone.begun-loaded"
     } else {

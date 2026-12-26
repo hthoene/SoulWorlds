@@ -6,7 +6,6 @@ use soulkit::files::Problem;
 use soulkit::message::Message;
 use soulworlds_core::store::{Change, What};
 
-use super::after_restart;
 use crate::{Command, SoulWorlds, WORLDS};
 
 /// How many worlds that have changed are named.
@@ -32,9 +31,6 @@ pub fn reload() -> Outcome<SoulWorlds> {
         if renewed.changes.len() > MOST {
             let more = renewed.changes.len() - MOST;
             lines.push(Message::new("admin.reload.more").arg(more));
-        }
-        if !renewed.at_start.is_empty() {
-            lines.push(after_restart(&renewed.at_start));
         }
         Ok(lines.into())
     })
@@ -76,17 +72,17 @@ mod tests {
             reload(),
             [
                 done,
+                "config.toml: These count after the next start of the server: commands.short-names",
                 "worlds.toml:4: worlds.a.hunger: Must be true or false.",
                 "a has changed: pvp.",
                 "b is no longer there.",
-                "Only after a restart: commands.short-names",
             ]
         );
 
         write("worlds.toml", "[worlds.a\n");
         write("config.toml", "commands.short-names = 1\n");
         let told = reload();
-        assert_eq!(told.len(), 5, "{told:?}");
+        assert_eq!(told.len(), 4, "{told:?}");
         assert!(told[0].starts_with("The settings have errors"), "{told:?}");
         assert!(told[2].starts_with("worlds.toml:1: ") && told[3].contains("versions"), "{told:?}");
 

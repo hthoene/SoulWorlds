@@ -23,6 +23,7 @@ pub mod intent;
 mod keeping;
 mod load;
 mod nbt;
+pub mod order;
 mod place;
 mod purge;
 mod queue;

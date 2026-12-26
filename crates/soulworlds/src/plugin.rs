@@ -10,12 +10,13 @@ use soulkit_server::sdk::prelude::*;
 use soulkit_server::sdk::{Concurrent, data_dir, raw, scheduler};
 use soulkit_server::{Kit, Wake};
 use soulworlds_api::Adds;
+use soulworlds_commands::foreign::Through;
 use soulworlds_commands::{NODES, Seen, commands};
 use soulworlds_core::group;
 
 use crate::keep::Keeper;
 use crate::moving::{self, Moves, Waits};
-use crate::offer::{self, Others};
+use crate::offer::{self, Others, Outside};
 use crate::players::{Carried, Lasts, Players, notice};
 use crate::portals::Gates;
 use crate::rest::Rests;
@@ -84,16 +85,23 @@ impl ConcurrentPlugin for SoulWorlds {
         let travel = Arc::new(journeys.clone());
         let gates = Gates::new(load, worlds.clone(), journeys.clone())?;
         let portals = Arc::new(gates.clone());
-        let seen = move |_| Seen {
+        let seen = move || Seen {
             view: known.view(),
             files: Arc::clone(&carried) as _,
             server: Arc::clone(&doing) as _,
             travel: Arc::clone(&travel) as _,
             portals: Arc::clone(&portals) as _,
             inventories: Arc::clone(&carried) as _,
+            through: Through::default(),
         };
+        let outside = Outside::new(&worlds, seen.clone());
         let commands = commands(&settings.parts);
-        let kit = Kit::with("soulworlds", commands, seen, |effect, _| match effect {});
+        let kit = Kit::with(
+            "soulworlds",
+            commands,
+            move |_| seen(),
+            |effect, _| match effect {},
+        );
         let kit = kit
             .asks(worlds.others().question())
             .familiar(short_names)
@@ -109,7 +117,7 @@ impl ConcurrentPlugin for SoulWorlds {
         for node in NODES {
             raw::commands::register_permission(node, permission_default::OP)?;
         }
-        let claims = offer::register(load, &worlds)?;
+        let claims = offer::register(load, &outside, &works)?;
         #[cfg(feature = "trial")]
         crate::trial::register(load)?;
         Ok(Self {
@@ -147,8 +155,9 @@ impl ConcurrentPlugin for SoulWorlds {
         Ok(())
     }
 
-    fn disable(&self, _: &Ctx<'_>) -> Result<()> {
-        self.worlds.finish();
+    fn disable(&self, ctx: &Ctx<'_>) -> Result<()> {
+        self.worlds.finish(ctx);
+        self.works.orders().finish(ctx);
         Ok(())
     }
 }

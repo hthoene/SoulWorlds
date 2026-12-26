@@ -17,6 +17,9 @@ use soulworlds_core::rule::game::GameRule;
 use soulworlds_core::store::Files;
 use soulworlds_core::view::View;
 use soulworlds_core::work::Operation;
+use soulworlds_core::work::order::Order;
+
+use crate::foreign::Through;
 
 /// What commands may use.
 #[derive(Clone)]
@@ -33,6 +36,46 @@ pub struct Seen {
     pub portals: Arc<dyn Portals>,
     /// What players carry, wherever they are.
     pub inventories: Arc<dyn Inventories>,
+    /// What is different because a plugin or a page runs the command.
+    pub through: Through,
+}
+
+impl Seen {
+    /// Changes the worlds, or those of the trial it is part of.
+    pub(crate) fn change(&self, by: Sender, edit: &mut dyn FnMut(&mut View)) {
+        match &self.through.trial {
+            Some(trial) => trial.change(edit),
+            None => self.server.change(by, edit),
+        }
+    }
+
+    /// The same for groups. Touches files, so only beside the tick.
+    pub(crate) fn change_groups(
+        &self,
+        by: Sender,
+        edit: &dyn Fn(&mut View) -> Result<(), Message>,
+    ) -> Result<BeforeAndAfter, Message> {
+        let Some(trial) = &self.through.trial else {
+            return self.inventories.change_groups(by, edit);
+        };
+        let before = trial.view();
+        trial.change(edit)?;
+        Ok((before, trial.view()))
+    }
+
+    /// Takes out what a portal that is gone was filled with.
+    pub(crate) fn clear(&self, portal: &Portal) {
+        match &self.through.trial {
+            Some(trial) => trial.clear(portal),
+            None => self.portals.clear(portal),
+        }
+    }
+
+    /// Takes an operation on a world, or says why it cannot be done.
+    pub(crate) fn work(&self, operation: Box<dyn Operation>, asker: Sender) -> Result<(), Message> {
+        let order = self.through.order.clone();
+        self.server.work(operation, asker, order)
+    }
 }
 
 /// The worlds in force and the server around them. Nothing here waits for a file or a world.
@@ -48,8 +91,13 @@ pub trait Server: Send + Sync {
     fn close_question(&self, number: u64) -> Message;
 
     /// Takes an operation on a world, or says why it cannot be done. It is done beside the tick, and
-    /// the asker is told how it has ended.
-    fn work(&self, operation: Box<dyn Operation>, asker: Sender) -> Result<(), Message>;
+    /// the asker is told how it has ended, unless it is an `order`: then whoever has given it is.
+    fn work(
+        &self,
+        operation: Box<dyn Operation>,
+        asker: Sender,
+        order: Option<Arc<Order>>,
+    ) -> Result<(), Message>;
 
     /// All rules of the game this server has, by name.
     fn game_rules(&self) -> Arc<[GameRule]>;

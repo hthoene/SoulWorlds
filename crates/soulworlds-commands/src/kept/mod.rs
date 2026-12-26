@@ -60,7 +60,7 @@ impl<O: Operation + 'static> Sure<O> {
                 }));
             let why = Message::join([self.why, Message::text(" "), holds]);
             agreement.confirm(question(&view.settings, why, stamp))?;
-            server.work(Box::new(self.operation), sender)?;
+            caller.own().work(Box::new(self.operation), sender)?;
             Ok(self.begun.into())
         }))
     }

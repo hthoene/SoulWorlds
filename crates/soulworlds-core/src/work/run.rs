@@ -10,6 +10,7 @@ use std::time::Duration;
 use soulkit::folders::{self, Disk, Work};
 use soulkit::message::Message;
 
+use super::order::Order;
 use super::place::{Place, Places, failed};
 use super::spot::Spot;
 use super::start::loads;
@@ -85,6 +86,8 @@ pub trait Server {
     fn change(&self, edit: &mut dyn FnMut(&mut View));
     /// Writes them. When it answers, they are on the disk.
     fn save(&self) -> io::Result<()>;
+    /// Writes down how an order has ended. When it answers, that is on the disk.
+    fn note_end(&self, order: &Arc<Order>, ending: &Ending) -> io::Result<()>;
 }
 
 /// What work on worlds has around it.
@@ -138,6 +141,9 @@ pub struct Run {
     has_going: bool,
     /// What it has done, once the tables say so.
     deed: Option<Deed>,
+    /// Whose order it is, and how that ends, once the tables say so.
+    order: Option<Arc<Order>>,
+    ending: Option<Ending>,
 }
 
 /// A copy on its way.
@@ -245,7 +251,20 @@ impl Run {
             unloaded: Vec::new(),
             has_going: false,
             deed: None,
+            order: None,
+            ending: None,
         }
+    }
+
+    /// It is what somebody has ordered.
+    #[must_use]
+    pub fn ordered(self, order: Option<Arc<Order>>) -> Self {
+        Self { order, ..self }
+    }
+
+    /// Whose order it is.
+    pub const fn order(&self) -> Option<&Arc<Order>> {
+        self.order.as_ref()
     }
 
     /// Whether since the last time a folder has come to those nobody needs any more, which
@@ -373,8 +392,13 @@ impl Run {
                 Ok(())
             }
             Step::Note => {
-                let noted =
-                    intent::write(around.disk, around.places, self.number, self.operation());
+                let noted = intent::write(
+                    around.disk,
+                    around.places,
+                    self.number,
+                    self.operation(),
+                    self.order.as_deref(),
+                );
                 noted.map_err(|error| {
                     // Nothing has happened, so nothing may come of it at the next start.
                     let _ = intent::strike(around.disk, around.places, self.number);
@@ -684,7 +708,12 @@ impl Run {
             if self.operation.kind().read.is_some() {
                 around.server.save()?;
             }
+            self.ending = Some(ending.clone());
             return Ok(());
+        }
+        // Without the intent nobody would know of the order any more.
+        if let (Some(order), Some(ending)) = (&self.order, &self.ending) {
+            around.server.note_end(order, ending)?;
         }
         intent::strike(around.disk, around.places, self.number)
     }

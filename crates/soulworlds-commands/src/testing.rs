@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use soulkit::command::Sender;
+use soulkit::config::Current;
 use soulkit::message::Message;
 use soulkit::pos::BlockBox;
 use soulkit::testing::{English, folder};
@@ -20,11 +21,14 @@ use soulworlds_core::portal::{Portal, Selected};
 use soulworlds_core::rule::Purge;
 use soulworlds_core::rule::border::Border;
 use soulworlds_core::rule::game::GameRule;
-use soulworlds_core::store::{Files as _, Known};
+use soulworlds_core::settings::Settings;
+use soulworlds_core::store::{Files as _, Known, Written};
 use soulworlds_core::view::{Status, View, WorldNumber};
+use soulworlds_core::work::order::Order;
 use soulworlds_core::work::{Operation, check};
 use soulworlds_core::world::{Entry, Environment};
 
+use crate::foreign::Through;
 use crate::{
     AtBorder, BeforeAndAfter, Counted, Edit, Gift, Inventories, Moving, Person, Portals, Seen,
     Server, Show, ShowUsage, Travel, Trip, Usage, Use, Weighed,
@@ -49,6 +53,9 @@ pub struct Town {
     chosen: Arc<Mutex<Option<String>>>,
     changes: Arc<Mutex<Vec<Arc<Change>>>>,
     questions: Arc<Mutex<Questions>>,
+    /// The orders of the operations that were asked for.
+    pub orders: Arc<Mutex<Vec<Arc<Order>>>>,
+    /// The folder of the plugin.
     pub folder: PathBuf,
 }
 
@@ -88,6 +95,7 @@ impl Town {
             chosen: Arc::default(),
             changes: Arc::default(),
             questions: Arc::default(),
+            orders: Arc::default(),
             folder,
         }
     }
@@ -101,24 +109,29 @@ impl Town {
             travel: Arc::new(self.clone()),
             portals: Arc::new(self.clone()),
             inventories: Arc::new(self.clone()),
+            through: Through::default(),
         }
     }
 
+    /// Changes a world as a command would.
     pub fn edit(&self, name: &str, edit: impl FnOnce(&mut Entry)) {
         let key = Key::parse(name).unwrap();
         assert!(self.known.change(|view| view.edit(&key, edit)).is_some());
     }
 
+    /// Takes a world out of the list.
     pub fn forget(&self, name: &str) {
         let key = Key::parse(name).unwrap();
         assert!(self.known.change(|view| view.take(&key)).is_some());
     }
 
+    /// What is known about a world.
     pub fn entry(&self, name: &str) -> Entry {
         let view = self.known.view();
         Entry::clone(&view.get(&Key::parse(name).unwrap()).unwrap().entry)
     }
 
+    /// Says what a world is doing.
     pub fn set(&self, name: &str, status: Status) {
         let key = Key::parse(name).unwrap();
         assert!(self.known.change(|view| view.set_status(&key, status)));
@@ -191,6 +204,27 @@ impl Town {
         rules.get(&format!("{world} {rule}")).cloned()
     }
 
+    /// The settings with their file.
+    pub fn settings(&self) -> &Arc<Current<Settings>> {
+        self.known.settings()
+    }
+
+    /// Settings that were changed there count now.
+    pub fn use_settings(&self) {
+        self.known.use_settings();
+    }
+
+    /// Writes the worlds and what belongs to them.
+    pub fn save(&self) {
+        self.known.save().unwrap();
+    }
+
+    /// The worlds as their file has them.
+    pub fn written(&self) -> Written {
+        self.known.written()
+    }
+
+    /// Sets a setting as the command does.
     pub fn configure(&self, key: &str, value: &str) {
         self.known.configure(key, value).unwrap();
     }
@@ -268,8 +302,14 @@ impl Server for Town {
         questions.close(number)
     }
 
-    fn work(&self, operation: Box<dyn Operation>, _: Sender) -> Result<(), Message> {
+    fn work(
+        &self,
+        operation: Box<dyn Operation>,
+        _: Sender,
+        order: Option<Arc<Order>>,
+    ) -> Result<(), Message> {
         check(&*operation, &self.known.view())?;
+        self.orders.lock().unwrap().extend(order);
         self.asked.lock().unwrap().push(format!("{operation:?}"));
         Ok(())
     }
@@ -495,6 +535,7 @@ pub fn seen(name: &str) -> (Seen, PathBuf) {
     (town.seen(), town.folder)
 }
 
+/// All texts.
 pub fn english() -> English {
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../lang");
     English::read("soulworlds", folder)

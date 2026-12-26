@@ -9,6 +9,7 @@ mod server;
 use std::collections::HashMap;
 use std::fmt;
 use std::hash::{BuildHasher as _, RandomState};
+use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -29,6 +30,7 @@ use soulworlds_core::outside::{Deed, What, World as Named};
 use soulworlds_core::settings::Settings;
 use soulworlds_core::store::{Configured, Files, Renewed};
 use soulworlds_core::view::{Status, View, Why, WorldNumber};
+use soulworlds_core::work::order::{How, Order};
 use soulworlds_core::work::start::{arrive, cannot_load, loads};
 use soulworlds_core::work::{
     After, Around, Busy, Ending, Operation, Places, Queue, Run, Spawn, Turn, Turns, check, intent,
@@ -37,6 +39,7 @@ use soulworlds_core::work::{
 use crate::folders;
 use crate::offer::{FOLLOWING, PATIENCE, player};
 use crate::opened::{self, About};
+use crate::orders::Orders;
 use crate::rest::Link;
 use crate::usage::timed;
 use crate::worlds::Worlds;
@@ -45,6 +48,9 @@ use clean::Cleaning;
 
 pub use resting::Refused;
 pub use server::now;
+
+/// So many ticks later the end of an order is written another time if it did not work.
+const NOTING: u64 = 100;
 
 /// The operations on worlds. Clones share them.
 #[derive(Clone)]
@@ -73,6 +79,8 @@ struct Shared {
     rest: OnceLock<Link>,
     /// Loaded worlds that somebody else has opened.
     foreign: Mutex<Vec<Key>>,
+    /// What plugins and pages have ordered.
+    orders: Orders,
 }
 
 impl fmt::Debug for Works {
@@ -90,6 +98,8 @@ struct Waiting {
     asker: Asker,
     /// The number of its intent, if an earlier run of the server has begun it.
     resumed: Option<u64>,
+    /// Whose order it is, if a plugin or a page has given it.
+    order: Option<Arc<Order>>,
 }
 
 /// Who wants to know how it ends.
@@ -97,6 +107,8 @@ struct Waiting {
 enum Asker {
     /// Somebody has typed it.
     Sender(Sender),
+    /// Somebody has ordered it through a plugin or a page. They hear of it there.
+    Order(Sender),
     /// The start loads it, so only what goes wrong is worth a line.
     Start,
     /// A visitor waits for the world, and the same holds.
@@ -108,9 +120,14 @@ enum Asker {
 impl Asker {
     const fn player(self) -> Option<u128> {
         match self {
-            Self::Sender(sender) => player(sender),
+            Self::Sender(sender) | Self::Order(sender) => player(sender),
             Self::Start | Self::Visitor | Self::Rest => None,
         }
+    }
+
+    /// Whether somebody wants it, and not SoulWorlds by itself.
+    const fn is_somebody(self) -> bool {
+        matches!(self, Self::Sender(_) | Self::Order(_))
     }
 }
 
@@ -155,6 +172,7 @@ impl Works {
             cleaning: Cleaning::default(),
             rest: OnceLock::new(),
             foreign: Mutex::default(),
+            orders: Orders::default(),
         }))
     }
 
@@ -163,19 +181,31 @@ impl Works {
         &self.0.worlds
     }
 
-    /// Takes an operation, or says why it cannot be done. The answer comes to whoever asks.
+    /// What plugins and pages have ordered.
+    pub fn orders(&self) -> &Orders {
+        &self.0.orders
+    }
+
+    /// Takes an operation, or says why it cannot be done. The answer comes to whoever asks, or to
+    /// whoever has given the order.
     pub fn ask(
         &self,
         operation: Box<dyn Operation>,
         sender: Sender,
+        order: Option<Arc<Order>>,
     ) -> std::result::Result<(), Message> {
         let view = self.0.worlds.view();
         check(&*operation, &view)?;
         let keys = operation.keys();
         let what = Waiting {
             operation,
-            asker: Asker::Sender(sender),
+            asker: if order.is_some() {
+                Asker::Order(sender)
+            } else {
+                Asker::Sender(sender)
+            },
             resumed: None,
+            order,
         };
         self.add(what, Turns::Asked).map_err(|busy| {
             let queue = lock(&self.0.queue);
@@ -216,6 +246,13 @@ impl Works {
         self.look_around(None);
     }
 
+    /// Settings somebody has changed on a page count from now on.
+    pub fn follow_settings(&self) {
+        self.0.worlds.use_settings();
+        // Kept worlds may have to go sooner now, and others may be loaded.
+        self.look_at_kept();
+    }
+
     /// A seed for a new world, for one nobody has chosen.
     pub fn draw_seed() -> i64 {
         // The standard library draws its keys from the system.
@@ -229,6 +266,8 @@ impl Works {
         // First of all, because nobody else may touch their worlds.
         let left = intent::left(&RealDisk, &places);
         self.0.worlds.log(&left.problems);
+        let problems = self.0.orders.read(&places, left.orders.values());
+        self.0.worlds.log(&problems);
         // The plugin starts once.
         let _ = self.0.places.set(places);
         let (kept, problems) = self.with(None, |around| around.kept(&left.operations));
@@ -241,6 +280,7 @@ impl Works {
                 operation,
                 asker: Asker::Sender(Sender::Console),
                 resumed: Some(number),
+                order: left.orders.get(&number).cloned(),
             };
             if let Err(busy) = self.add(what, Turns::Asked) {
                 self.0.worlds.tell(Sender::Console, busy.message(&name));
@@ -266,6 +306,7 @@ impl Works {
                 operation: Box::new(load),
                 asker: Asker::Start,
                 resumed: None,
+                order: None,
             };
             // Whoever has the world already does something else with it.
             if self.add(what, Turns::AtLast) == Err(Busy::Full) {
@@ -337,15 +378,18 @@ impl Works {
         // That was about something else.
         let keys = what.operation.keys();
         lock(&self.0.refused).retain(|key, _| !keys.contains(key));
-        let is_new = what.resumed.is_none() && matches!(what.asker, Asker::Sender(_));
+        let is_new = what.resumed.is_none() && what.asker.is_somebody();
+        if let Some(order) = &what.order {
+            self.0.orders.runs(order);
+        }
         let run = if let Some(number) = what.resumed {
             Ok(Run::resume(what.operation, number))
         } else {
             let number = self.0.next.fetch_add(1, Ordering::Relaxed);
             self.with(ctx, |around| Run::begin(what.operation, number, around))
         };
-        let asker = what.asker;
-        match run {
+        let (asker, order) = (what.asker, what.order);
+        match run.map(|run| run.ordered(order.clone())) {
             Ok(run) if is_new && self.0.worlds.others().are_asked() => {
                 self.ask_others(Job { run, asker });
             }
@@ -354,13 +398,14 @@ impl Works {
                 lock(&self.0.queue).over(&key);
                 let refused = why.clone();
                 let why = match asker {
-                    Asker::Sender(_) | Asker::Rest => why,
+                    Asker::Sender(_) | Asker::Order(_) | Asker::Rest => why,
                     Asker::Start | Asker::Visitor => {
                         let worlds = &self.0.worlds;
                         worlds.change(|view| cannot_load(view, &key, why))
                     }
                 };
                 self.tell(asker, why, true);
+                self.end(order, Ending::Failed(refused.clone()));
                 self.has_ended(&keys, Some(&refused));
             }
         }
@@ -381,6 +426,7 @@ impl Works {
             move |refused| {
                 if let Some(why) = refused {
                     lock(&me.0.queue).over(job.run.operation().key());
+                    me.end(job.run.order().cloned(), Ending::Failed(why.clone()));
                     me.tell(job.asker, why.tone(Tone::Error), true);
                 } else {
                     me.carry_on(job, None);
@@ -438,7 +484,7 @@ impl Works {
                 Turn::Tell(deed) => {
                     let is_heard = self.0.worlds.others().world.is_heard();
                     // What SoulWorlds opens by itself is no news.
-                    if is_heard && matches!(job.asker, Asker::Sender(_)) {
+                    if is_heard && job.asker.is_somebody() {
                         // At the start too: the intent stays until they have heard it.
                         return self.tell_others(job, &deed);
                     }
@@ -475,6 +521,7 @@ impl Works {
                 Turn::Over(ending, answer) => {
                     let after = self.with(ctx, |around| job.run.after(around, &ending));
                     lock(&self.0.queue).over(&key);
+                    self.end(job.run.order().cloned(), ending.clone());
                     self.tell(job.asker, answer, ending != Ending::Done);
                     let keys = job.run.operation().keys();
                     self.come_after(after, &keys);
@@ -504,6 +551,7 @@ impl Works {
                 operation: Box::new(load),
                 asker: Asker::Start,
                 resumed: None,
+                order: None,
             };
             // Somebody else does something with it by now.
             let _ = self.add(what, Turns::Asked);
@@ -515,6 +563,40 @@ impl Works {
             {
                 self.0.away.come_back(key, world, self.0.began.elapsed());
             }
+        }
+    }
+
+    /// Writes down how an order has ended.
+    fn note_end(&self, order: &Arc<Order>, ending: &Ending) -> io::Result<()> {
+        let why = match ending {
+            Ending::Done => None,
+            Ending::Failed(why) | Ending::Unopened(why) => {
+                let texts = self.0.worlds.texts();
+                Some(texts.map_or_else(|| format!("{why:?}"), |texts| texts.plain(why)))
+            }
+        };
+        let Some(places) = self.0.places.get() else {
+            return Err(io::Error::other("the plugin has not started"));
+        };
+        self.0.orders.end(places, order, (How::from(ending), why))
+    }
+
+    /// An order is over, if nobody has written that down yet. Tries it until it works.
+    pub fn end(&self, order: Option<Arc<Order>>, ending: Ending) {
+        let Some(order) = order.filter(|order| self.0.orders.is_open(order)) else {
+            return;
+        };
+        let Err(error) = self.note_end(&order, &ending) else {
+            return;
+        };
+        error!("the end of an order cannot be written down yet: {error}");
+        let works = self.clone();
+        let again = scheduler::run_on(Owner::Background, NOTING, move |_| {
+            works.end(Some(order), ending);
+            Ok(())
+        });
+        if let Err(why) = again {
+            trouble::note("the end of an order", &why);
         }
     }
 
@@ -541,8 +623,8 @@ impl Works {
                 Sender::Console
             }
             Asker::Sender(sender) => sender,
-            Asker::Start | Asker::Visitor if is_problem => Sender::Console,
-            Asker::Start | Asker::Visitor | Asker::Rest => return,
+            Asker::Order(_) | Asker::Start | Asker::Visitor if is_problem => Sender::Console,
+            Asker::Order(_) | Asker::Start | Asker::Visitor | Asker::Rest => return,
         };
         self.0.worlds.tell(to, what);
     }
@@ -687,6 +769,10 @@ impl Files for Works {
         self.sweep();
         self.look_at_kept();
         renewed
+    }
+
+    fn stored(&self) -> Arc<Settings> {
+        self.0.worlds.stored()
     }
 
     fn configure(&self, key: &str, typed: &str) -> std::result::Result<Configured, Vec<Problem>> {

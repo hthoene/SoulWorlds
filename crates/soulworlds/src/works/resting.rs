@@ -48,6 +48,7 @@ impl Works {
             operation,
             asker,
             resumed: None,
+            order: None,
         };
         self.add(what, Turns::Asked).map_err(|busy| match busy {
             Busy::Taken => Refused::Taken,

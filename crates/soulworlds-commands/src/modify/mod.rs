@@ -105,7 +105,7 @@ pub fn edit<R>(
 ) -> Result<R, Failure> {
     let mut is_closed = false;
     let mut changed = None;
-    call.own().server.change(call.sender(), &mut |view| {
+    call.own().change(call.sender(), &mut |view| {
         is_closed = view.is_closed;
         if !is_closed {
             changed = view.edit(&world.entry.key, &edit);

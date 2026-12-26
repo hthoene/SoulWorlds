@@ -15,6 +15,7 @@ use soulkit::testing::{Loss, Tree};
 
 use super::keeping::RECORD;
 use super::nbt::{self, Tag};
+use super::order::{Ended, Ends, Order};
 use super::start::{Arrival, arrive};
 use super::*;
 use crate::belongings::Belongings;
@@ -397,7 +398,7 @@ impl Fake {
     fn run(&self, operation: Box<dyn Operation>) -> Option<(Ending, Vec<Message>)> {
         match Run::begin(operation, 1, &self.around(&places())) {
             Err(_) if self.tree.is_cut() => None,
-            run => self.drive(run.unwrap()),
+            run => self.drive(run.unwrap().ordered(Some(order()))),
         }
     }
 
@@ -433,7 +434,8 @@ impl Fake {
                 && path
                     .iter()
                     .any(|name| name.to_string_lossy().starts_with("going-"));
-            let is_last = path == &Path::new(DELETED).join("last");
+            let is_last =
+                path == &Path::new(DELETED).join("last") || path.ends_with("work/orders.toml");
             content.is_some() && !is_part && !is_drawn && !is_going && !is_last
         });
         // The next start takes a record away that has no world.
@@ -552,6 +554,32 @@ impl Server for Fake {
         let text = texts.collect::<Vec<_>>().join("\0");
         folders::write(&self.tree, Path::new(TABLES), text.as_bytes())
     }
+
+    fn note_end(&self, order: &Arc<Order>, ending: &Ending) -> io::Result<()> {
+        let ended = Arc::new(Ended {
+            order: Arc::clone(order),
+            how: ending.into(),
+            why: None,
+        });
+        let ends = Ends::read(&self.tree, &places()).0.with(ended);
+        ends.write(&self.tree, &places())
+    }
+}
+
+/// What everything here is done for.
+fn order() -> Arc<Order> {
+    Arc::new(Order {
+        id: 7,
+        plugin: "panel".into(),
+        work: "try".into(),
+        world: "lobby".into(),
+    })
+}
+
+fn ended(tree: &Tree) -> Option<Arc<Ended>> {
+    let (ends, problems) = Ends::read(tree, &places());
+    assert!(problems.is_empty(), "{problems:?}");
+    ends.find("panel", 7).cloned()
 }
 
 /// Tries every case of every operation, side by side.
@@ -590,9 +618,15 @@ fn a_cut_leaves_what_was_or_what_was_asked_for() {
                 let again = Fake::start(cut.tree.restart(loss), Refusal::Nothing, tables);
                 let left = intent::left(&again.tree, &places());
                 assert!(left.problems.is_empty(), "{what}: {left:?}");
+                let has_intent = !left.operations.is_empty();
                 for (number, operation) in left.operations {
                     let is_clone = operation.kind().word == "clone";
-                    let (ending, _) = again.drive(Run::resume(operation, number)).unwrap();
+                    let order = left.orders.get(&number).cloned();
+                    assert!(order.is_some(), "{what}");
+                    let run = Run::resume(operation, number).ordered(order);
+                    let (ending, _) = again.drive(run).unwrap();
+                    let noted = ended(&again.tree).map(|ended| ended.how);
+                    assert_eq!(noted, Some((&ending).into()), "{what}");
                     // The world it was to be a copy of may have changed since.
                     let cut = Ending::Failed(Message::new("work.clone.cut"));
                     let is_cut = is_clone && ending == cut && again.outcome().0 == before;
@@ -602,6 +636,11 @@ fn a_cut_leaves_what_was_or_what_was_asked_for() {
                 let found = again.outcome().0;
                 let is_right = found == after || !is_done && found == before;
                 assert!(is_right, "{what}: {:?}", found.keys());
+                // Either somebody can still learn how it has ended, or nothing has happened.
+                let needs_intent = (case.operation)().kind().read.is_some();
+                if needs_intent && !has_intent && found != before {
+                    assert!(ended(&again.tree).is_some(), "{what}");
+                }
             }
             if is_done {
                 assert!(steps > 0 || before == after, "{}", case.name);
@@ -672,7 +711,7 @@ fn what_the_server_refuses_is_taken_back() {
 fn a_new_world_somebody_may_have_built_in_is_not_deleted_after_a_crash() {
     let create = Create::new(entry("new"), 5);
     let fake = Fake::start(tree(), Refusal::Nothing, Tables::AtTheEnd);
-    intent::write(&fake.tree, &places(), 3, &create).unwrap();
+    intent::write(&fake.tree, &places(), 3, &create, None).unwrap();
     fake.run(Box::new(create)).unwrap();
     // Everything was done but the last step, and now its generator is missing.
     let again = Fake::start(fake.tree, Refusal::OpenAtOnce, Tables::AtTheEnd);

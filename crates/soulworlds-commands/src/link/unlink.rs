@@ -26,7 +26,7 @@ pub const COMMAND: Command = Command::new(
         let given = Input::read(given)?;
         let (from, portal) = (key_of(call, given.from)?, given.portal);
         let mut done = Err(Message::new("link.closed"));
-        call.own().server.change(call.sender(), &mut |view| {
+        call.own().change(call.sender(), &mut |view| {
             if !view.links.is_closed {
                 done = unlink(view, &from, portal, given.bidirectional);
             }

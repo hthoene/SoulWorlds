@@ -29,6 +29,11 @@ soulworlds-core.workspace = true
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
 
+[dev-dependencies]
+soulkit = { workspace = true, features = ["testing"] }
+soulkit-api = { workspace = true, features = ["testing"] }
+soulworlds-commands = { workspace = true, features = ["testing"] }
+
 [lints]
 workspace = true
 

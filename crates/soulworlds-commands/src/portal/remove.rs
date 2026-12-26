@@ -30,7 +30,7 @@ pub const COMMAND: Command = Command::new(
         let taken = taken.ok_or_else(gone)?;
         let creation = &call.own().view.settings.portals.portal_creation;
         if creation.clear_on_remove && taken.filling.is_some() {
-            call.own().portals.clear(&taken);
+            call.own().clear(&taken);
         }
         Ok(Message::new("portal.removed").arg(&*taken.name).into())
     },

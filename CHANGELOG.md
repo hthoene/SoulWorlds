@@ -53,4 +53,6 @@ The first version: many worlds on one server, for a Soulshale newer than 0.1.0-b
 
 - Regions of SoulGuard, plots of SoulPlots and the history of SoulEdit go and come back with their world and are copied with it.
 - Other plugins can refuse what is about to happen to a world, hear what has become of it, and claim worlds of their own: [for developers](docs/for-developers.md).
+- Plugins can look up worlds, change their properties without writing over each other, and create, load, copy, make anew, delete and restore them. How work has ended they learn after a crash, too.
+- **SoulWorlds in a browser,** with [SoulPanel](https://github.com/hthoene/SoulPanel), as a draft: [pages](docs/for-operators.md#in-a-browser) for worlds, deleted worlds, portals, inventory groups and the settings, with the permissions of the commands.
 - Placeholders `%soulworlds_…%` for worlds and groups, also under Multiverse's names.

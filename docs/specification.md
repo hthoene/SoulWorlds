@@ -893,6 +893,8 @@ Before (may be refused) and after: creating, importing, loading, unloading, clon
 
 After the rules all our plugins share: list and data of worlds, properties, create, load, unload, clone, regenerate, delete (as an order that reports its end), destinations read and travelled to, portals and links, groups and what a player has in one. **Extensions:** kinds of destinations, actions of portals, shares, suggestions for generators.
 
+- **There are by now:** worlds with their properties, changes to them, and work on worlds with the kept ones. A change carries the version of the value it goes out from; another value by then is a conflict, never written over. It is called saved only once it is on the disk. The end of work is known after a crash as well. The others come when a plugin needs them.
+- **Pages for a panel, a draft:** worlds, deleted worlds, portals, inventory groups, settings. They run the commands themselves for the person in the browser, so permissions, checks and questions are the same. Game rules and spawn are buttons and no fields, since the server keeps them and only for loaded worlds. The size of a world is not a column: it would mean reading its folder.
 - **Claiming worlds:** a plugin says "I manage the worlds `plot_*`". SoulWorlds then does not take them in, load, list, unload or delete them, and gives them the inventories of the group the plugin names. The main world, its Nether and its End nobody can claim. SoulPlots needs this for plots that are worlds of their own.
 
 **Java plugins that build on Multiverse** do not find it with SoulWorlds. Imitating its Java interface would be a project of its own. Such servers can go on running the original on Soulshale.
@@ -1150,7 +1152,7 @@ There already: commands, settings, messages, finding a world by name, selection 
 | Sign portals | rare; portals do the same and more. Their place is kept (section 15) |
 | `economy` as a share | the original calls it flawed itself [IS]; it cannot be made safe with a balance another plugin keeps |
 | `recipes`, `advancements`, `game_statistics` as shares | the server keeps them in files of their own, not in the record of 14.7; a crash in between could mix them. Comes when Soulshale changes them together, or with the restriction in writing |
-| Functions and extensions for other plugins (17.3) | after placeholders and events; claiming worlds comes when SoulPlots needs it |
+| The other functions and the extensions for other plugins (17.3) | worlds, their properties and work on them are there; portals, links, groups, journeys and sets when a plugin needs them |
 | `dumps` as a file, share of the tick in `usage` | convenient, not needed for moving over |
 | Suggestions for settings of generators | needs plugins that offer them |
 

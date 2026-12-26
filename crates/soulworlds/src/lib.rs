@@ -9,6 +9,7 @@ mod moving;
 mod needs;
 mod offer;
 mod opened;
+mod orders;
 mod players;
 mod plugin;
 mod portals;

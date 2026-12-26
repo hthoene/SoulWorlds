@@ -30,7 +30,7 @@ fn change_groups(
     answer: impl FnOnce(&View, &View) -> Vec<Message> + Send + 'static,
 ) -> Outcome<SoulWorlds> {
     Outcome::later(move |caller: &dyn Caller<SoulWorlds>| {
-        let (before, after) = caller.own().inventories.change_groups(sender, &|view| {
+        let (before, after) = caller.own().change_groups(sender, &|view| {
             if view.groups().is_closed {
                 return Err(Message::new("inventory.closed"));
             }

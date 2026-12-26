@@ -15,6 +15,7 @@ use soulworlds_core::rule::Purge;
 use soulworlds_core::rule::game::GameRule;
 use soulworlds_core::view::View;
 use soulworlds_core::work::Operation;
+use soulworlds_core::work::order::Order;
 
 use crate::keep::{Keeper, game};
 use crate::moving::Moves;
@@ -123,8 +124,13 @@ impl Server for Around {
         self.works.worlds().others().close(number)
     }
 
-    fn work(&self, operation: Box<dyn Operation>, asker: Sender) -> Result<(), Message> {
-        self.works.ask(operation, asker)
+    fn work(
+        &self,
+        operation: Box<dyn Operation>,
+        asker: Sender,
+        order: Option<Arc<Order>>,
+    ) -> Result<(), Message> {
+        self.works.ask(operation, asker, order)
     }
 
     fn weigh(&self, world: &Key) -> Weighed {

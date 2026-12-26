@@ -32,7 +32,7 @@ pub const COMMAND: Command = Command::new(
             ways.push((&to, &from));
         }
         let mut is_closed = false;
-        call.own().server.change(call.sender(), &mut |view| {
+        call.own().change(call.sender(), &mut |view| {
             is_closed = view.links.is_closed;
             if is_closed {
                 return;

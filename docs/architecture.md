@@ -100,6 +100,7 @@ The shared protection (`soulkit-protect`) and SoulEdit's engine are **not** need
 | `soulworlds-commands` | Holds |
 |---|---|
 | `world`, `kept`, `modify`, `travel`, `being`, `rule`, `list`, `link`, `portal`, `inventory`, `admin` | one folder per section of the specification, one file per subcommand |
+| `foreign` | the same commands run by a plugin or a page (12.2) |
 
 | `soulworlds` | Holds |
 |---|---|
@@ -112,7 +113,8 @@ The shared protection (`soulkit-protect`) and SoulEdit's engine are **not** need
 | `spawns` | where one appears in each loaded world, for those who cannot ask its owner |
 | `handler` | one file per topic of 10.1 |
 | `needs` | which property, portal or part wakes which handler |
-| `offer` | functions, events and placeholders for others |
+| `offer` | functions, events, placeholders and pages for others |
+| `orders` | the work plugins and pages have ordered, and its ends |
 
 ---
 
@@ -626,7 +628,7 @@ From its public pages for programmers (section 27 of the specification, [API]) a
 
 ### 12.2 Functions
 
-API `soulworlds`, version 1.0.
+API `soulworlds`, version 1.1. There are `worlds.list` (with the kept ones), `world.get`, `world.change`, `worlds.saved`, `world.work`, `work.get`, `news.wait` and `news.done`; the others are planned.
 
 | Function | Request | Answer |
 |---|---|---|
@@ -638,7 +640,8 @@ API `soulworlds`, version 1.0.
 | `kept.list` | | number, former name, identity, time |
 | `player.sets` | `player` | which set they carry, which others there are; not their contents |
 | `news.wait`, `news.done` (open) | `news`: the number in `soulworlds:world` | nothing |
-| **`world.change`** | `world`, properties | what has changed |
+| **`world.change`** | `world`, properties, `expects`: the versions they were seen with | what has changed, whether it is on the disk; or a conflict |
+| `worlds.saved` | the versions somebody has written | which of them are on the disk |
 | **`portal.change`**, **`link.change`** | | the same |
 | **`world.work`** (order) | `id`, `work`: `create`, `load`, `unload`, `clone`, `regen`, `delete`, `restore`, and what the command takes | `taken`, or the refusal the command would give |
 | **`travel`** (order) | `id`, `player`, `to`, `unsafe` | `taken` |
@@ -648,6 +651,12 @@ API `soulworlds`, version 1.0.
 - **The end** is the event `soulworlds:done`. The number of an order stands in the intent, so it is told after a crash as well.
 - **Contents of inventories are not handed out** in the first version: two plugins writing one set is how items double.
 
+- **Whoever wants something runs a line of `/worlds`** (`soulworlds-commands/foreign`): `Behalf` does so for a plugin or a person in a browser, so permissions, checks and questions are written once.
+- **A change of several values** runs its lines on a copy of the worlds (`Trial`), which counts if all of them agree and what they go out from is still in force. Otherwise nothing has changed.
+- **A version is a checksum of the value,** so nothing about it is stored, and it is the same after a restart.
+- **Orders** (`orders`) stand in the intent with plugin and number, their ends in `orders.toml`, the last 1,024 of each plugin. An end is written before it is told.
+- **Pages** (`plugin/offer/page`): one file for each page, by SoulKit's agreement for panels. Reading takes the view that is in force and touches neither files nor the tick. A change becomes lines for `Behalf`; a button for work orders it with the number of the request, so a panel finds its end after a crash.
+
 ### 12.3 Events
 
 | Event | When | Can be refused |
@@ -655,9 +664,10 @@ API `soulworlds`, version 1.0.
 | `soulworlds:ask` | before any work on a world, a property, a journey, a portal; `what` names it | yes; `ask.refuse` with the number of the question gives the reason |
 | `soulworlds:world` | created, imported, loaded, unloaded, cloned, regenerated, removed, deleted, restored, exchanged, purged; with name, key, identity, number of the kept world, and for a clone, a restored one or an exchange the other one | no |
 | `soulworlds:property`, `:travel`, `:portal`, `:inventory` | afterwards | no |
-| `soulworlds:done` | an order has ended (SW19) | no |
+| `soulworlds:saved` | the file of the worlds was written, or could not be | no |
+| `soulworlds:done` | an order has ended | no |
 
-All but the last have a second name with `-fields` and the same as fields, as in our other interfaces. Only SoulWorlds can publish them.
+All but the last two have a second name with `-fields` and the same as fields, as in our other interfaces. Only SoulWorlds can publish them.
 
 Each has its own subscription; without a listener it is not built.
 
@@ -1236,7 +1246,22 @@ On 2026-12-26 with Soulshale `dev` at `e7ca334e7`, on a shared machine whose loa
 
 **To be repeated on beta.40:** `cut-*`, `crash-*`, `groups-*`, `beside-*` and `family` once, since worlds are opened and saved there by other code, and T2, T3 and T7 on a quiet machine.
 
-### 16.15 Still open
+### 16.15 Pages in a browser
+
+Tried with the trial packages of SoulWorlds and SoulPanel on a server of the state e7ca334e7, with the service, two players and two sessions in Chromium.
+
+| Tried | Result |
+|---|---|
+| Create a world, change its alias, a game rule and a setting | in force and in the files |
+| The same value in two sessions; a command in between | the slower one is shown both values and decides |
+| Delete with somebody there | refused, then done with "send away first" after a yes in the game |
+| Bring it back | there with its folder and properties |
+| A player without the permissions for changing, creating, deleting and groups | refused with the name of the permission; the page of the groups is not there |
+| Kill in the middle of a copy of 3 GB (30 MB were written) | nothing of the copy left, the first world whole, the page says why it is over; a second copy succeeds |
+
+Not tried: portals and groups made in the browser, making anew, and many sessions at once.
+
+### 16.16 Still open
 
 | Assumption | Matters for | Confirmed by |
 |---|---|---|

@@ -6,6 +6,7 @@ What a plugin on a Soulshale server can use of SoulWorlds. It works whichever of
 - [Refusing something](#refusing-something)
 - [Keeping data about worlds](#keeping-data-about-worlds)
 - [Worlds of your own](#worlds-of-your-own)
+- [Changing and creating worlds](#changing-and-creating-worlds)
 - [Placeholders](#placeholders)
 - [Other languages](#other-languages)
 - [What there is not](#what-there-is-not)
@@ -129,6 +130,41 @@ The `matches` in front is the id of the plugin that has refused.
 
 If your plugin makes, loads and deletes worlds itself, claim them as above. SoulWorlds then neither lists nor loads them, and refuses commands for them with your plugin's name. `group` says whose inventories count there; without it the operator decides.
 
+## Changing and creating worlds
+
+`LIST` and `world` tell which worlds there are and what their properties are, `change` changes properties, and `Work` creates, loads, copies, makes anew, deletes and restores. [The interface](api.md) has all fields.
+
+```rust,no_run
+use soulworlds_api::sdk::prelude::*;
+use soulworlds_api::{Change, Fault, Work, change, sdk, world};
+
+/// Ends the fighting in an arena, unless somebody else is just changing that.
+fn calm(ctx: &Ctx<'_>) -> std::result::Result<(), Fault> {
+    let arena = world(ctx, "arena")?;
+    let mut calm = Change::of("arena").set("pvp", "false");
+    if let Some(seen) = arena.versions.and_then(|all| all.get("pvp").cloned()) {
+        calm = calm.expect("pvp", seen);
+    }
+    change(ctx, calm)?;
+    Ok(())
+}
+
+/// Copies it. `WORKS.listen(load)?` in `load` is needed once to hear the end.
+fn copy(ctx: &Ctx<'_>) -> std::result::Result<(), Fault> {
+    Work::copy("arena", "arena-2").sending_away().start(ctx, |_, end| {
+        sdk::info!("the copy: {end:?}");
+        Ok(())
+    })?;
+    Ok(())
+}
+# fn main() {}
+```
+
+- **They go the way of the commands,** with the same checks and questions to other plugins. Only the confirmation falls away: what a plugin wants it has decided. A deleted world is kept like any other.
+- **Do not write over others:** ask for the versions with the properties and send back the one you have seen. If the value is another by now, the change is refused as a conflict, with the present value.
+- **In force is not on the disk.** The answer to a change says which of both it is; `soulworlds:saved` tells the rest.
+- **Work takes longer than a call.** It is taken or refused at once, and `soulworlds:done` tells how it has ended, by the id you gave it. The same id again does nothing. After a crash the end is told as well; ask with `progress` if you may have missed it.
+
 ## Placeholders
 
 `services::resolve_placeholders(player, text)` fills in those of SoulWorlds as well as all others. They are about the world the player is in, or about the one named behind: `%soulworlds_alias%`, `%soulworlds_playercount_arena%`. [All of them](reference.md#placeholders). Those with the names of Multiverse, `%multiverse-core_alias%`, work too as long as no other plugin answers them.
@@ -139,5 +175,5 @@ Each event has a second name with `-fields` behind it, such as `soulworlds:world
 
 ## What there is not
 
-- **No functions to create or change worlds yet.** A plugin can run the commands of SoulWorlds as the console until there are.
+- **No functions for portals, groups, links, journeys and what players carry yet.** A plugin can run the commands of SoulWorlds as the console until there are.
 - The operator can shut out a plugin with `api.denied-plugins`, or all of them with `api.enabled`. Placeholders and events stay, claims and calls do not.

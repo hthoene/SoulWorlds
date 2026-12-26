@@ -17,6 +17,8 @@
   "soulworlds.admin.reload.more": "Und %s weitere Welten.",
   "soulworlds.admin.reload.new": "%s ist neu.",
   "soulworlds.admin.restart": "Erst nach einem Neustart: %s",
+  "soulworlds.admin.through.not-allowed": "Dafür brauchst du die Berechtigung %s.",
+  "soulworlds.admin.through.too-late": "Das hat gerade jemand anderes geändert. Versuch es noch einmal.",
   "soulworlds.admin.usage.arrive": "ein Spieler, der in eine Welt kam, beitrat oder starb",
   "soulworlds.admin.usage.at-least": "mindestens %s",
   "soulworlds.admin.usage.count": "Zählen von Chunks und Wesen",

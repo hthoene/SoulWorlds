@@ -61,7 +61,7 @@ impl Kind<SoulWorlds> for SettingOf {
     type Value = Setting;
 
     fn parse(&self, text: &str, caller: &dyn Caller<SoulWorlds>) -> Result<Setting, Fault> {
-        let mut all = settings::all(&caller.own().view.settings).into_iter();
+        let mut all = settings::all(&caller.own().files.stored()).into_iter();
         let is_meant = |setting: &Setting| {
             let short = setting.key.strip_prefix(self.0);
             short.is_some_and(|short| short.eq_ignore_ascii_case(text))

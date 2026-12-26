@@ -17,6 +17,8 @@
   "soulworlds.admin.reload.more": "And %s more worlds.",
   "soulworlds.admin.reload.new": "%s is new.",
   "soulworlds.admin.restart": "Only after a restart: %s",
+  "soulworlds.admin.through.not-allowed": "You need the permission %s for that.",
+  "soulworlds.admin.through.too-late": "Somebody else has changed this at the same moment. Try it again.",
   "soulworlds.admin.usage.arrive": "a player who came to a world, joined or died",
   "soulworlds.admin.usage.at-least": "at least %s",
   "soulworlds.admin.usage.count": "counting chunks and beings",
