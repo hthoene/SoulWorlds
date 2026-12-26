@@ -903,7 +903,7 @@ After the rules all our plugins share: list and data of worlds, properties, crea
 
 ### 18.1 Operations
 
-"In the tick" is what has to run there because it changes what the server's threads share. The goal is SoulWorlds and the server together. "Today" is what Soulshale's development version of 2026-12-25 does, planned as beta.40; read in its code and documentation. Creating, loading and unloading were measured on that day; the figures are in section 16 of the architecture plan.
+"In the tick" is what has to run there because it changes what the server's threads share. The goal is SoulWorlds and the server together. "Today" is what Soulshale's development version of 2026-12-25 does, released as beta.40; read in its code and documentation. Creating, loading and unloading were measured on that day; the figures are in section 16 of the architecture plan.
 
 | Operation | Beside the tick | In the tick | Goal per tick | Soulshale today |
 |---|---|---|---|---|

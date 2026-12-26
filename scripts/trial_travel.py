@@ -130,7 +130,7 @@ def test(start, program, report):
     stays("in overworld if entity @a[name=Ben,distance=..3000]", "Ben stays without the fee")
     server.ask("give Ben diamond 5", "Gave 5")
     ask("worlds tp Ben arena", "Ben is in Arena now")
-    report("ok ", ben.reads("It has cost you 2 diamond"))
+    report("ok ", ben.reads("It has cost you 2 item.minecraft.diamond"))
     ask("clear Ben diamond 0", "Found 3 matching")
     home("Ben")
     ask("worlds modify arena set player-limit 1", "player-limit of Arena is now 1")
