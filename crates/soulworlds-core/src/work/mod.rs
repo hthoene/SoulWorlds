@@ -153,6 +153,11 @@ pub trait Operation: Debug + Send {
         Back::Nowhere
     }
 
+    /// Whether the world has a spawn now that nobody has looked at.
+    fn has_new_spawn(&self) -> bool {
+        false
+    }
+
     /// Whether a world it has unloaded stays so when all is done.
     fn stays_unloaded(&self) -> bool {
         false

@@ -115,6 +115,10 @@ impl Operation for Import {
         Ok(())
     }
 
+    fn has_new_spawn(&self) -> bool {
+        true
+    }
+
     fn next(&self, found: &Found) -> Step {
         if let Some(why) = &found.failed {
             return Step::End(Ending::Failed(why.clone()));
