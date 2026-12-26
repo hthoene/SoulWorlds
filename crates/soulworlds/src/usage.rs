@@ -62,7 +62,7 @@ impl Drop for Gathering {
             return;
         };
         let (works, asker) = (self.works.clone(), self.asker.clone());
-        let asked = scheduler::run_async(move || tell(&works, worlds, show, asker));
+        let asked = scheduler::run_async(move || tell(&works, worlds, show, &asker));
         if let Err(why) = asked {
             trouble::note("counting what worlds take", &why);
         }
@@ -132,7 +132,7 @@ pub fn holders(ctx: &Ctx<'_>, world: World) -> Result<Vec<Holder>> {
 }
 
 /// Touches files.
-fn tell(works: &Works, mut worlds: Vec<Use>, show: ShowUsage, asker: Asker) {
+fn tell(works: &Works, mut worlds: Vec<Use>, show: ShowUsage, asker: &Asker) {
     let began = Instant::now();
     for one in &mut worlds {
         let (number, is_all) = works.weigh(&one.world, &|| began.elapsed() > WEIGHING);
@@ -140,6 +140,6 @@ fn tell(works: &Works, mut worlds: Vec<Use>, show: ShowUsage, asker: Asker) {
     }
     let longest = longest();
     for line in show(Usage { worlds, longest }) {
-        works.worlds().tell(&asker, line);
+        works.worlds().tell(asker, line);
     }
 }

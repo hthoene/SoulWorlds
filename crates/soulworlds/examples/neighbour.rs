@@ -92,16 +92,16 @@ impl Books {
     fn write(&mut self) -> std::io::Result<()> {
         let folder = data_dir().map_err(std::io::Error::other)?;
         std::fs::create_dir_all(&folder)?;
-        let mut text = String::new();
+        let mut text = Vec::new();
         for (account, has) in &self.balances {
-            text += &format!("has {} {has}\n", account.to_u128());
+            writeln!(text, "has {} {has}", account.to_u128())?;
         }
         for (id, what) in &self.made {
-            text += &format!("made {} {what}\n", id.to_u128());
+            writeln!(text, "made {} {what}", id.to_u128())?;
         }
         let new = folder.join("bank.new");
         let mut file = File::create(&new)?;
-        file.write_all(text.as_bytes())?;
+        file.write_all(&text)?;
         file.sync_all()?;
         std::fs::rename(new, folder.join("bank.txt"))?;
         File::open(folder)?.sync_all()?;
