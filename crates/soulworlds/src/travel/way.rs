@@ -293,20 +293,29 @@ impl Journeys {
         let way = Arc::new(way);
         let stake = Shared::default();
         let journey = self.journey(&way, &target, is_unsafe, &view);
-        let journey = if matches!(door, Door::Opening) {
+        if matches!(door, Door::Opening) {
             self.tell_opening(id, &name);
-            let (rests, stake) = (self.0.rests.clone(), stake.clone());
-            journey.first(move |go| {
-                rests.visit(to, move |opened| match opened {
-                    Ok(()) => {
-                        go.on();
-                    }
-                    Err(why) => stake.stop(why, go),
-                });
-            })
-        } else {
-            journey
-        };
+        }
+        let (rests, waits) = (self.0.rests.clone(), stake.clone());
+        let is_opening = matches!(door, Door::Opening);
+        let is_spawn = matches!(target.spot, Spot::Spawn { .. });
+        let journey = journey.first(move |go| {
+            let (looks, key) = (rests.clone(), to.clone());
+            let opened = move |opened| match opened {
+                Ok(()) if is_spawn => looks.await_spawn(&key, || {
+                    go.on();
+                }),
+                Ok(()) => {
+                    go.on();
+                }
+                Err(why) => waits.stop(why, go),
+            };
+            if is_opening {
+                rests.visit(to, opened);
+            } else {
+                opened(Ok(()));
+            }
+        });
         let (me, world, mine) = (self.clone(), target.world.clone(), stake.clone());
         let (platform, going) = (way.platform, Arc::clone(&way));
         let journey = journey.last(move |go| {

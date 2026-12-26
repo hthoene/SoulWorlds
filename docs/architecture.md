@@ -1258,7 +1258,7 @@ On 2026-12-26 with Soulshale `dev` at `e7ca334e7`, on a shared machine whose loa
 | **T3** | 5 GB in 28.6 s: time met. The longest tick of a second is 7.6 ms in the median, 4.0 without; the second in which the copy opens had one of 46 ms, and one of 170 ms came while it was copied, 63 without: **not shown** |
 | **T7** | A single change among other work 0.05 to 0.11 ms, a change alone 0.20 to 0.36 ms with 0.06 to 0.17 at least: as before, a single one with cold caches is missed |
 
-- **What it found, put right:** `adjust-spawn` was a property without effect. A world whose spawn lies in deep powder snow let nobody arrive, and T2 waited in vain. `works/ground.rs` moves it now, the trial is `spawn`. Whoever sets out in the moment between "is ready" and that still reads that there is no safe place.
+- **What it found, put right:** `adjust-spawn` was a property without effect. A world whose spawn lies in deep powder snow let nobody arrive, and T2 waited in vain. `works/ground.rs` moves it now, the trial is `spawn`. A journey to the spawn waits for it, no longer than `teleport.wait-at-most`.
 - T2, T3 and T7 on a quiet machine are still to be done.
 
 ### 16.15 Pages in a browser
@@ -1284,7 +1284,17 @@ On 2026-12-26 at `9f2a647da`, on a branch with the SDK `d18f2a9cf`:
 
 **Found and put right:** nobody but the console could make a portal on the page, because the command also notes whose it is; and a group could not be made, because a panel asks for the name alone. It begins with the world of its name now.
 
-Not tried: many sessions at once.
+**Reading takes nothing from the tick but processor time.** On beta.40 with the release package, 1,000 portals, 100 known and 8 loaded worlds, asked as SoulPanel asks; six rounds of 5 seconds each at a load of 60 to 110, medians:
+
+| Meanwhile | Tick, mean | Tick, P95 | 13 requests: all pages, tables of 100 rows, two searches, a portal and a world |
+|---|---|---|---|
+| nothing | 2.9 ms | 6.6 ms | |
+| 1 session without a pause | 4.0 ms | 9.2 ms | 18 ms |
+| 20 sessions, half a second apart | 3.6 ms | 8.2 ms | 46 ms |
+| 20 sessions without a pause | 4.0 ms | 9.3 ms | 72 ms |
+| 20 threads that only count, without SoulWorlds | 4.6 ms | 12.8 ms | |
+
+Tables and objects are not even answered on a tick: `busy`. The counting threads cost the tick as much, so it waits for a processor and not for the pages.
 
 ### 16.16 Still open
 
