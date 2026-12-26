@@ -1312,8 +1312,8 @@ On 2026-12-26 at `9f2a647da`, on a branch with the SDK `d18f2a9cf`:
 | Meanwhile | Tick, mean | Tick, P95 | 13 requests: all pages, tables of 100 rows, two searches, a portal and a world |
 |---|---|---|---|
 | nothing | 2.9 ms | 6.6 ms | |
-| 1 session without a pause | 4.0 ms | 9.2 ms | 18 ms |
-| 20 sessions, half a second apart | 3.6 ms | 8.2 ms | 46 ms |
+| 1 session without a pause | 4.0 ms | 9.2 ms | 19 ms |
+| 20 sessions, half a second apart | 3.6 ms | 8.2 ms | 45 ms |
 | 20 sessions without a pause | 4.0 ms | 9.3 ms | 72 ms |
 | 20 threads that only count, without SoulWorlds | 4.6 ms | 12.8 ms | |
 
