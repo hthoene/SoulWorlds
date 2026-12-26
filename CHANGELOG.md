@@ -93,3 +93,9 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
   world and are copied with it, and what was edited does not come into new ground.
 - Placeholders `%soulworlds_...%` for worlds and groups, those of the original's names included.
   `api.placeholders` switches them off.
+- `/worlds migrate multiverse` takes over worlds, anchors, portals, links, groups, settings and the
+  inventories of all players, while everybody plays on. `--dry-run` shows it before. What does not come
+  is named with the reason and what to do in `import-report.txt`. The old files stay untouched, and it
+  can be repeated or cut off without anybody getting anything twice. The guide is
+  `docs/from-multiverse.md`.
+- `/worlds inventories playerdata import` gives players what they had in a world on another server.

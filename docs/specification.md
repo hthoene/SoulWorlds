@@ -761,7 +761,7 @@ What a world without a group has for itself belongs to its identity, so a new wo
 
 > **`/worlds inventories playerdata import <world> [folder]`** · `soulworlds.inventories.importplayerdata` · rare · any
 
-Takes over the players from the folder of a world copied from another server into the set of this world and its group [II]. In the original this needs a plugin of its own that brings fewer values; ours takes everything the server's own format has. Existing sets are not replaced unless `--replace`.
+Takes over the players from the folder of a world copied from another server into the set of this world and its group [II]. In the original this needs a plugin of its own that brings fewer values; ours takes everything the server's own format has. Existing sets are not replaced unless `--replace`, and one a player carries at the moment never is. Without a folder it is the one of the world. The files are named by UUID; whoever the server has never seen is named and left out.
 
 ## 15. Sign portals
 
@@ -783,6 +783,8 @@ Part `signs`, *later*.
 | `anchors.toml`, `portals.toml`, `links.toml`, `groups.toml` | what their names say |
 | `deleted/` | kept worlds until they expire (5.4), each in a folder with its number, with everything needed to bring it back. If the worlds are on another disk than the plugin's folder, this one and `work/` lie in `<level-name>/soulworlds/` |
 | `work/` | what is unfinished: intents and copies (5.6) |
+| `import/` | what an import still has to do, until it is over (16.5) |
+| `import-report.txt` | what the last import has taken over and what not |
 | `lang/<language>.json` | texts |
 
 - TOML instead of the original's YAML, as in our other plugins; names and defaults are the original's.
@@ -809,7 +811,7 @@ Section and name are the original's [CF] [PF] [NF] [IF]; sections of the add-ons
 | `teleport` | `use-finer-teleport-permissions` (yes), `passenger-mode` (`default`), `concurrent-teleport-limit` (50), `teleport-intercept` (yes), `safe-location-horizontal-search-radius` (3), `safe-location-vertical-search-radius` (3) |
 | `spawn` | `first-spawn-override` (no), `first-spawn-location`, `enable-join-destination` (no), `join-destination`, `default-respawn-in-overworld` (yes), `default-respawn-within-same-world` (yes), `enforce-respawn-at-world-spawn` (yes), `apply-respawn-radius` (yes) |
 | `portal` | `use-custom-portal-search` (no), `custom-portal-search-radius` (128) |
-| `messaging` | `enable-chat-prefix` (no), `chat-prefix-format` (`[%world%]%chat%`), `register-papi-hook` (yes), `invalid-papi-format-returns-blank` (yes), `default-locale` (`en`), `per-player-locale` (yes) |
+| `messaging` | `enable-chat-prefix` (no), `chat-prefix-format` (`[%world%]%chat%`), `register-papi-hook` (yes; here `api.placeholders`), `invalid-papi-format-returns-blank` (yes), `default-locale` (`en`), `per-player-locale` (yes) |
 | `command` | `resolve-alias-name` (yes), `simplified-destination-tab-completion` (no), `confirm-mode` (`enable`), `use-confirm-otp` (yes), `confirm-timeout` (30) |
 | `misc` | `global-debug` (0), `debug-permissions` (no) |
 | `portals` | `portal-creation`: `wand-material`, `bucket-filling` (yes), `frame-materials` (all), `clear-on-remove` (no); `portal-usage`: `enforce-portal-access` (yes), `send-no-permission-messages` (yes), `portal-cooldown` (1000), `portals-default-to-nether` (no), `nether-animation` (yes), `teleport-vehicles` (no), `teleport-entities` (no) |
@@ -822,6 +824,7 @@ Section and name are the original's [CF] [PF] [NF] [IF]; sections of the add-ons
 
 | Names | Reason |
 |---|---|
+| `world.warn-alias-conflicts` | conflicts are always named |
 | `world.world-name-format` | the same as `portal-auto-link-when` (12.1) |
 | `event-priority.*` | meant for conflicts between Java plugins; comes if somebody needs it |
 | `misc.bukkit-yml-path`, `server-properties-path`, `paper-global-config-path`, `auto-detect-generator-plugins`, `silent-start` | Paper's files; nothing to detect |
@@ -858,7 +861,9 @@ The import names each of these if its value differs from the default.
 - **The live inventory stays** what the server has. The files count only for sets that are not in use. Which set is in use says the last world of the player.
 - Items are written there in one of two forms (a description of the item, or bytes of the game's own format) and with the version they were stored with; the server brings them up to date.
 - A file that cannot be read, or a name that belongs to nobody we know, is left out and named. Nothing is guessed.
-- **The import can be repeated** as long as a player has not played here since. Every player who came over is noted with it.
+- **The import can be repeated.** Whoever has not played here since gets what the files have now; whoever has keeps what they have and is named. Every player who came over is noted with it, so nobody gets anything twice.
+- **Changes for many players (14.3) that somebody has not had yet** are done before their sets come: they mean what was there until then.
+- **After a stop or a crash in the middle** the next start goes on by itself.
 - A report has: worlds, portals, groups; for five players the number of items per set before and after; all that was left out.
 
 **What Soulshale does itself:** its first start in a Paper folder reads the worlds from the original's list and declares them in its own settings (section 3). The import takes them into `worlds.toml` and names the entries that may be removed from `soulshale.toml`.

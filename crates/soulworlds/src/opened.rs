@@ -29,6 +29,7 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>) -> Result<()> {
                 plugin.works.loaded(ctx, world);
                 plugin.spawns.opened(ctx, world);
                 plugin.players.opened(world);
+                plugin.moves.waits().opened(ctx, world);
             });
             Ok(())
         })?;

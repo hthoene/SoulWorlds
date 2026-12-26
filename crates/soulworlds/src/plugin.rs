@@ -14,6 +14,7 @@ use soulworlds_commands::{NODES, Seen, commands};
 use soulworlds_core::group;
 
 use crate::keep::Keeper;
+use crate::moving::{self, Moves, Waits};
 use crate::offer::{self, Others};
 use crate::players::{Carried, Lasts, Players, notice};
 use crate::portals::Gates;
@@ -36,6 +37,7 @@ pub struct SoulWorlds {
     pub(crate) gates: Gates,
     pub(crate) spawns: Spawns,
     pub(crate) players: Players,
+    pub(crate) moves: Moves,
     /// Worlds other plugins look after themselves.
     pub(crate) claims: Extensions<Adds>,
 }
@@ -49,6 +51,7 @@ impl ConcurrentPlugin for SoulWorlds {
         opened::register(load)?;
         handler::register(load, &mut wake)?;
         let folder = data_dir()?;
+        let own = folder.clone();
         let is_first = !folder.join(group::FILE).exists();
         let (worlds, problems) = Worlds::open(folder.clone(), wake, Others::new()?);
         let settings = Arc::clone(&worlds.view().settings);
@@ -60,10 +63,6 @@ impl ConcurrentPlugin for SoulWorlds {
         let works = Works::new(worlds.clone());
         let rests = Rests::new(&works);
         let keeper = Keeper::new(worlds.clone(), Normal::new(load)?);
-        let doing = Arc::new(Around {
-            works: works.clone(),
-            keeper: keeper.clone(),
-        });
         let spawns = Spawns::default();
         let lasts = Lasts::default();
         let journeys = Journeys::new(worlds.clone(), spawns.clone(), rests.clone(), lasts.clone());
@@ -73,6 +72,13 @@ impl ConcurrentPlugin for SoulWorlds {
             rests.clone(),
             lasts,
         );
+        let waits = Waits::open(worlds.clone(), spawns.clone(), &own.join(moving::FOLDER));
+        let moves = Moves::new(works.clone(), players.clone(), waits, own);
+        let doing = Arc::new(Around {
+            works: works.clone(),
+            keeper: keeper.clone(),
+            moves: moves.clone(),
+        });
         let carried = Arc::new(Carried::new(players.clone(), works.clone()));
         let known = worlds.clone();
         let travel = Arc::new(journeys.clone());
@@ -115,6 +121,7 @@ impl ConcurrentPlugin for SoulWorlds {
             gates,
             spawns,
             players,
+            moves,
             claims,
         })
     }
@@ -134,7 +141,9 @@ impl ConcurrentPlugin for SoulWorlds {
         }
         for world in World::all()? {
             self.spawns.opened(ctx, world);
+            self.moves.waits().opened(ctx, world);
         }
+        self.moves.resume();
         Ok(())
     }
 

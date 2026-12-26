@@ -108,6 +108,11 @@ pub struct Gate {
 }
 
 impl Gate {
+    /// Has somebody's saved data to itself; `None` if somebody else is at it.
+    pub(super) fn hold(&self, player: u128) -> Option<Held<'_>> {
+        self.enter(player).then_some(Held(self, player))
+    }
+
     /// `false` if somebody else is at it.
     fn enter(&self, player: u128) -> bool {
         let mut busy = lock(&self.busy);
@@ -150,6 +155,15 @@ impl Gate {
         if let Some(has_joined) = lock(&self.busy).get_mut(&player) {
             *has_joined = true;
         }
+    }
+}
+
+/// Saved data nobody else changes as long as this is there.
+pub(super) struct Held<'a>(&'a Gate, u128);
+
+impl Drop for Held<'_> {
+    fn drop(&mut self) {
+        self.0.leave(self.1);
     }
 }
 
@@ -225,6 +239,43 @@ impl Players {
             Ok((_, unread)) => self.tell_unread(player, record, unread),
             Err(why) => self.tell_failed(player, &why.to_string()),
         }
+    }
+
+    /// The same for somebody in the game whose record gets something that is newer than those changes.
+    /// `false` if that has to wait.
+    pub(super) fn catch_up_first(
+        &self,
+        ctx: &Ctx<'_>,
+        player: Uuid,
+        record: &mut Record,
+        view: &View,
+    ) -> soulkit_server::sdk::Result<bool> {
+        if record.done() >= self.0.newest() {
+            return Ok(true);
+        }
+        let numbers = Numbers::read(ctx, player)?;
+        if numbers.is_dead() {
+            return Ok(false);
+        }
+        let goods = self.goods()?;
+        let mut closet = self.take_closet(player);
+        let mut wearer = Wearer::new((ctx, player), goods, &mut closet, numbers);
+        self.catch_up(player, record, view, &mut wearer);
+        self.put_closet(player, closet);
+        Ok(record.done() >= self.0.newest())
+    }
+
+    /// The same for somebody who is away and whose saved data nobody else has at the moment. `false` if
+    /// they have joined meanwhile.
+    pub(super) fn catch_up_away(&self, player: Uuid) -> Result<bool, Failed> {
+        let request = Request {
+            players: self.clone(),
+            player,
+            ask: Ask::CatchUp,
+            then: None,
+            tries: 0,
+        };
+        request.edit().map(|reply| reply.is_some())
     }
 
     pub(super) fn tell_failed(&self, player: Uuid, why: &str) {

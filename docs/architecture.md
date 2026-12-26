@@ -601,7 +601,7 @@ As in section 16.1 of the specification, and besides `deleted/last`, `work/remov
 
 `core/import` reads YAML with SoulKit's reader, one file per part of the original, and gives a list of changes with a report; `--dry-run` ends there. Folders are compared as for `import`.
 
-**Players** (SW17): one pass beside the tick over the files, each player read, changed and written through the server's calls for players who are offline. Who is in the game is done on their world's thread; who joins meanwhile is done first, in 7.3. The number of the import stands in the record, so a repeated run knows who is done. The server refuses to write data of a player who is just joining **[R]**; that player is done by the login.
+**Players** (SW17, `plugin/players/import`): one pass beside the tick over the files in slices of 0.1 s, each player read, changed and written through the server's calls for players who are offline. Who is in the game is done on their world's thread; who joins meanwhile is done first, in 7.3. The number of the import stands in the record, so a repeated run knows who is done. The server refuses to write data of a player who is just joining **[R]**; that player is done by the login. Two notes in `import/` wait for later: `unfinished.toml` names an import of players that is not over, and `worlds.toml` the spawns and fillings of portals that need their world loaded.
 
 ---
 
@@ -784,8 +784,8 @@ Each package is finished by one developer, with its tests, texts, suggestions, r
 | **SW13** Inventories: the change | groups, shares, sets, the change of 7.2, game modes, last location, damaged data, crash loop. **Done on 2026-12-25**, section 16.9 | `core/{group,carried}`, `plugin/players` | SW10 |
 | **SW14** Inventories: commands | groups, toggle, conflicts, `view`, `modify`, `give`, `bulkedit` with undo, changes for everybody. **Done on 2026-12-26**, section 16.12 | `commands/inventory`, `core/carried/changes` | types of SW13 |
 | **SW15** Worlds that come and go | `unload-empty-after`, `load-on-visit`, `most-loaded`, waiting while joining, `usage`. **Done on 2026-12-25**, section 16.10 | `plugin/rest`, `commands/admin` | SW7, SW10 |
-| **SW16** Moving over 1 | worlds, anchors, settings, portals, links, groups, report, `--dry-run` | `core/import` | SW4, SW11, SW12; types of SW13 |
-| **SW17** Moving over 2 | players of the original, `playerdata import` | `core/import/players`, `plugin/players/import` | SW13, SW16 |
+| **SW16** Moving over 1 | worlds, anchors, settings, portals, links, groups, report, `--dry-run`. **Done on 2026-12-26**, section 16.13 | `core/import` | SW4, SW11, SW12; types of SW13 |
+| **SW17** Moving over 2 | players of the original, `playerdata import`. **Done on 2026-12-26**, section 16.13 | `core/import/players`, `plugin/players/import` | SW13, SW16 |
 | **SW18** Other plugins 1 | placeholders, events of 12.3, the extension `worlds`. **Done on 2026-12-25**, section 16.11 | `core/outside`, `plugin/offer`, `api` | SW8, SW7 |
 | **SW19** Measurements and server tests | T1 to T12, the loop of T12 over all operations, several of our plugins on one server | `scripts/` | M1; grows with each package |
 | **SW20** Documentation and release | README, reference, moving over, for operators, `scripts/release.sh` | `docs/`, `package/` | all |
@@ -1172,7 +1172,25 @@ On `e7ca334e7`, with players of our own who move, die and click (`scripts/trial_
 - **Time:** 25 players take 0.1 to 0.6 s beside the tick. The change of 7.2 costs what it did: at least 0.026 ms for ordinary and 0.064 ms for decorated items both ways, under a load of 90, against 0.022 and 0.066 under one of 17 to 30.
 - Not tried: thousands of players in the game at a change for everybody, the WASM build on a server, items of other plugins, a loss of power.
 
-### 16.13 Still open
+### 16.13 SW16 and SW17: moving over
+
+`scripts/trial_works.py import import-cut import-refused import-files` tries, on 2026-12-26 with Soulshale `dev` at `e7ca334e7`, with files made up after what the original writes (`scripts/foreign.py`).
+
+| Tried | Result |
+|---|---|
+| Worlds, anchors, portals with their fillings, links, groups, settings and players, shown before with `--dry-run` | the dry run changes no file and tells the same; the original's files are as before |
+| Somebody who plays meanwhile, somebody who joins later, a second time after both have played | what they carry stays, the other sets are there once with name and damage; the second time changes nothing |
+| 1,500 players, the server killed six times in the first half second of each run | it goes on by itself; everybody has each set once |
+| Damaged files, players and worlds nobody knows, items the server does not know | named and left out, or kept until the server knows them; all others come |
+| `playerdata import` out of another server's folder, once more, with `--replace`, and after a clearing for everybody that was still to be done | the set of the file, once; the clearing takes nothing of it |
+
+- **Time (T10):** `scripts/measure_import.py 50000` with four files for each player: 138 s beside the tick, 1.3 million items, from 133 to 169 MB. The longest tick was 166 ms with other work on the machine (load 80), and the longest SoulWorlds itself held one up was 2.7 ms.
+- **Whose ticks these are:** in two runs with 8,000 players, 19 and 376 ms with the import, 30 and 123 ms in the same time without it. SoulWorlds itself held one up for 10.7 and 0.9 ms at most, the first in a run with a load of 71; what took it so long is open. The limit of 50 ms can only be confirmed on a quiet machine.
+- **How:** players are done on the background owner in slices of 0.1 s. What is lost is in the report before a player is changed, and the number of the import is in the player's record, so what has begun can begin again.
+- **Against the original:** the folders it wrote itself (Core 5.9.0, Portals 5.3.0, NetherPortals 5.1.0, Inventories 5.3.7 on Paper 26.1.2; seven worlds, three portals, three groups, two players, items in both forms) were read once by hand. That found that `links.yml` goes by world and not by kind of portal, which is put right.
+- Not tried: real players' files of a large server, balances of a plugin for money, files of version 4 beyond their refusal, the WASM build on a server, a loss of power.
+
+### 16.14 Still open
 
 | Assumption | Matters for | Confirmed by |
 |---|---|---|

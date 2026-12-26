@@ -9,6 +9,7 @@ mod server;
 use std::collections::HashMap;
 use std::fmt;
 use std::hash::{BuildHasher as _, RandomState};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Instant;
@@ -21,9 +22,11 @@ use soulkit_server::sdk::{
     Ctx, Location, Owner, Player, Result, Uuid, Vec3, World, error, scheduler,
 };
 use soulkit_server::trouble;
+use soulworlds_core::import::{Grounds, Old};
 use soulworlds_core::kept::number_of;
 use soulworlds_core::name::Key;
 use soulworlds_core::outside::{Deed, What, World as Named};
+use soulworlds_core::settings::Settings;
 use soulworlds_core::store::{Configured, Files, Renewed};
 use soulworlds_core::view::{Status, View, Why, WorldNumber};
 use soulworlds_core::work::start::{arrive, cannot_load, loads};
@@ -186,6 +189,31 @@ impl Works {
     /// The bytes of a world, and whether that is all. Touches files until `is_late` says to stop.
     pub fn weigh(&self, key: &Key, is_late: &dyn Fn() -> bool) -> (u64, bool) {
         self.with(None, |around| around.weigh(key, is_late))
+    }
+
+    /// The folder of a world; `None` if there is none. Touches files.
+    pub fn folder_of(&self, key: &Key) -> Option<PathBuf> {
+        self.with(None, |around| around.folder(key))
+    }
+
+    /// What lies where the worlds of the original should be. Touches files.
+    pub fn look_at(&self, old: &Old) -> Grounds {
+        self.with(None, |around| old.look(around))
+    }
+
+    /// What the folder of the main world is called.
+    pub fn level_name(&self) -> String {
+        let level = self
+            .0
+            .places
+            .get()
+            .and_then(|places| places.level.file_name());
+        level.map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+    }
+
+    /// Loads the worlds that have become known and shall be loaded.
+    pub fn look_again(&self) {
+        self.look_around(None);
     }
 
     /// A seed for a new world, for one nobody has chosen.
@@ -656,6 +684,15 @@ impl Files for Works {
     fn configure(&self, key: &str, typed: &str) -> std::result::Result<Configured, Vec<Problem>> {
         let set = self.0.worlds.configure(key, typed);
         // Kept worlds may have to go sooner now.
+        self.look_at_kept();
+        set
+    }
+
+    fn settle(
+        &self,
+        edit: &mut dyn FnMut(&Settings) -> Settings,
+    ) -> std::result::Result<Vec<String>, Vec<Problem>> {
+        let set = self.0.worlds.settle(edit);
         self.look_at_kept();
         set
     }

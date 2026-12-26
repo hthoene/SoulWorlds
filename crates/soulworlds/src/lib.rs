@@ -5,6 +5,7 @@
 mod folders;
 mod handler;
 mod keep;
+mod moving;
 mod needs;
 mod offer;
 mod opened;

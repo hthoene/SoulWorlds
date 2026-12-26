@@ -14,6 +14,7 @@ use soulkit::state::Follow as _;
 use soulkit_server::sdk::info;
 use soulkit_server::texts::Markup;
 use soulkit_server::{Soon, Texts, Wait, Wake, who};
+use soulworlds_core::settings::Settings;
 use soulworlds_core::store::{Configured, FILE, Files, Known, Renewed};
 use soulworlds_core::view::{Need, View};
 
@@ -119,7 +120,7 @@ impl Worlds {
             self.tell_changes(&before, by, level);
         }
         self.saving.ask();
-        self.settle();
+        self.tell_followers();
         result
     }
 
@@ -132,7 +133,7 @@ impl Worlds {
     }
 
     /// Tells everybody who follows what becomes of worlds.
-    fn settle(&self) {
+    fn tell_followers(&self) {
         let followers = self.followers.read();
         for Follower(look) in followers.unwrap_or_else(PoisonError::into_inner).iter() {
             look(&self.view());
@@ -234,7 +235,7 @@ impl Files for Worlds {
         // What could not be written into a file that was damaged until now.
         self.saving.ask();
         // Worlds somebody waits for may have gone from the file.
-        self.settle();
+        self.tell_followers();
         notice::conflicts(self);
         renewed
     }
@@ -242,7 +243,16 @@ impl Files for Worlds {
     fn configure(&self, key: &str, typed: &str) -> Result<Configured, Vec<Problem>> {
         let set = self.known.configure(key, typed);
         self.look_again();
-        self.settle();
+        self.tell_followers();
+        set
+    }
+    fn settle(
+        &self,
+        edit: &mut dyn FnMut(&Settings) -> Settings,
+    ) -> Result<Vec<String>, Vec<Problem>> {
+        let set = self.known.settle(edit);
+        self.look_again();
+        self.tell_followers();
         set
     }
 }

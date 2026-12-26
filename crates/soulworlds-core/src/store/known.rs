@@ -64,6 +64,12 @@ pub trait Files: Send + Sync {
     /// Sets a setting in the file and in force, typed as in the file or without its quotes and
     /// brackets. Answers the value as it stands there now.
     fn configure(&self, key: &str, typed: &str) -> Result<Configured, Vec<Problem>>;
+
+    /// Changes several settings at once. Answers those that count only after a restart.
+    fn settle(
+        &self,
+        edit: &mut dyn FnMut(&Settings) -> Settings,
+    ) -> Result<Vec<String>, Vec<Problem>>;
 }
 
 /// What reading the files again has led to.
@@ -281,9 +287,32 @@ impl<F: Follow<View> + Send + Sync> Files for Known<F> {
     }
 
     fn configure(&self, key: &str, typed: &str) -> Result<Configured, Vec<Problem>> {
+        let at_start = self.put_settings(|now| settings::with(now, key, typed))?;
+        let mut all = settings::all(&self.settings.get()).into_iter();
+        let value = all.find(|setting| setting.key == key);
+        Ok(Configured {
+            value: value.map(|setting| setting.value).unwrap_or_default(),
+            is_at_start: at_start.iter().any(|own| own == key),
+        })
+    }
+
+    fn settle(
+        &self,
+        edit: &mut dyn FnMut(&Settings) -> Settings,
+    ) -> Result<Vec<String>, Vec<Problem>> {
+        self.put_settings(|now| Ok(edit(now)))
+    }
+}
+
+impl<F: Follow<View>> Known<F> {
+    /// Puts other settings into the file and in force. Answers those that count only after a restart.
+    fn put_settings(
+        &self,
+        edit: impl FnOnce(&Settings) -> Result<Settings, Vec<Problem>>,
+    ) -> Result<Vec<String>, Vec<Problem>> {
         // One at a time, so that no change is lost between reading and writing.
         let file = self.file();
-        let new = settings::with(&self.settings.get(), key, typed)?;
+        let new = edit(&self.settings.get())?;
         let failed = |error: io::Error| vec![Problem::failed(settings::FILE, &error)];
         let path = file.folder.join(settings::FILE);
         if let Some(old) = text(&path).map_err(failed)? {
@@ -294,16 +323,9 @@ impl<F: Follow<View> + Send + Sync> Files for Known<F> {
             return Err(problems);
         }
         let settings = self.settings.get();
-        let mut all = settings::all(&settings).into_iter();
-        let value = all.find(|setting| setting.key == key);
-        let is_at_start = settings::waiting(&self.at_start, &settings)
-            .iter()
-            .any(|own| own == key);
+        let at_start = settings::waiting(&self.at_start, &settings);
         self.change(|view| view.set(settings));
-        Ok(Configured {
-            value: value.map(|setting| setting.value).unwrap_or_default(),
-            is_at_start,
-        })
+        Ok(at_start)
     }
 }
 

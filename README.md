@@ -64,6 +64,7 @@ Some parts need a newer Soulshale than 0.1.0-beta.39: [which ones](docs/architec
 | [Architecture](docs/architecture.md) | How it is to be built, and in which order |
 | [Conventions](docs/CONVENTIONS.md) | The rules for code, texts and changes |
 | [Building](docs/building.md) | Building, checking and changing it |
+| [Changing over from Multiverse](docs/from-multiverse.md) | Step by step, permissions, settings, and what does not come over |
 | [Reference](docs/reference.md) | The commands, permissions and settings that are there already |
 
 ## More for your server

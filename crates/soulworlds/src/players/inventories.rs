@@ -11,6 +11,7 @@ use soulworlds_commands::{BeforeAndAfter, Edit, Gift, Inventories, Show};
 use soulworlds_core::carried::changes::{Change, What, Who};
 use soulworlds_core::carried::{Order, Told, wrap};
 use soulworlds_core::group::{Copies, Owner, left};
+use soulworlds_core::settings::Settings;
 use soulworlds_core::store::{Configured, Files, Renewed};
 use soulworlds_core::view::{Status, View};
 
@@ -211,6 +212,17 @@ impl Files for Carried {
         let _alone = lock(&self.regrouping);
         let before = self.works.worlds().view();
         let set = self.works.configure(key, typed);
+        self.follow(&before);
+        set
+    }
+
+    fn settle(
+        &self,
+        edit: &mut dyn FnMut(&Settings) -> Settings,
+    ) -> Result<Vec<String>, Vec<Problem>> {
+        let _alone = lock(&self.regrouping);
+        let before = self.works.worlds().view();
+        let set = self.works.settle(edit);
         self.follow(&before);
         set
     }

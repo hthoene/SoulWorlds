@@ -12,15 +12,34 @@ pub const RECORD: &str = "record";
 pub const VALUES: &str = "BukkitValues";
 const SPACE: &str = "soulworlds";
 
-/// The record in what the server has saved. A damaged one counts as none until its player is there.
-pub fn saved_record(data: &Compound) -> Record {
+/// The record in what the server has saved.
+#[derive(Debug)]
+pub enum Saved {
+    /// It, or an empty one if there is none.
+    Record(Record),
+    /// It cannot be read. Once its player is there, it is set aside.
+    Damaged,
+}
+
+/// The record in what the server has saved.
+pub fn read_saved(data: &Compound) -> Saved {
     let values = data.get(VALUES).and_then(Nbt::as_compound);
-    let bytes = values.and_then(|values| values.get(&format!("{SPACE}:{RECORD}")));
-    let Some(Nbt::ByteArray(bytes)) = bytes else {
-        return Record::default();
-    };
-    let bytes: Vec<_> = bytes.iter().map(|byte| byte.cast_unsigned()).collect();
-    Record::read(&bytes).unwrap_or_default()
+    match values.and_then(|values| values.get(&format!("{SPACE}:{RECORD}"))) {
+        None => Saved::Record(Record::default()),
+        Some(Nbt::ByteArray(bytes)) => {
+            let bytes: Vec<_> = bytes.iter().map(|byte| byte.cast_unsigned()).collect();
+            Record::read(&bytes).map_or(Saved::Damaged, Saved::Record)
+        }
+        Some(_) => Saved::Damaged,
+    }
+}
+
+/// The same; a damaged one counts as none until its player is there.
+pub fn saved_record(data: &Compound) -> Record {
+    match read_saved(data) {
+        Saved::Record(record) => record,
+        Saved::Damaged => Record::default(),
+    }
 }
 
 /// The values beside it with another record, for the server to save.

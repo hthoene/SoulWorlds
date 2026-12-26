@@ -245,12 +245,23 @@ def many(worlds, program):
     trial = begin(worlds, "-carried-many", program)
     server, draw = trial.server, random.Random(3)
     names = [f"P{number}" for number in range(24)]
-    crowd = subprocess.Popen(
-        [program, str(server.port), "P", "127.0.0.1", str(len(names))],
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-    )
-    server.wait_for(rf"{names[-1]}\[.*logged in", 20, 0)
-    time.sleep(1)
+
+    def all_come():
+        start = len(server.lines)
+        crowd = subprocess.Popen(
+            [program, str(server.port), "P", "127.0.0.1", str(len(names))],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+        )
+        server.wait_for(rf"{names[-1]}\[.*logged in", 20, start)
+        time.sleep(1)
+        return crowd
+
+    def all_go(crowd):
+        crowd.stdin.close()
+        crowd.wait(10)
+        time.sleep(1)
+
+    crowd = all_come()
     for number, name in enumerate(names):
         server.say(f"execute in minecraft:overworld run tp {name} 0.0 -60 0.0")
         for slot in range(0, 36, 3):
@@ -263,9 +274,7 @@ def many(worlds, program):
         server.say(f"item replace entity {name} container.0 with diamond {number + 1}")
     time.sleep(1)
     trial.is_worn("P5", "arenas")
-    crowd.stdin.close()
-    crowd.wait(10)
-    time.sleep(1)
+    all_go(crowd)
     here = []
     anna = trial.joins("Anna")
     here.append("Anna")
@@ -326,6 +335,8 @@ def many(worlds, program):
     server.stop()
     server.start()
     trial.inv("bulkedit undo", "players in the game are done")
+    # What was cut off above can have emptied some who are away. They have it back when they come.
+    all_go(all_come())
     trial.joins("Anna")
     trial.joins("P3")
     here[:] = ["Anna", "P3"]

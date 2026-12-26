@@ -15,6 +15,7 @@ mod link;
 mod list;
 mod look;
 mod modify;
+mod moving;
 mod pages;
 mod portal;
 #[cfg(test)]
@@ -34,8 +35,8 @@ use soulworlds_core::settings::Parts;
 pub use admin::question;
 pub use portal::does as portal_does;
 pub use seen::{
-    AtBorder, BeforeAndAfter, Counted, Edit, Gift, Inventories, Person, Portals, Seen, Server,
-    Show, ShowUsage, Travel, Trip, Usage, Use, Weighed,
+    AtBorder, BeforeAndAfter, Counted, Edit, Gift, Inventories, Moving, Person, Portals, Seen,
+    Server, Show, ShowUsage, Travel, Trip, Usage, Use, Weighed,
 };
 pub use travel::{NODES, coordinates};
 
@@ -75,6 +76,7 @@ pub const COMMANDS: command::Commands<SoulWorlds> = &[
     inventory::COMMANDS,
     being::COMMANDS,
     rule::COMMANDS,
+    moving::COMMANDS,
     admin::COMMANDS,
 ];
 
@@ -236,6 +238,11 @@ mod tests {
             "@selected-region",
             "action",
             "portal-usage.portal-cooldown",
+            "migrate",
+            "multiverse",
+            "--dry-run",
+            "playerdata",
+            "--replace",
             "inventories",
             "inv",
             "create-group",

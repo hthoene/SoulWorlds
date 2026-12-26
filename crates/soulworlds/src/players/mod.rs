@@ -13,7 +13,9 @@
 
 mod closet;
 mod data;
+mod data_files;
 mod dressing;
+mod import;
 mod inventories;
 mod joining;
 mod lasts;
@@ -28,6 +30,7 @@ mod saved;
 mod seek;
 #[cfg(feature = "trial")]
 mod shown;
+mod stock;
 
 use std::collections::HashMap;
 use std::fmt;
@@ -49,7 +52,9 @@ use soulworlds_core::view::View;
 use soulworlds_core::world::Identity;
 
 use self::closet::Closet;
+pub use self::data_files::DataFiles;
 use self::dressing::{Came, home};
+pub use self::import::{Pass, Source};
 pub use self::inventories::Carried;
 use self::joining::Plan;
 pub use self::lasts::Lasts;
@@ -91,6 +96,8 @@ struct Shared {
     closets: Mutex<HashMap<u128, Closet>>,
     /// The items of the server, once somebody has needed them.
     goods: OnceLock<Goods>,
+    /// The import of players that is on its way.
+    importing: Mutex<Option<Arc<Pass>>>,
     /// Whose saved data are being changed.
     gate: Gate,
     noted: Noted,
@@ -172,6 +179,7 @@ impl Players {
             lasts,
             closets: Mutex::default(),
             goods: OnceLock::new(),
+            importing: Mutex::default(),
             gate: Gate::default(),
             noted,
             passing: Passing::new(folder),
@@ -188,8 +196,14 @@ impl Players {
         self.0.gate.joined(player.to_u128());
         let plan = lock(&self.0.plans).remove(&player.to_u128());
         self.let_go(player);
-        let (kept, was) = plan.map_or((None, None), |plan| (plan.kept, plan.was));
+        let (kept, was, brought) = plan.map_or((None, None, None), |plan| {
+            (plan.kept, plan.was, plan.brought)
+        });
         self.change(ctx, player, |record, view| {
+            if let Some(brought) = &brought {
+                self.bring_import((ctx, player), record, brought, view)?;
+            }
+            record.play();
             let before = home(record, view);
             let here = ctx.entity(player).location()?.world;
             if let Some(key) = key_of(view, here) {

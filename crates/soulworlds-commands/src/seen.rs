@@ -82,8 +82,33 @@ pub trait Server: Send + Sync {
     /// Everybody in the game, but for those who are hidden from this sender.
     fn people(&self, asker: Sender) -> Vec<Person>;
 
+    /// Takes over what another plugin or server has left in a folder. Reads and writes files, so only
+    /// beside the tick. Answers what has come over; the asker is told once the players are done.
+    fn take_over(&self, what: Moving, asker: Sender) -> Result<Vec<Message>, Message>;
+
     /// The topics of the handlers that are awake.
     fn awake(&self) -> Vec<String>;
+}
+
+/// What is taken over.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Moving {
+    /// Worlds, settings and players of Multiverse.
+    Multiverse {
+        /// Where its folders lie; `None`: beside ours.
+        folder: Option<String>,
+        /// Whether it is only told what would happen.
+        only_shows: bool,
+    },
+    /// The files a server keeps for its players.
+    PlayerData {
+        /// The world that gets them.
+        world: Key,
+        /// Where they lie; `None`: in the folder of the world.
+        folder: Option<String>,
+        /// Whether sets that are there give way.
+        replaces: bool,
+    },
 }
 
 /// What there is to lose with a world.

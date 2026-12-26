@@ -14,7 +14,8 @@ bench = false
 [dependencies]
 flate2.workspace = true
 regex-lite.workspace = true
-soulkit = { workspace = true, features = ["config", "folders", "state"] }
+serde_json.workspace = true
+soulkit = { workspace = true, features = ["config", "folders", "foreign", "state"] }
 toml_edit.workspace = true
 
 [dev-dependencies]

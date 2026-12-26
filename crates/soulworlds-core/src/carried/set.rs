@@ -97,6 +97,11 @@ impl Record {
         self.set(Field::WEARS, (!out.is_empty()).then_some(out));
     }
 
+    #[cfg(test)]
+    pub(crate) fn wear(&mut self, wears: &[(Whose, Shares)]) {
+        self.set_wears(wears);
+    }
+
     /// The sets the player does not carry, the newest last.
     pub fn sets(&self) -> impl DoubleEndedIterator<Item = Set> {
         self.all(Field::SET, Set::read)
@@ -234,6 +239,30 @@ impl Sets {
     pub(super) fn has_other(&self, owner: Owner, share: Share) -> bool {
         let mut sets = self.0.iter().flatten();
         sets.any(|set| set.whose.owner == owner && set.has_code(share as u8))
+    }
+
+    /// Whether a set has a share, readable or not.
+    pub(super) fn has(&self, whose: Whose, share: Share) -> bool {
+        let code = share as u8;
+        let mut sets = self.0.iter().flatten();
+        sets.any(|set| set.whose == whose && (set.has_code(code) || set.has_code(code | DAMAGED)))
+    }
+
+    /// Lets go of a share of a set, for another one that takes its place.
+    pub(super) fn drop_share(&mut self, whose: Whose, share: Share) {
+        while self.take(whose, share as u8).is_some() {}
+    }
+
+    /// Puts items away that have no place, unless the very same are there.
+    pub(super) fn put_left_once(&mut self, whose: Whose, bytes: &[u8]) {
+        let mut sets = self.0.iter().flatten().filter(|set| set.whose == whose);
+        let is_there = |set: &Set| {
+            let mut entries = set.entries.iter();
+            entries.any(|(code, own)| *code == LEFT && **own == *bytes)
+        };
+        if !sets.any(is_there) {
+            self.put_left(whose, bytes.into());
+        }
     }
 
     /// Takes out what belongs to a set. If game modes have had none of their own until now, or have none

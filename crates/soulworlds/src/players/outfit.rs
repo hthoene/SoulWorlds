@@ -112,6 +112,11 @@ impl Goods {
         }
     }
 
+    /// Whether there is an item with this id.
+    pub fn has(&self, id: &str) -> bool {
+        self.numbers.contains_key(id)
+    }
+
     /// Whether what is stored in this version needs no change.
     pub const fn is_current(&self, version: i32) -> bool {
         self.version == version

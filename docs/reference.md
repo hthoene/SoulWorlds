@@ -756,6 +756,30 @@ Changes a rule of the game in one world or several.
 - `worlds` – worlds with commas between them, or \* for all that are loaded
 - Permission: `soulworlds.core.gamerule.set`
 
+## Moving over
+
+[Moving over from Multiverse](from-multiverse.md) says what comes and what does not. Everything stands in
+`plugins/soulworlds/import-report.txt`.
+
+`/worlds` can also be typed as `/soulworlds`, `/wo`.
+
+### `/worlds migrate multiverse [folder] [--dry-run]`
+
+Takes over worlds, portals, groups, settings and players of Multiverse.
+
+- `folder` – a text; put it in quotes if it contains spaces
+- `--dry-run` – Only shows what would come, and changes nothing.
+- Permission: `soulworlds.core.migrate`
+
+### `/worlds inventories playerdata import <world> [folder] [--replace]`
+
+Gives players what they had in this world on another server.
+
+- `world` – the name, key or alias of a world
+- `folder` – a text; put it in quotes if it contains spaces
+- `--replace` – Sets that players have here give way.
+- Permission: `soulworlds.inventories.importplayerdata`
+
 ## Administration
 
 `/worlds` can also be typed as `/soulworlds`, `/wo`.
@@ -908,6 +932,7 @@ Operators have all of them, nobody else has any.
 | `soulworlds.core.load` | operators | `/worlds load` |
 | `soulworlds.core.meta.info` | operators | `/worlds meta info` |
 | `soulworlds.core.meta.modify` | operators | `/worlds meta modify` |
+| `soulworlds.core.migrate` | operators | `/worlds migrate multiverse` |
 | `soulworlds.core.modify` | operators | `/worlds modify` |
 | `soulworlds.core.purge` | operators | `/worlds purge-entities` |
 | `soulworlds.core.purgeall` | operators | `/worlds purge-all-entities` |
@@ -936,6 +961,7 @@ Operators have all of them, nobody else has any.
 | `soulworlds.inventories.creategroup` | operators | `/worlds inventories create-group` |
 | `soulworlds.inventories.deletegroup` | operators | `/worlds inventories delete-group` |
 | `soulworlds.inventories.give` | operators | `/worlds inventories give` |
+| `soulworlds.inventories.importplayerdata` | operators | `/worlds inventories playerdata import` |
 | `soulworlds.inventories.info` | operators | `/worlds inventories info` |
 | `soulworlds.inventories.list` | operators | `/worlds inventories list` |
 | `soulworlds.inventories.reload` | operators | `/worlds inventories reload` |

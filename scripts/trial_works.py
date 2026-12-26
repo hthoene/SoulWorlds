@@ -12,6 +12,8 @@ usage: trial_works.py [<trial>...]       build | start | people | travel | rules
                                          players-gone | players-beds | players-kept |
                                          players-crash | players-respawn | rest | rest-clock |
                                          rest-ways | rest-join | rest-most | rest-crowd |
+                                         import | import-cut | import-refused |
+                                         import-files |
                                          beside | editor | cut-<operation> | crash-steps |
                                          crash-start | crash-backup | crash-storm-<0 to 3> |
                                          crowd-logins | crowd-tick | crowd-bulk |
@@ -42,6 +44,7 @@ import trial_beside
 import trial_crash
 import trial_crowd
 import trial_groups
+import trial_import
 import trial_inventories
 import trial_kept
 import trial_links
@@ -357,6 +360,7 @@ def main():
     others = trial_links.TRIALS | trial_portals.TRIALS | trial_kept.TRIALS | trial_players.TRIALS
     others |= trial_groups.TRIALS | trial_inventories.TRIALS | trial_rest.TRIALS | trial_outside.TRIALS
     others |= trial_crash.TRIALS | trial_crowd.TRIALS | trial_beside.TRIALS
+    others |= trial_import.TRIALS
     for name, trial in others.items():
         trials[name] = lambda trial=trial: trial(Worlds, PLAYER)
     trials["beside"] = lambda: trial_rules.beside(Worlds, PLAYER, os.environ["SOULGUARD"])

@@ -9,12 +9,12 @@ use soulworlds_core::world::property::{self, Property, Spawn};
 
 use crate::testing::english;
 use crate::{
-    COMMANDS, Command, admin, being, inventory, kept, link, list, modify, portal, rule, travel,
-    world,
+    COMMANDS, Command, admin, being, inventory, kept, link, list, modify, moving, portal, rule,
+    travel, world,
 };
 
 /// The areas of [`COMMANDS`] in the order of the page.
-const AREAS: [(&str, &str, &[&Command]); 11] = [
+const AREAS: [(&str, &str, &[&Command]); 12] = [
     ("Worlds", "", world::COMMANDS),
     ("Copying, making anew, deleting", KEPT, kept::COMMANDS),
     ("Travel", TRAVEL, travel::COMMANDS),
@@ -25,6 +25,7 @@ const AREAS: [(&str, &str, &[&Command]); 11] = [
     ("Inventories", INVENTORIES, inventory::COMMANDS),
     ("Beings", BEINGS, being::COMMANDS),
     ("Rules of the game and border", RULES, rule::COMMANDS),
+    ("Moving over", MOVING, moving::COMMANDS),
     ("Administration", "", admin::COMMANDS),
 ];
 
@@ -57,6 +58,10 @@ some in while the player goes on playing, and no item is there twice or lost.";
 const RULES: &str = "\
 The server keeps both itself, so they are not in `worlds.toml`. Rules of the game may be typed by the
 names they had before, such as `keepInventory`. A time is a number of ticks, `10s` or `2d`.";
+
+const MOVING: &str = "\
+[Moving over from Multiverse](from-multiverse.md) says what comes and what does not. Everything stands in
+`plugins/soulworlds/import-report.txt`.";
 
 const ABOUT: &str = "\
 Every command, permission and setting of SoulWorlds. How they work together is in the
