@@ -215,7 +215,7 @@ All of them work without each other. If they are there, what belongs to a world 
 
 - **Game mode and flight:** inside a region or plot its value holds, everywhere else that of the world.
 - **Fighting, hunger, healing, beings:** whoever forbids it wins. `pvp: allow` of a region does not help where the world has `pvp` off.
-- **If a world was exchanged without SoulWorlds,** by hand or from a backup, the others can only guess whether it is the same one. `/rg takeback -w <world>` and `/plot takeback <area>` bring back what was put aside by mistake.
+- **If a world was exchanged without SoulWorlds,** by hand or from a backup, the others can only guess whether it is the same one. By default regions and plots stay with the name, and SoulEdit's history does not. What one of them has put aside by mistake comes back with `/rg takeback -w <world>`, `/plot takeback <area>` or `/souledit takeback <world>`.
 - Portals are made from SoulEdit's selection as well as from the wand.
 
 ## In a browser
