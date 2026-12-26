@@ -10,17 +10,20 @@ use std::time::{Duration, Instant};
 use soulkit::command::Sender;
 use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
-use soulkit_server::sdk::{Owner, Player, World, scheduler};
+use soulkit_server::sdk::{OfflinePlayer, Owner, Player, Uuid, World, scheduler};
 use soulkit_server::trouble;
 use soulworlds_core::carried::changes::{Change, What, Who};
 use soulworlds_core::store::Changes;
 
+use super::passing::on_disk;
 use super::reach::{Ask, Failed};
 use super::{Players, lock};
 use crate::works;
 
 /// So many players are changed at a time. For those in the game that is in one tick.
 const AT_ONCE: usize = 10;
+/// How many ticks lie between two looks whether everything is on the disk.
+const SAVED: u64 = 200;
 /// After so long somebody wants to know how far it is, and as often from then on.
 const TELL: Duration = Duration::from_secs(5);
 
@@ -287,17 +290,43 @@ impl Round {
             self.tell(line.tone(tone));
             return;
         }
-        if !self.is_all {
-            return;
+        if self.is_all {
+            self.players.finish_later(self.number);
         }
-        let me = Arc::clone(self);
-        let asked = scheduler::run_async(move || {
-            if let Err(why) = me.players.0.noted.finish(me.number) {
-                // They have it, so doing it again after the next start changes nothing.
-                trouble::note("the list of changes", &why);
-            }
+    }
+}
+
+impl Players {
+    /// A change is over once what it has made of everybody is on the disk. Until then it would have to
+    /// be done again after a crash.
+    fn finish_later(&self, number: u64) {
+        let me = self.clone();
+        let asked = scheduler::run_on(Owner::Background, SAVED, move |_| {
+            scheduler::run_async(move || me.finish(number)).map(drop)
         });
         if let Err(why) = asked {
+            // They have it, so doing it again after the next start changes nothing.
+            trouble::note("the list of changes", &why);
+        }
+    }
+
+    fn finish(&self, number: u64) {
+        let all = self.0.changes();
+        let change = all.iter().find(|change| change.number == number);
+        let Some(Who::These(players)) = change.map(|change| &change.who) else {
+            return;
+        };
+        let is_over = |player: &u128| {
+            // Whoever was never here has nothing.
+            !matches!(
+                OfflinePlayer::of(Uuid::from_u128(*player)).has_played(),
+                Ok(true)
+            ) || on_disk(*player).is_some_and(|record| record.done() >= number)
+        };
+        if !players.iter().all(is_over) {
+            return self.finish_later(number);
+        }
+        if let Err(why) = self.0.noted.finish(number) {
             trouble::note("the list of changes", &why);
         }
     }

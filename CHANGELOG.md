@@ -69,6 +69,16 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
   does so by itself.
 - The console names groups that share the same in the same world, and other plugins that exchange
   inventories as well.
+- `/worlds inventories` makes and changes groups, and shows what belongs into a world. Two groups that
+  would share the same in a world are refused. A world that leaves a group begins with a copy of what
+  each player had in it, also for players who are away.
+- `/worlds inventories view` and `modify` open what a player has in a world or group, also if they are
+  away or in the middle of playing. No item is there twice or lost, and two who edit the same player do
+  not overwrite each other. `give` puts new items in.
+- `/worlds inventories bulkedit` empties or copies the sets of many players after a question; `@all`
+  reaches those who are away at their next visit. `bulkedit undo` takes it back for 24 hours.
+- `/worlds create` says that a new world has an inventory of its own, and `regen` how to empty what
+  players have in it.
 - Worlds come and go by themselves: `unload-empty-after` unloads one after so many minutes without
   players, and `load-on-visit` opens it again for whoever teleports there, takes a portal, joins or comes
   back after a death. `world.most-loaded` limits how many are loaded at once; the one empty the longest

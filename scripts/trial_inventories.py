@@ -51,10 +51,19 @@ class Inventories(trial_groups.Groups):
                 break
             if time.monotonic() > end:
                 raise ValueError(f"not so: {what}: {owed} are still on their way")
-            time.sleep(0.3)
+            # Else it takes up to 30 s until what somebody owes is on the disk.
+            self.server.ask("save-all", "Saved the game")
+            time.sleep(0.5)
         if now != before:
             raise ValueError(f"not so: {what}: more {now - before}, less {before - now}")
         report("ok ", what)
+
+    def is_worn(self, name, group):
+        """Whoever is in one of its worlds wears its set, so the trial is about both kinds of sets."""
+        number = 0xCBF29CE484222325
+        for byte in group.encode():
+            number = (number ^ byte) * 0x100000001B3 % 2**64
+        self.record(name, f"wears .*group-{number:016x}:inventory", f"{name} wears the set of {group}")
 
     def has(self, name, item, number, what):
         end = time.monotonic() + 8
@@ -112,6 +121,8 @@ def menu(worlds, program):
     # The menu begins with the second row of the inventory: slot 1 of it is slot 10 of Ben.
     tell(anna, "take 1")
     trial.has("Anna", "stone", 11, "out of the inventory of somebody who plays")
+    # What was on the pointer lies in the inventory now, where it is counted.
+    all += Counter({"minecraft:diamond": 7})
     trial.settles(here, all, "and everything is there once")
     tell(anna, "pick 5")
     time.sleep(0.5)
@@ -238,16 +249,20 @@ def many(worlds, program):
         [program, str(server.port), "P", "127.0.0.1", str(len(names))],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
     )
-    server.wait_for(f"{names[-1]}.* joined|{names[-1]} joined", 20, 0)
+    server.wait_for(rf"{names[-1]}\[.*logged in", 20, 0)
     time.sleep(1)
     for number, name in enumerate(names):
         server.say(f"execute in minecraft:overworld run tp {name} 0.0 -60 0.0")
         for slot in range(0, 36, 3):
             server.say(f"item replace entity {name} container.{slot} with stone {slot + number + 1}")
         server.say(f"item replace entity {name} container.1 with {trial_groups.SWORD % (number, 1)}")
-        server.say(f"execute in minecraft:arena run tp {name} 4.0 -60 4.0")
+    time.sleep(1)
+    for number, name in enumerate(names):
+        # From one to another only once they have answered that they are there.
+        server.ask(f"execute in minecraft:arena run tp {name} 4.0 -60 4.0", "Teleported")
         server.say(f"item replace entity {name} container.0 with diamond {number + 1}")
     time.sleep(1)
+    trial.is_worn("P5", "arenas")
     crowd.stdin.close()
     crowd.wait(10)
     time.sleep(1)
@@ -300,7 +315,7 @@ def many(worlds, program):
         trial.settles(here, all, "killed while it is taken back, and everything is there once")
 
     # Everybody: those who are away have it as soon as they come.
-    trial.inv("bulkedit playerprofile clear @all world=arena;group=default", "players in the game are done")
+    trial.inv("bulkedit playerprofile clear @all world=arena;group=default,arenas", "players in the game are done")
     trial.is_empty("Anna", "everybody, at once for those who are here")
     if now() != all - own:
         raise ValueError("those who are away are changed already")

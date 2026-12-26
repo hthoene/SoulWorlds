@@ -97,7 +97,7 @@ impl Passing {
 }
 
 /// The record of a player that is on the disk, if the newest one is.
-fn on_disk(player: u128) -> Option<Record> {
+pub fn on_disk(player: u128) -> Option<Record> {
     let who = OfflinePlayer::of(Uuid::from_u128(player));
     let data = who.saved_data().ok().flatten()?;
     let record = data::saved_record(&Compound::from_bytes(&data).ok()?);

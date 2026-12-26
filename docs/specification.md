@@ -259,7 +259,7 @@ Before copying, the free space on the disk is compared with the world's size.
 - **The world stays the same one for everybody:** it keeps its identity, and with it beds, last positions, inventories, portals, links, groups, anchors and regions.
 - **The old state is kept** (5.4) until the new one runs, and after that as long as a deleted one. If the new one cannot be made, for example because the generator is missing, the old one is put back. If the server died in between and the new one is whole but does not open at the next start, nothing is deleted: the new one stays unloaded, the old one stays kept, and the console says so.
 - Where the spawn is: with the same seed the old one stays, checked for safety; with a new seed the server searches one **[A]**.
-- The answer names what remains and may surprise: beds that are no longer there, last positions that may lie in rock, portals that lead there, and inventories of players (14.6). It offers the command that empties them. **[ours]** *Until inventories are there,* it says nothing of them.
+- The answer names what remains and may surprise: beds that are no longer there, last positions that may lie in rock, portals that lead there, and inventories of players (14.6). It offers the command that empties them. **[ours]**
 
 ### 5.4 Delete, bring back, get rid of
 
@@ -703,18 +703,24 @@ What belongs to a player is divided into shares [IS]:
 >
 > **`/worlds inventories list`**, **`info <world | group>`**, **`check-group-conflicts`**, **`toggle <share>`**, **`config`**, **`reload`** · `soulworlds.inventories.<list | info | checkgroupconflict | toggle | config | reload>` · common · any
 >
-> **`/worlds inventories view <player> <world>`**, **`modify <player> <world>`** · `soulworlds.inventories.view`, `.view.modify` · common · player: a menu with what the player has there, also offline
+> **`/worlds inventories view <player> <world | group> [gamemode] [--ender-chest]`**, **`modify …`** · `soulworlds.inventories.view`, `.view.modify` · common · player: a menu with what the player has there, also offline
 >
-> **`/worlds inventories give <player> <world> [gamemode] <item> [amount]`** · `soulworlds.inventories.give` · rare · any
+> **`/worlds inventories give <player> <world | group> [gamemode] <item> [amount]`** · `soulworlds.inventories.give` · rare · any
 >
-> **`/worlds inventories bulkedit playerprofile <clear | delete | clone-world-group | clone-player> …`** · `soulworlds.inventories.bulkedit` · rare · any
+> **`/worlds inventories bulkedit playerprofile clear <players> <worlds and groups> [gamemodes]`**, **`delete <shares> <players> <worlds and groups> [gamemodes]`**, **`clone-world-group <players> <from> <to> [gamemodes]`**, **`clone-player <from> <players> <worlds and groups> [gamemodes]`**, **`bulkedit undo`** · `soulworlds.inventories.bulkedit` · rare · any
 
 - **Changing a group changes what thousands of players carry.** The original warns of it in its documentation; ours says after each change in one line which worlds share what now, and:
   - **a new group is empty,** as in the original. If its worlds already have players' things, the answer says so and offers the command that takes over the sets of one of them [IG];
   - **a world that leaves a group** begins with a copy of what each player had in the group, as in the original (`always-write-world-profile`). This is noted once and done for each player at their next visit, instead of storing everything twice all the time;
-  - **a deleted group** keeps its sets for 30 days; making a group of the same name brings them back. **[ours]**
+  - **a deleted group** asks first and leaves its sets where they are; making a group of the same name brings them back. **[ours]**
+  - whoever is in one of these worlds has at once what belongs there now, everybody else when they next come there. Groups and settings changed in the files and read with `reload` leave copies as well; what players wear follows at their next change of world.
 - `bulkedit` for everybody (`@all`) is also noted and done player by player, so it is finished at once however many players there are. It asks first, names the number of players, and can be taken back for 24 hours with `bulkedit undo`. **[ours]**
-- `give` puts items into a set the player is not using; what does not fit is told, not dropped.
+- **Worlds and groups** of `bulkedit` are `@all`, or `world=a,b;group=x,y`. With `--include-groups-worlds` (`-i`) those worlds count as well that are in the groups named. `clone-world-group` copies from one place to one or more. Players are names with commas between them, at most 100, or `@all`. Game modes can be named only while each has sets of its own.
+- **Named players are changed at once, also those who are away,** beside the tick, ten at a time; whoever asked is told how far it is every five seconds, and at the end. If the server stops in between, it goes on at the next start.
+- **Undo** puts back what was there before the change; items a player has got since then stay beside it. It counts for the last change that was not taken back, with a question that says how long ago that was. The next one takes back the one before.
+- `give` puts items into a set whether the player is using it or not; what does not fit is told, not dropped. The item is an id, or SNBT such as `{id:"minecraft:stone",components:{…}}`; the server offers plugins no reader for `stone[…]` **[Soulshale]**.
+- **`modify` while its owner plays:** the menu only shows. Each click is an order to take exactly the item that was seen there, or to put one in; if something else lies there by now, nothing happens and the editor is told **[ours]**. So two editors, or an editor and the player, never overwrite each other. An item put on another one of its kind joins it; it never takes the place of a different one. For a player who is away it may take up to half a minute until an item has arrived; it is seen in the menu all the while.
+- Whoever is dead cannot be changed until they are back.
 - The original's menu without arguments (`group`) and the commands for its cache are not needed (section 20).
 
 ### 14.4 When things change over
@@ -990,7 +996,8 @@ Whether the goals can be met depends partly on Soulshale (18.1). They count for 
 | The set a player carries is stored with them | loss of items |
 | Files of players' names are not needed | the server's ids are used; a new name loses nothing |
 | Bulk changes for everybody are noted and done player by player, and can be undone for 24 hours | speed; loss of data |
-| Sets of a deleted group stay for 30 days | loss of items |
+| `delete-group` asks first, and the sets of a deleted group stay | loss of items |
+| `modify` takes and puts single items instead of writing the whole menu back when it is closed | loss and doubling of items: the player may go on playing, and two may edit at a time |
 | Of two groups that share the same, the first by name has it, and each conflict is named | the documentation only says that it must not be; so it is the same after each start |
 | With a mistake in `groups.toml` no group changes, and nobody's inventory | loss of items: without one group its players would get the sets of single worlds |
 | What has no room when a set is put away stays with it instead of being dropped | loss of items |
