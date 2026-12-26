@@ -235,7 +235,8 @@ fn work_begins_once_is_asked_about_and_known_when_it_is_over() {
     assert!(matches!(begun, Ok(Outcome::Order(_))), "{begun:?}");
     assert_eq!(square.town.asked().len(), 1);
     let far = |id: &str| anna.order(Order::new(id));
-    assert!(far("3").unwrap().end.is_none());
+    let going = far("3").unwrap();
+    assert_eq!((going.end, going.cancel), (None, Some(false)));
 
     let delete = |id: &str, asked: bool| {
         let mut press = Press::new(id, worlds::PAGE, "delete");

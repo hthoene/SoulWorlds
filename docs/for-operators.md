@@ -232,7 +232,7 @@ All of them work without each other. If they are there, what belongs to a world 
 
 - **Who may:** whoever may do it with commands. A player needs the same permissions as for `/worlds modify`, `/worlds delete` and the others, and has to be in the game, since the server knows their permissions only then. The console may do everything. For settings SoulPanel also decides, by how much power a setting gives.
 - **It asks before something is lost,** as the commands do. Where players still are, nothing is done unless "Send players away first" is on.
-- **Work on a world goes on** if the browser is closed, and the page says how it ended, also after a crash. "Stop" there has no effect: work that has begun is finished. It counts for `api.max-open-orders`.
+- **Work on a world goes on** if the browser is closed, and the page says how it ended, also after a crash. It cannot be stopped: work that has begun is finished. It counts for `api.max-open-orders`.
 - **Two people at once:** if somebody else has changed the same value meanwhile, in a browser, with a command or in the file, the page shows both and you decide.
 - **Files edited by hand are not written over.** Only the lines that change are written; comments and everything else stay. What you have edited counts after `/worlds reload`, as always.
 - **Not there:** importing worlds, anchors, links between Nether and End, the world border, what players carry, and moving over from Multiverse. The size of a loaded world is not shown, since the whole folder would have to be read for it.
