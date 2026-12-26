@@ -2,8 +2,9 @@
 
 # Reference
 
-Every command, permission and setting of SoulWorlds. How they work together is in the
-[specification](specification.md), also what is still to come.
+Every command, permission, placeholder and setting of SoulWorlds. How to use them is in the pages
+[for server operators](for-operators.md) and [for developers](for-developers.md), all rules and what is
+still to come in the [specification](specification.md).
 
 `<name>` has to be typed, `[name]` can be left out.
 
@@ -142,6 +143,7 @@ A destination is one of these:
 - `ca:arena:10,64,-3:-45:90:2`: there, and thrown with this pitch, yaw and speed
 - `r:Kim`, `r:@self`: where somebody respawns
 - `p:exit`, `p:exit:n`: the middle of a portal, perhaps with the direction to look
+- `ll:arena`: where the player was last in this world, once the share `last_location` is switched on
 
 `/worlds` can also be typed as `/soulworlds`, `/wo`.
 
@@ -410,7 +412,7 @@ Gives you the tool to select a box.
 
 ## Inventories
 
-What a group shares is the same in all its worlds; everything else each world has for itself.
+What a group [shares](#shares) is the same in all its worlds; everything else each world has for itself.
 `bulkedit` asks first. It reaches players who are away as well, at their next visit, and
 `bulkedit undo` takes it back for 24 hours, also after a restart. `modify` takes items out and puts
 some in while the player goes on playing, and no item is there twice or lost.
@@ -900,6 +902,68 @@ Shows version and origin of SoulWorlds.
 | `owner` |  | Whose portal it is. Only shown. |
 
 
+## Shares
+
+What belongs to a player, for `/worlds inventories` and `groups.toml`. A minus takes something out of
+what stands before it: `all,-experience`. `last_location` does nothing until
+`/worlds inventories toggle last_location` switches it on.
+
+| Name | What it holds |
+|---|---|
+| `all` | everything |
+| `stats` | `hit_points`, `max_hit_points`, `remaining_air`, `maximum_air`, `fall_distance`, `fire_ticks`, `food_level`, `saturation`, `exhaustion`, `xp`, `lvl`, `total_xp`, `potion_effects` |
+| `inventory` | `inventory_contents`, `off_hand`, `armor_contents`, `ender_chest` |
+| `health` | `hit_points`, `max_hit_points`, `remaining_air`, `maximum_air`, `fall_distance`, `fire_ticks` |
+| `air` | `remaining_air`, `maximum_air` |
+| `hunger` | `food_level`, `saturation`, `exhaustion` |
+| `experience` | `xp`, `lvl`, `total_xp` |
+| `bed_spawn` | itself |
+| `last_location` | itself |
+
+## Placeholders
+
+What other plugins can write into their texts, such as those for chat, tab list or scoreboard. They are
+about the world the player is in; with `_` and a name behind it about that world or group:
+`%soulworlds_playercount_arena%`. Each is there under the name it has in Multiverse as well, with
+`multiverse-core_` in front, and with `multiverse-inventories_` for those of groups.
+`api.placeholders` switches all of them off.
+
+| Placeholder | Value |
+|---|---|
+| `%soulworlds_alias%` | Its alias with colours, or its name |
+| `%soulworlds_animalspawn%` | Whether animals may appear |
+| `%soulworlds_autoheal%` | Whether players heal by themselves |
+| `%soulworlds_blacklist%` | The worlds nobody goes to from here |
+| `%soulworlds_currency%` | What the entry fee is paid in |
+| `%soulworlds_difficulty%` | The difficulty that is set for it |
+| `%soulworlds_entryfee%` | Whether coming in costs something |
+| `%soulworlds_environment%` | `normal`, `nether` or `the_end` |
+| `%soulworlds_flight%` | Whether players may fly |
+| `%soulworlds_gamemode%` | The game mode |
+| `%soulworlds_generators%` | The generator, empty for the game's own |
+| `%soulworlds_group_name%` | The name of the group |
+| `%soulworlds_group_worlds%` | Its worlds |
+| `%soulworlds_group_shares%` | What is the same in all of them |
+| `%soulworlds_group_players%` | The names of the players in its worlds |
+| `%soulworlds_group_playercount%` | How many these are |
+| `%soulworlds_hunger%` | Whether players get hungry |
+| `%soulworlds_isloaded%` | Whether it is loaded |
+| `%soulworlds_key%` | Its key, such as `minecraft:arena` |
+| `%soulworlds_meta%` | `meta_<key>`: the text with this key |
+| `%soulworlds_monstersspawn%` | Whether monsters may appear |
+| `%soulworlds_name%` | Its name |
+| `%soulworlds_playercount%` | How many players are in it |
+| `%soulworlds_playerlimit%` | How many may be in it, `-1` for any number |
+| `%soulworlds_price%` | How much the entry fee is |
+| `%soulworlds_pvp%` | Whether players may fight each other |
+| `%soulworlds_seed%` | Its seed |
+| `%soulworlds_time_12h%` | The time of day as `06:30 PM` |
+| `%soulworlds_time_24h%` | The time of day as `18:30` |
+| `%soulworlds_time%` | The ticks of this day; `time_<format>`: the time as `HH:mm:ss` or `hh:mm a` say |
+| `%soulworlds_type%` | `flat` for a flat world, else `normal` |
+| `%soulworlds_weather%` | `clear`, `rain` or `thunder` |
+| `%soulworlds_world_groups%` | The groups it is in |
+
 ## Permissions
 
 Operators have all of them, nobody else has any.
@@ -942,7 +1006,7 @@ Operators have all of them, nobody else has any.
 | `soulworlds.core.remove` | operators | `/worlds remove` |
 | `soulworlds.core.restore` | operators | `/worlds deleted`, `/worlds restore` |
 | `soulworlds.core.spawn.other` | operators | The same for others |
-| `soulworlds.core.spawn.self` | operators | `/worlds spawn`, `/worlds spawn`, with finer permissions also `.<world>` |
+| `soulworlds.core.spawn.self` | operators | `/worlds spawn`, with finer permissions also `.<world>` |
 | `soulworlds.core.spawn.set` | operators | `/worlds setspawn` |
 | `soulworlds.core.unload` | operators | `/worlds unload` |
 | `soulworlds.core.version` | operators | `/worlds version` |
