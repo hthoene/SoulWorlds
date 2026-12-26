@@ -313,6 +313,10 @@ def trial_spawn():
     server.do(f"create given normal {snow} -f 0,99,0", "given is ready")
     server.do("tp Anna given", "no safe place")
     server.expect("not safe" not in "".join(server.lines[start:]), "a spawn that is to stay was moved")
+    # Its chunks do not come any more, which says nothing about the place.
+    server.do(f"create brief normal {snow}", "brief is ready")
+    server.do("unload brief", "brief is unloaded")
+    server.expect("no safe place near" not in "".join(server.lines[start:]), "told of a world that was going")
     anna.leave()
     server.stop()
 

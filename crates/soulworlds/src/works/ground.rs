@@ -49,6 +49,9 @@ fn look(world: World, is_open_above: bool) -> Result<()> {
         let spawn = ctx.world(world.0).spawn_point()?;
         let at = worlds::block(spawn.pos);
         world.request_chunk(at.x >> 4, at.z >> 4, true, move |ctx| {
+            if has_gone(ctx, world, at) {
+                return Ok(());
+            }
             let here = Search {
                 across: 0,
                 up_down: 0,
@@ -61,6 +64,18 @@ fn look(world: World, is_open_above: bool) -> Result<()> {
         })
     })?;
     Ok(())
+}
+
+/// Whether the world is being unloaded: its chunks do not come then, and nothing can be told.
+fn has_gone(ctx: &Ctx<'_>, world: World, at: BlockPos) -> bool {
+    let is_there = ctx.world(world.0).is_chunk_loaded(at.x >> 4, at.z >> 4);
+    if is_there.unwrap_or(false) {
+        return false;
+    }
+    if let Ok(name) = world.dimension() {
+        info!("{name} goes before its spawn was looked at, so that stays where it is");
+    }
+    true
 }
 
 fn wish(at: BlockPos, has_height: bool) -> Wish {
@@ -97,6 +112,9 @@ fn put(
     at: BlockPos,
     is_open_above: bool,
 ) -> Result<()> {
+    if has_gone(ctx, world, at) {
+        return Ok(());
+    }
     let land = Land::new(ctx, world);
     let name = world.dimension()?;
     // Under the sky first, for the nearest place may be in a cave.
