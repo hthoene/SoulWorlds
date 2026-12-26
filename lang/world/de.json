@@ -73,5 +73,7 @@
   "soulworlds.world.unload.begun": "%s wird entladen.",
   "soulworlds.world.unload.flag-no-save": "Was sich seit dem letzten Speichern geändert hat, ist verloren.",
   "soulworlds.world.unload.flag-remove-players": "Spieler darin kommen vorher zum Spawn der Hauptwelt.",
-  "soulworlds.world.unload.help": "Entlädt eine Welt. Sie bleibt bekannt."
+  "soulworlds.world.unload.help": "Entlädt eine Welt. Sie bleibt bekannt.",
+  "soulworlds.world.unload.never-saved": "Sie wurde seit dem Laden nicht gespeichert und wird sein wie damals.",
+  "soulworlds.world.unload.saved": "Auf der Platte liegt ihr Stand von %s."
 }

@@ -26,7 +26,7 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>) -> Result<()> {
         .handle(|plugin, ctx, event| {
             let world = World(event.world());
             timed("admin.usage.open", || {
-                plugin.works.loaded(ctx, world);
+                plugin.works.loaded(world);
                 plugin.spawns.opened(ctx, world);
                 plugin.players.opened(world);
                 plugin.moves.waits().opened(ctx, world);

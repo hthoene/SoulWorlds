@@ -162,10 +162,12 @@ The server gives each world a UUID when it is made and keeps it in the world's f
 | create, or import without one | new |
 | load, unload, remove, delete, restore | stays |
 | regenerate | `data/paper/metadata.dat` alone is put into the new folder before the world is made; the server keeps the identity it finds **[M3]** |
-| clone; restore while a world with this identity is there | a random one of ours, written as `uid.dat` before the world is opened. Without a file the server makes one from the name, the same for every copy that ever had this name (reported to Soulshale) |
+| clone; restore while a world with this identity is there | a random one of ours, written as `uid.dat` before the world is opened. Without a file the server draws one if the folder was loaded by a Soulshale newer than beta.40, which notes that in `level.dat`; else it makes one from the name, the same for every copy that ever had this name |
 | import of a copy whose original is here | the same |
 
 `worlds.toml` notes the identity last seen. If a world comes up with another one, somebody has exchanged the folder by hand: the entry stays, a line on the console says so, and for players it counts as another world.
+
+**A folder without a UUID that was last loaded by beta.40 or older** gets the UUID of its name **[R]**. Put again and again in the place of a world, it always counts as the same one. SoulWorlds cannot tell that from a world of beta.36, whose data other plugins keep under this UUID, so it draws none itself and the guide for operators says what to do with such a template.
 
 ---
 
@@ -737,7 +739,7 @@ A target counts as missed only if a quiet machine or counted instructions show i
 | **7** | The generator of an existing world cannot be changed | the folder is looked at before | no |
 | **15** | What `/trim` keeps for undoing stays under the name when a plugin moves the folder. In a new world of this name `/trim undo` could put chunks of the old one where none are yet. `World::move_to` takes it along, but only from one name to another, never to `deleted/<n>` | said in the documentation | no |
 
-The numbers are those of the first plan. **Gone with the version after beta.40:** 10 (bonus chest, layers, single biome). **Gone with beta.40:** 21 (an open request for a chunk no longer keeps a world loaded; it ends once the world is gone, on the global owner, and what waited for it only cleans up: `trial_works.py beside-gone`), 22 (`World::all` names loaded worlds only), 1 (1,024 different worlds per run), 5 (joining into a missing world), 9 (converting a format runs beside the tick, so `import` takes such a folder) **[R]**, 8 (`separate-values = true` in `plugin.toml` asks for own values per world, `world_flag::SEPARATE_VALUES` tells whether they are in force), 11 and 13 (`WORLD_LOAD_FAILED` and `WORLD_UNLOAD_FAILED` with the reason), 12 (a name bound to its environment), 14 (`merge_nbt` sets a respawn point) and the missing sentence about moved folders. So are 2 and 17 (unloading that waits for the disk), 18 (`create` in the tick of `unload`) and 19 (copies of worlds whose files name the dimension after them), tried again at `fae5b6ce0` (16.2). A consistent state of a loaded world (3) is promised as `worlds.snapshot` for after beta.40. 16 (the table of block states, put together in the tick for each new world) went with `65939923e`, and 20 (a world begun and not finished, which `World::delete` did not know) with `4b4c54c0b`, both tried at `e7ca334e7` (16.3). **No limit stops us from building.**
+The numbers are those of the first plan. **Gone with the version after beta.40:** 10 (bonus chest, layers, single biome), the names of registered generators, the pitch of the spawn of a new world, the time of a world's last save, and selectors with conditions in a list of players. **Gone with beta.40:** 21 (an open request for a chunk no longer keeps a world loaded; it ends once the world is gone, on the global owner, and what waited for it only cleans up: `trial_works.py beside-gone`), 22 (`World::all` names loaded worlds only), 1 (1,024 different worlds per run), 5 (joining into a missing world), 9 (converting a format runs beside the tick, so `import` takes such a folder) **[R]**, 8 (`separate-values = true` in `plugin.toml` asks for own values per world, `world_flag::SEPARATE_VALUES` tells whether they are in force), 11 and 13 (`WORLD_LOAD_FAILED` and `WORLD_UNLOAD_FAILED` with the reason), 12 (a name bound to its environment), 14 (`merge_nbt` sets a respawn point) and the missing sentence about moved folders. So are 2 and 17 (unloading that waits for the disk), 18 (`create` in the tick of `unload`) and 19 (copies of worlds whose files name the dimension after them), tried again at `fae5b6ce0` (16.2). A consistent state of a loaded world (3) is promised as `worlds.snapshot` for after beta.40. 16 (the table of block states, put together in the tick for each new world) went with `65939923e`, and 20 (a world begun and not finished, which `World::delete` did not know) with `4b4c54c0b`, both tried at `e7ca334e7` (16.3). **No limit stops us from building.**
 
 ---
 
@@ -842,7 +844,7 @@ flowchart LR
 | **beta.40** | **SW5:** `World::find` tells when a world has gone, events tell what failed and why; creating, loading and unloading without holding up the server (16.2). On beta.39 it finds unloaded worlds as well. **SW8:** `World::delete`, another environment under an old name. **SW10:** `not_loaded` when joining. **SW15:** worlds that come and go by themselves without holding up the server |
 | nothing new themselves, but they follow M1 and with it SW5 | SW9, SW11 to SW14, SW16 to SW20 |
 
-This branch names the SDK `9cda56bad` of `dev` after beta.40; beta.40 and older refuse the plugin.
+This branch names the SDK `94404bcf4` of `dev` after beta.40; beta.40 and older refuse the plugin.
 
 ### 15.7 Four developers at once
 

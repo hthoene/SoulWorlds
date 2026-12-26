@@ -75,6 +75,8 @@ The game goes on meanwhile. Three worlds called `arena`, `arena_nether` and `are
 
 A world somebody has downloaded, or a copy of one that is here already, is made a world of its own, so nothing mixes them up. For a whole server with Multiverse there is `/worlds migrate multiverse`: [changing over](from-multiverse.md).
 
+**If you put a fresh copy of a map in the place of a world again and again,** take `data/paper/metadata.dat` and `uid.dat` out of the original. Then every copy counts as a new world, and nobody finds there what they had in the last one. If the original was last loaded by Soulshale 0.1.0-beta.40 or older, first let a newer one do that once: `/worlds import`, `/worlds unload`, then take out the two files. Without that every copy with the same name counts as the same world.
+
 | Command | What becomes of the world |
 |---|---|
 | `/worlds unload arena` | It is closed and stays known. `/worlds load arena` opens it |
@@ -292,7 +294,7 @@ There is nothing to do. SoulWorlds writes down what it is about to do before it 
 | Unloading or deleting a world right after somebody set out for it | may be refused once, for mostly less than a second, while the server still makes a chunk there. Do it again |
 | An empty loaded world | costs the server 0.016 to 0.026 ms in every tick. Let worlds [rest](#worlds-that-rest) |
 | Another generator for a world that exists | cannot be set. Make a new world |
-| Generators of other plugins | have to be named with their kind: `plugin:…`, or `bukkit:…` for Java plugins |
+| Generators of other plugins | have to be named with their kind: `plugin:…`, or `bukkit:…` for Java plugins. `/worlds generators` lists them, but not those of single Java plugins |
 | `/trim undo` | must not be used across a [new world under an old name](#a-new-world-under-an-old-name) |
 | Portals on signs, world names in the chat, `/worlds dumps` | not there yet |
 | `economy`, `recipes`, `advancements` and `game_statistics` for each world | not there yet: players keep them wherever they go |

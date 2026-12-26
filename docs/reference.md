@@ -193,7 +193,7 @@ Makes the place where you stand, or another one, the spawn of its world.
 Takes you or others to the spawn of the world they are in.
 
 - Also: `/wspawn`
-- `players` – names with commas between them, @a, @s, @p or @r
+- `players` – names with commas between them, @a, @s, @p, @r or a selector such as @a[distance=..5]
 - `--unsafe` – Goes there also if it is not safe.
 - Permission: `soulworlds.core.spawn.self`, depends on the arguments
 
@@ -202,7 +202,7 @@ Takes you or others to the spawn of the world they are in.
 Takes you or others to a world or another destination.
 
 - Also: `/worlds teleport`, `/wtp`
-- `players` – names with commas between them, @a, @s, @p or @r
+- `players` – names with commas between them, @a, @s, @p, @r or a selector such as @a[distance=..5]
 - `destination` – a world, or a destination such as w:arena:n, a:hub, e:arena:10,64,-3, pl:Kim, p:exit or r:@self
 - `--unsafe` – Goes there also if it is not safe.
 - Permission: `soulworlds.teleport.self.w`, depends on the arguments

@@ -8,7 +8,10 @@ use soulkit::message::Message;
 use soulkit_server::sdk::abi::players::PlayerPosition;
 use soulkit_server::sdk::nbt::Compound;
 use soulkit_server::sdk::{OfflinePlayer, Player, Uuid, World, WorldHandle};
-use soulworlds_commands::{Asker, AtBorder, Counted, Moving, Person, Server, ShowUsage, Weighed};
+use soulkit_server::trouble;
+use soulworlds_commands::{
+    Asker, AtBorder, Counted, Moving, Person, Registered, Server, ShowUsage, Weighed,
+};
 use soulworlds_core::destination::Place;
 use soulworlds_core::name::Key;
 use soulworlds_core::rule::Purge;
@@ -95,6 +98,28 @@ impl Server for Around {
 
     fn game_rules(&self) -> Arc<[GameRule]> {
         game::all()
+    }
+
+    fn generators(&self) -> Vec<Registered> {
+        let all = World::generators().unwrap_or_else(|why| {
+            trouble::note("the generators of plugins", &why);
+            Vec::new()
+        });
+        let all = all.into_iter().map(|one| Registered {
+            name: one.name,
+            plugin: one.plugin,
+        });
+        all.collect()
+    }
+
+    fn last_save(&self, world: &Key) -> Result<Option<u64>, Message> {
+        let gone = || Message::new("travel.not-loaded").arg(world.short());
+        let there = find(world).ok().flatten().ok_or_else(gone)?;
+        let saved = there.last_save().map_err(|why| {
+            trouble::note("the last save of a world", &why);
+            gone()
+        })?;
+        Ok(saved.map(|millis| u64::try_from(millis / 1000).unwrap_or_default()))
     }
 
     fn game_rule(&self, world: &Key, rule: &GameRule) -> Option<String> {

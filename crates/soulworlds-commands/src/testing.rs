@@ -30,7 +30,7 @@ use soulworlds_core::work::{Operation, check};
 use soulworlds_core::world::{Entry, Environment};
 
 use crate::foreign::Through;
-use crate::seen::Asker;
+use crate::seen::{Asker, Registered};
 use crate::{
     AtBorder, BeforeAndAfter, Counted, Edit, Gift, Inventories, Moving, Person, Portals, Seen,
     Server, Show, ShowUsage, Travel, Trip, Usage, Use, Weighed,
@@ -57,6 +57,8 @@ pub struct Town {
     questions: Arc<Mutex<Questions>>,
     /// The orders of the operations that were asked for.
     pub orders: Arc<Mutex<Vec<Arc<Order>>>>,
+    /// When every world was last saved.
+    pub saved: Arc<Mutex<Option<u64>>>,
     /// The folder of the plugin.
     pub folder: PathBuf,
 }
@@ -98,6 +100,7 @@ impl Town {
             changes: Arc::default(),
             questions: Arc::default(),
             orders: Arc::default(),
+            saved: Arc::default(),
             folder,
         }
     }
@@ -258,6 +261,21 @@ impl Server for Town {
             rule("raids", "true", None),
             rule("random_tick_speed", "3", Some((0, 1000))),
         ])
+    }
+
+    fn generators(&self) -> Vec<Registered> {
+        let one = |name: &str, plugin: &str| Registered {
+            name: name.to_owned(),
+            plugin: plugin.to_owned(),
+        };
+        vec![
+            one("plugin:sky", "skylands"),
+            one("plugin:bukkit", "bukkit"),
+        ]
+    }
+
+    fn last_save(&self, _: &Key) -> Result<Option<u64>, Message> {
+        Ok(*self.saved.lock().unwrap())
     }
 
     fn game_rule(&self, world: &Key, rule: &GameRule) -> Option<String> {

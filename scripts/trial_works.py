@@ -113,7 +113,9 @@ def trial_build():
     server.do("unload arena", "Arena is unloaded")
     server.do("unload arena", "is not loaded")
     server.do("load arena", "Arena is loaded")
+    start = len(server.lines)
     server.do("unload deep --no-save", "deep is unloaded")
+    report("ok ", server.wait_for("On the disk is its state of|has not been saved since it was loaded", 5, start))
     server.do("remove deep", "deep is not known any more")
     server.do("create deep nether", "holds something already")
     server.do("import deep normal", "holds one of the kind")
@@ -337,7 +339,9 @@ def trial_travel():
     server.do("load arena", "arena is loaded")
     goes("arena", f"tp Ben {far}", "unload arena", "arena is unloaded", "Ben")
     meanwhile("load arena", "Opening", "tp Ben arena", "unload arena", says=["done with arena already", "Ben is in arena"])
-    server.do("tp Ben overworld", "Ben is in world")
+    server.do("tp @a[name=Ben] overworld", "Ben is in world")
+    server.do("tp Anna,@a[name=Nobody] overworld", "This stands for nobody here")
+    server.do("tp @a[nope=1] overworld", "The server cannot read this: ")
 
     # The rules of a world hold from its opening until it goes.
     server.do("modify arena set player-limit 0", "player-limit of arena is now 0")

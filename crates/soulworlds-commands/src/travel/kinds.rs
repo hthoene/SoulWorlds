@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher as _;
 
-use soulkit::command::caller::WorldName;
+use soulkit::command::caller::{NoSelection, WorldName};
 use soulkit::command::{Caller, Fault, Kind, Offers, OnlinePlayer, Sender};
 use soulkit::message::Message;
 use soulworlds_core::anchor::check_name;
@@ -91,10 +91,80 @@ fn visible(caller: &dyn Caller<SoulWorlds>) -> Vec<OnlinePlayer> {
     players.filter(is_seen).collect()
 }
 
+/// The entries of a list of players and where each begins: split at the commas outside of the brackets
+/// and quotes of a selector.
+fn entries(list: &str) -> impl Iterator<Item = (usize, &str)> {
+    let (mut depth, mut quote, mut is_escaped) = (0_u32, None, false);
+    let parts = list.split(move |c| {
+        if let Some(open) = quote {
+            if !is_escaped && c == open {
+                quote = None;
+            }
+            is_escaped = !is_escaped && c == '\\';
+            return false;
+        }
+        match c {
+            '"' | '\'' if depth > 0 => quote = Some(c),
+            '[' | '{' => depth += 1,
+            ']' | '}' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        c == ',' && depth == 0
+    });
+    parts.scan(0, |next, entry| {
+        let start = *next;
+        *next += entry.len() + 1;
+        Some((start, entry))
+    })
+}
+
 /// Players in the game: names with commas, `@a` for all, `@s` for oneself, `@p` for the nearest and
-/// `@r` for somebody.
+/// `@r` for somebody, and what the server reads besides, such as `@a[distance=..5]`.
 #[derive(Clone, Copy, Debug)]
 pub struct Travellers;
+
+/// Those of the players a sender can see whom a selector stands for.
+fn selected(
+    text: &str,
+    all: &[OnlinePlayer],
+    caller: &dyn Caller<SoulWorlds>,
+) -> Result<Vec<OnlinePlayer>, Message> {
+    let me = || {
+        let is_me = |one: &&OnlinePlayer| caller.sender() == Sender::Player(one.id);
+        all.iter().find(is_me).cloned().into_iter().collect()
+    };
+    let found: Vec<_> = match text {
+        "@a" => all.to_vec(),
+        "@s" => me(),
+        // Not the server's, who might draw somebody hidden.
+        "@r" => {
+            let drawn = usize::try_from(RandomState::new().hash_one(0) >> 32);
+            let drawn = all.get(drawn.unwrap_or(0) % all.len().max(1));
+            drawn.cloned().into_iter().collect()
+        }
+        _ => match caller.select(text) {
+            Ok(mut found) => {
+                found.retain(|one| all.iter().any(|seen| seen.id == one.id));
+                found
+            }
+            // Nobody is nearer to a player than the player.
+            Err(_) if text == "@p" => me(),
+            Err(why) => {
+                return Err(match why {
+                    NoSelection::Denied => Message::new("travel.kind.selector-denied"),
+                    NoSelection::Unreadable(why) => {
+                        Message::new("travel.kind.selector-unreadable").arg(Message::text(why))
+                    }
+                    NoSelection::NotHere => Message::new("travel.kind.selector-elsewhere"),
+                });
+            }
+        },
+    };
+    if found.is_empty() {
+        return Err(Message::new("travel.kind.selector"));
+    }
+    Ok(found)
+}
 
 impl Kind<SoulWorlds> for Travellers {
     type Value = Vec<OnlinePlayer>;
@@ -106,34 +176,18 @@ impl Kind<SoulWorlds> for Travellers {
     ) -> Result<Vec<OnlinePlayer>, Fault> {
         let all = visible(caller);
         let mut found: Vec<OnlinePlayer> = Vec::new();
-        let mut start = 0;
-        for name in text.split(',') {
-            let at = start..start + name.len();
-            start = at.end + 1;
-            let one = match name {
-                "@a" => {
-                    found.extend(all.iter().cloned());
-                    continue;
-                }
-                // Nobody is nearer to a player than the player.
-                "@s" | "@p" => all
-                    .iter()
-                    .find(|one| caller.sender() == Sender::Player(one.id)),
-                "@r" => {
-                    let drawn = usize::try_from(RandomState::new().hash_one(0) >> 32);
-                    all.get(drawn.unwrap_or(0) % all.len().max(1))
-                }
-                _ => all.iter().find(|one| one.name.eq_ignore_ascii_case(name)),
-            };
-            let what = if name.starts_with('@') {
-                "travel.kind.selector"
+        for (start, entry) in entries(text) {
+            let ones = if entry.starts_with('@') {
+                selected(entry, &all, caller)
             } else {
-                "common.no-player"
+                let mut named = all
+                    .iter()
+                    .filter(|one| one.name.eq_ignore_ascii_case(entry));
+                let one = named.next().cloned();
+                one.map(|one| vec![one])
+                    .ok_or_else(|| Message::new("common.no-player"))
             };
-            found.push(
-                one.cloned()
-                    .ok_or_else(|| Fault::new(at, Message::new(what)))?,
-            );
+            found.extend(ones.map_err(|why| Fault::new(start..start + entry.len(), why))?);
         }
         let mut seen = HashSet::new();
         found.retain(|one| seen.insert(one.id));
@@ -151,7 +205,7 @@ impl Kind<SoulWorlds> for Travellers {
     }
 
     fn suggest(&self, caller: &dyn Caller<SoulWorlds>, offers: &mut Offers<'_>) {
-        offers.from(offers.typed.rfind(',').map_or(0, |at| at + 1));
+        offers.from(entries(offers.typed).last().map_or(0, |(start, _)| start));
         for player in visible(caller) {
             offers.add(&player.name);
         }
@@ -166,7 +220,7 @@ impl Kind<SoulWorlds> for Travellers {
 
     /// Whoever types two words means players by the first one, also if nobody is called so.
     fn fits(&self, text: &str, _: &dyn Caller<SoulWorlds>) -> bool {
-        !text.contains(':')
+        entries(text).all(|(_, entry)| entry.starts_with('@') || !entry.contains(':'))
     }
 }
 

@@ -142,6 +142,12 @@ pub trait Server: Send + Sync {
     /// All rules of the game this server has, by name.
     fn game_rules(&self) -> Arc<[GameRule]>;
 
+    /// What plugins have registered that makes terrain.
+    fn generators(&self) -> Vec<Registered>;
+
+    /// When a loaded world was last saved, in seconds since 1970; `None` if not since it was loaded.
+    fn last_save(&self, world: &Key) -> Result<Option<u64>, Message>;
+
     /// The value of a rule in a loaded world.
     fn game_rule(&self, world: &Key, rule: &GameRule) -> Option<String>;
 
@@ -176,6 +182,15 @@ pub trait Server: Send + Sync {
 
     /// The topics of the handlers that are awake.
     fn awake(&self) -> Vec<String>;
+}
+
+/// A generator of a plugin.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Registered {
+    /// As it is typed: `plugin:<name>`, to which `:<id>` can be added.
+    pub name: String,
+    /// The plugin.
+    pub plugin: String,
 }
 
 /// What is taken over.

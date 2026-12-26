@@ -58,6 +58,9 @@ impl Kind<SoulWorlds> for Generator {
         for (name, _) in list::GENERATORS {
             offers.add(name);
         }
+        for one in list::registered(caller.own()) {
+            offers.add(&one.name);
+        }
         for used in list::generators_in_use(&caller.own().view) {
             offers.add(used);
         }

@@ -73,5 +73,7 @@
   "soulworlds.world.unload.begun": "%s is being unloaded.",
   "soulworlds.world.unload.flag-no-save": "What has changed since the last save is lost.",
   "soulworlds.world.unload.flag-remove-players": "Players in it go to the spawn of the main world first.",
-  "soulworlds.world.unload.help": "Unloads a world. It stays known."
+  "soulworlds.world.unload.help": "Unloads a world. It stays known.",
+  "soulworlds.world.unload.never-saved": "It has not been saved since it was loaded, so it will be as it was then.",
+  "soulworlds.world.unload.saved": "On the disk is its state of %s."
 }

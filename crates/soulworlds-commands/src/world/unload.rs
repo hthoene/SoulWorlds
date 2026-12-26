@@ -2,6 +2,7 @@
 
 use soulkit::arguments;
 use soulkit::command::{LongSwitch, Required};
+use soulkit::message::Message;
 use soulworlds_core::name::Key;
 use soulworlds_core::work::Unload;
 
@@ -24,7 +25,8 @@ pub const COMMAND: Command = Command::new(&["unload"], "soulworlds.core.unload",
     if given.no_save {
         unload = unload.without_saving();
     }
-    super::begin(call, unload, "world.unload.begun", name)
+    let state = given.no_save.then(|| super::state_on_disk(call, &world)).flatten();
+    super::begin_and_say(call, unload, Message::new("world.unload.begun").arg(&**name), state)
 })
 .within(&WORLDS)
 .text("world.unload")
@@ -37,7 +39,7 @@ mod tests {
     use soulworlds_core::work::{Check, Load, People, Remove, Unload};
 
     use crate::COMMANDS;
-    use crate::testing::{Town, english};
+    use crate::testing::{NOW, Town, english};
 
     #[test]
     fn worlds_come_and_go_as_typed() {
@@ -47,16 +49,22 @@ mod tests {
         let typed = |line: &str| type_line(COMMANDS, line, &anna, &english()).lines;
         let unload = |people| Unload::new(Key::parse("arena").unwrap(), "Arena", people);
         let expect = |line: &str, answer: &str, operation: String| {
-            assert_eq!(typed(line), [answer], "{line}");
+            assert_eq!(typed(line).join(" "), answer, "{line}");
             assert_eq!(town.asked(), [operation], "{line}");
         };
         let begun = "Arena is being unloaded.";
         expect("/worlds unload arena", begun, format!("{:?}", unload(People::Stay)));
         expect(
             "/worlds unload arena -r --no-save",
-            begun,
+            "Arena is being unloaded. It has not been saved since it was loaded, so it will be as it was then.",
             format!("{:?}", unload(People::Leave).without_saving()),
         );
+        *town.saved.lock().unwrap() = Some(NOW - 90);
+        assert_eq!(
+            typed("/worlds remove arena --no-save"),
+            ["Arena is being removed.", "On the disk is its state of 1 min 30 s ago."]
+        );
+        town.asked();
         let begun = "Arena is being removed.";
         expect(
             "/worlds remove arena --remove-players",

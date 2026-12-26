@@ -35,8 +35,6 @@ impl Server for Here<'_> {
             Err(_) => return Loaded::Opening,
         };
         match About::of(world) {
-            // Whoever waits for it goes to its spawn, so it is not open before that is set.
-            Ok(_) if lock(&self.works.0.spawns).contains_key(key) => Loaded::Opening,
             Ok(about) if about.is_loaded => {
                 // The event may come only after this.
                 if self.works.0.worlds.view().get(key).is_some() {
@@ -75,16 +73,12 @@ impl Server for Here<'_> {
         }
         if let Some(spawn) = how.spawn {
             let [x, y, z] = spawn.at;
-            new = new.spawn(Vec3 { x, y, z }, spawn.yaw);
-        }
-        if let Some(spawn) = how.spawn.filter(|spawn| spawn.pitch != 0.0) {
-            lock(&self.works.0.spawns).insert(key.clone(), spawn);
+            new = new
+                .spawn(Vec3 { x, y, z }, spawn.yaw)
+                .spawn_pitch(spawn.pitch);
         }
         let opened = self.ctx.map_or_else(|| new.create(), |ctx| new.open(ctx));
-        opened.map(drop).map_err(|why| {
-            lock(&self.works.0.spawns).remove(key);
-            why.to_string()
-        })
+        opened.map(drop).map_err(|why| why.to_string())
     }
 
     fn unload(&self, key: &Key, is_saved: bool) -> std::result::Result<(), String> {

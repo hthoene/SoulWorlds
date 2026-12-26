@@ -6,6 +6,10 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 
 - **Needs a Soulshale newer than 0.1.0-beta.40.** On beta.40 and older this version does not start.
 - The pages in the browser answer in the language of the website, English or German: titles, explanations, refusals and questions. The configuration file stays English.
+- `/worlds tp` and `spawn` take selectors with conditions, such as `@a[distance=..5]`.
+- `/worlds generators` and the suggestions of `create` and `import` name what plugins have registered.
+- `/worlds unload --no-save` and `remove --no-save` say from when the state is that the world has on the disk.
+- Worlds are recognised as before. If you put copies of a map in the place of a world again and again, read [what the original needs](docs/for-operators.md#making-and-importing-worlds) with this Soulshale.
 - New worlds can have a bonus chest, flat ones layers of your own, and a world can consist of a single biome.
 
 ## 0.1.0

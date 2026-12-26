@@ -151,7 +151,7 @@ The original's commands begin with `mv`, short for its name. Ours are not named 
 | `--world-type <normal, flat, amplified, large_biomes>` | only with `normal` [C] |
 | `--no-structures` | no villages, temples and so on |
 | `--no-adjust-spawn` | the spawn stays where the server puts it (8.1) |
-| `--force-spawn-position <x,y,z[:pitch:yaw]>` (`-f`) | the spawn is given, not searched. Also makes creating faster. The server takes no pitch with a new world, so it is set as soon as the world is open |
+| `--force-spawn-position <x,y,z[:pitch:yaw]>` (`-f`) | the spawn is given, not searched. Also makes creating faster |
 | `--generate-bonus-chest` (`-c`) | a chest with things for the beginning near the spawn, as in Vanilla. Not together with `-f`, which leaves out the search it belongs to |
 | `--biome @single:<biome>` | one biome everywhere, with the usual terrain or `--world-type flat`, see 4.6 |
 | `--generator-settings <json>` | layers and biome of a flat world, in Vanilla's form, with `--world-type flat`, see 4.6 |
@@ -185,7 +185,7 @@ The original's commands begin with `mv`, short for its name. Ours are not named 
 - With players inside it is refused with a hint at `--remove-players` **[O4]**. With it, they go to the destination or to the main world's spawn, **each on their own way without holding up anybody**; the world goes once the last one has left. A player who cannot leave within 10 seconds (loading screen, dead) stops the unloading with their name. **[ours]**
 - *Until travel is there (section 7),* `--remove-players` takes no destination: they go to the main world's spawn. The same for `remove`.
 - Also refused: the main world, while a backup or pregeneration works in the world, and if a plugin says no. The reason is told.
-- `--no-save` drops what has changed since the last save; the answer says how old that one is (*later*, Soulshale does not tell). **[ours]**
+- `--no-save` drops what has changed since the last save; the answer says how old that one is, or that there is none since the world was loaded. The same for `remove`. The server does not save a world in which nothing has changed, so an old one does not mean that something is lost. **[ours]**
 
 > **`/worlds remove <world> [--remove-players [destination]] [--no-unload-bukkit-world] [--no-save]`** · `soulworlds.core.remove` · common · any
 
@@ -219,7 +219,7 @@ An idle world costs a little of every tick and some megabytes (18.3). Servers wi
 > **`/worlds generators [--page] [--filter]`** · `soulworlds.core.generator` · rare · any
 
 - Lists the generators of plugins on this server and Soulshale's own.
-- Soulshale does not tell yet which generators plugins have registered. Until it does, the list has Soulshale's own ones and says so in its last line.
+- Each one a plugin has registered is there with its plugin, and so are those that known worlds have but nobody registers. All Bukkit plugins share one line, since only they know their generators.
 - Soulshale has a `void` generator built in; the original needs another plugin or a flat world without layers [CR].
 - Generators of Java plugins (`Terra`, `VoidGen` …) work where Soulshale's layer for them runs; the name is the plugin's as in the original. A name without a colon is looked up among native ones first.
   - *Until Soulshale tells which there are,* the kind has to be typed as for Soulshale itself: `plugin:<name>[:<id>]` for a native plugin, `bukkit:<Plugin>[:<id>]` for a Java plugin. The refusal of any other name says so.
@@ -414,7 +414,7 @@ A destination is a text that commands, portals, signs and settings understand al
 >
 > **`/worlds check <destination>`** · `soulworlds.core.check` · rare · player: may I go there, and if not, why?
 
-- Players: names with commas, `@a`, `@s`, `@p` and `@r`, at most `teleport.concurrent-teleport-limit` (50) at once.
+- Players: names with commas, `@a`, `@s`, `@p`, `@r` and every other selector for players, such as `@a[distance=..5]`; one with spaces stands in quotes. The server reads those with conditions, for whom it lets use selectors, and only in a command that is typed. Whoever is hidden from the sender counts as not there. At most `teleport.concurrent-teleport-limit` (50) at once.
 - `spawn` leads to the spawn of the world each of them is in. Whoever is teleported by somebody else is told by whom, also if it was the console [C].
 - One may send others only where one may go oneself [C].
 - `teleport.use-finer-teleport-permissions` (on): the right for the kind **and** the one for the name are needed, `…self.w` and `…self.w.arena`. Off: the first is enough. `soulworlds.teleport.self.w.*` gives all worlds.
@@ -1013,7 +1013,6 @@ Whether the goals can be met depends partly on Soulshale (18.1). They count for 
 | A world leaves the groups that name it when it is deleted, and is back in them when it is restored | otherwise the next world of that name would share what a group carries |
 | `last_location` travels once, not twice | clearly better; `/back` of others works |
 | The fee is taken on arrival | loss of items: nobody pays for a journey that does not happen |
-| Selectors with conditions, such as `@a[distance=..5]`, are refused in lists of players | Soulshale resolves selectors only in arguments the server reads itself |
 | Other players in a vehicle that comes along get off before another world | otherwise they would get past access, limit and fee |
 | `ca:` is not faster than 10 blocks per tick along each axis | Soulshale, as the game |
 | The horizontal search radius ends at 16 | speed: more would load dozens of chunks for one journey |

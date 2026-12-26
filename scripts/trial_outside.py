@@ -221,6 +221,7 @@ def family(worlds, _player):
     ours.region("arena", "yard")
     ours.own("arena", 1)
     ours.has("arena", ["yard"], ["1"])
+    do("generators", "plugin:soulplots · of the plugin soulplots")
 
     # What would harm plots is refused, with the reason.
     do("regen arena", "soulplots does not allow it: 1 plots? there ha(s an owner|ve owners)")
