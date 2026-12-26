@@ -61,6 +61,11 @@ pub use events::{
 pub use follow::{DONE, Follow, News, WAIT, follow};
 pub use soulkit_api::sdk;
 
+/// Compiles the example of the guide.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/for-developers.md")]
+struct Guide;
+
 /// The version of the interface, not that of the plugin.
 pub const VERSION: (u32, u32) = (1, 0);
 

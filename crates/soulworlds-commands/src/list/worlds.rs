@@ -88,6 +88,12 @@ mod tests {
         assert_eq!(typed("/worlds list --filter x", &anna), ["Nothing fits “x”."]);
         let ben = Somebody::player(town.seen()).without("soulworlds.core.modify");
         assert_eq!(typed("/worlds list", &ben).len(), 3);
+        town.configure("world.enforce-access", "true");
+        let ben = Somebody::player(town.seen())
+            .without("soulworlds.core.modify")
+            .without("soulworlds.access.arena");
+        assert_eq!(typed("/worlds list", &ben).len(), 2);
+        town.configure("world.enforce-access", "false");
         town.claim("plots", "ar*");
         let anna = Somebody::player(town.seen());
         assert_eq!(typed("/worlds list", &anna).len(), 3);

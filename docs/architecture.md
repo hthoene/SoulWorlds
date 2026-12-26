@@ -789,7 +789,7 @@ Each package is finished by one developer, with its tests, texts, suggestions, r
 | **SW17** Moving over 2 | players of the original, `playerdata import`. **Done on 2026-12-26**, section 16.13 | `core/import/players`, `plugin/players/import` | SW13, SW16 |
 | **SW18** Other plugins 1 | placeholders, events of 12.3, the extension `worlds`. **Done on 2026-12-25**, section 16.11 | `core/outside`, `plugin/offer`, `api` | SW8, SW7 |
 | **SW19** Measurements and server tests | T1 to T12, the loop of T12 over all operations, several of our plugins on one server | `scripts/` | M1; grows with each package |
-| **SW20** Documentation and release | README, reference, moving over, for operators, `scripts/release.sh` | `docs/`, `package/` | all |
+| **SW20** Documentation and release | README, reference, moving over, for operators, `scripts/release.sh`. **Done on 2026-12-26** but for what waits for beta.40: measuring again, the server it names, publishing | `docs/`, `package/` | all |
 
 **M3:** first release, native.
 

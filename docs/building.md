@@ -46,6 +46,7 @@ What all our plugins share comes from [SoulKit](https://github.com/hthoene/SoulK
 
 ## Read on
 
+- [For developers](for-developers.md) of other plugins: what they can hear, refuse and claim
 - [Conventions](CONVENTIONS.md): the rules for code, texts and changes
 - [Architecture](architecture.md): how it is built, and in which order
 - [Specification](specification.md): what every command, property and setting is meant to do
