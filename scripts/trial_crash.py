@@ -366,7 +366,7 @@ def backup(worlds, _player):
     orders = {
         "unload": ("unload arena", "arena is unloaded|arena stays loaded"),
         "delete": ("delete arena", "arena is deleted|arena could not be deleted"),
-        "clone": ("clone arena twin", "twin is there|twin could not"),
+        "clone": ("clone arena twin", "twin is there|arena could not be copied"),
         "regen": ("regen arena", "arena is new|arena could not be made anew"),
     }
     waits = (-0.1, -0.02, 0, 0.01, 0.03, 0.06, 0.1, 0.2, 0.4)

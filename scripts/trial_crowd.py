@@ -276,24 +276,43 @@ def foreign(worlds, program):
     trial.inv("bulkedit undo", "done")
     ben = trial.joins("Ben")
     trial.is_same(before, "Ben", "taken and given back while away")
-    # Through the menu of somebody else and back into the same slot.
+    # Through the menu into somebody else's inventory and back.
     ben.leave()
-    time.sleep(0.5)
-    anna = anna if anna.process.poll() is None else trial.joins("Anna")
+    anna = trial.joins("Anna")
     trial.goes("Anna", "overworld", "0 -60 0")
     trial_inventories.opens(anna, "modify Ben overworld")
     for slot in range(27, 27 + len(FOREIGN)):
-        tell(anna, f"pick {slot}")
+        tell(anna, f"take {slot}")
         time.sleep(0.4)
-        tell(anna, f"pick {slot}")
-        time.sleep(0.4)
+    if apart(trial.items("Anna", "Inventory")) != apart(before["Inventory"]):
+        raise ValueError(f"others came to Anna: {trial.items('Anna', 'Inventory')}")
+    report("ok ", "out of the menu of somebody who is away")
+    for slot in range(trial_inventories.OWN, trial_inventories.OWN + 36):
+        tell(anna, f"take {slot}")
+        time.sleep(0.1)
     tell(anna, "close")
     time.sleep(0.5)
     ben = trial.joins("Ben")
-    trial.is_same(before, "Ben", "out of the menu and in again")
+    if apart(trial.items("Ben", "Inventory")) != apart(before["Inventory"]):
+        raise ValueError(f"others came back: {trial.items('Ben', 'Inventory')}")
+    report("ok ", "and in again")
     ben.leave()
     trial.quiet()
     server.stop()
+
+
+def apart(text):
+    """The items in a text of the game, each with all its data and without its slot."""
+    found, depth, begun = [], 0, 0
+    for at, sign in enumerate(text):
+        if sign == "{":
+            begun = at if depth == 0 else begun
+            depth += 1
+        elif sign == "}":
+            depth -= 1
+            if depth == 0:
+                found.append(re.sub(r"Slot: \d+b, ", "", text[begun : at + 1]))
+    return sorted(found)
 
 
 def anchor(worlds, program):

@@ -60,7 +60,7 @@ def money(worlds, program):
     trial_outside.neighbour(server)
     trial.__class__, trial.program = type("Money", (trial_rest.Boxes, Beside), {}), program
     anna, ben = (Player(program, server, name) for name in ("Anna", "Ben"))
-    trial.inside("forceload add -32 -32 63 32", "force loaded")
+    trial.inside("forceload add -32 -32 63 32", "marked")
     trial.sets("portal-usage.enforce-portal-access false")
 
     def has(amount, what):
@@ -148,8 +148,7 @@ def rest(worlds, program):
     trial.server, trial.program = server, program
     trial.goes_after(1, "arena")
     trial.rests("arena", "a world of plots goes")
-    # They are asked while it is not loaded.
-    ours.has("arena", ["yard"], ["1"])
+    server.expect(ours.owners("arena") == ["1"], "the plots are gone while it is not loaded")
     trial.server.say("defaultgamemode creative")
     anna = trial.joins("Anna")
     server.ask("op Anna", "Made Anna")
