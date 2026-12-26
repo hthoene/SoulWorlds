@@ -3,16 +3,17 @@
 
 use std::sync::Arc;
 
+use soulkit::message::Message;
 use soulkit_api::panel::{End, Press, Pressed, Progress};
 use soulkit_api::{Reason, Refused, Wrong};
-use soulkit_server::panel::{Asker, Did, No};
+use soulkit_server::panel::{Asker, Did, No, told};
 use soulkit_server::sdk::calls::Data;
 use soulworlds_api::{self as api, Deed, Reset};
 use soulworlds_commands::foreign::{Behalf, Line, Stopped};
 use soulworlds_core::work::order::{How, Order};
 
 use super::object::typed;
-use super::{Ground, person};
+use super::{Ground, no, person};
 use crate::offer::working;
 use crate::orders::Standing;
 
@@ -47,16 +48,16 @@ pub fn resets(press: &Press, field: &str) -> Vec<Reset> {
 }
 
 fn invalid(wrong: &Wrong) -> Refused {
-    Refused::new(Reason::Invalid, wrong.to_string())
+    no(Reason::Invalid, &wrong.message())
 }
 
-fn refused<G: Ground>(ground: &G, why: &Stopped) -> No {
+fn refused(why: &Stopped) -> No {
     let (reason, why) = match why {
-        Stopped::Ask(what) => return No::Ask(ground.say(what)),
+        Stopped::Ask(what) => return No::Ask(told(what)),
         Stopped::NotAllowed(why) => (Reason::NotAllowed, why),
         Stopped::Refused(why) => (Reason::Invalid, why),
     };
-    Refused::new(reason, ground.say(why)).into()
+    Refused::new(reason, told(why)).into()
 }
 
 /// Runs a line that is over at once, and answers what it says.
@@ -66,8 +67,8 @@ pub fn say<G: Ground>(ground: &G, press: &Press, who: &Asker, line: &Line) -> Re
         let may = |player, node: &str| ground.may(player, node);
         Behalf::new(caller, &may, &who.plugin, person).run(line, press.asked)
     });
-    let said = said.map_err(|why| refused(ground, &why))?;
-    let lines: Vec<_> = said.iter().map(|line| ground.say(line)).collect();
+    let said = said.map_err(|why| refused(&why))?;
+    let lines: Vec<_> = said.iter().map(told).collect();
     Ok(Pressed::text(lines.join("\n")).into())
 }
 
@@ -81,7 +82,7 @@ pub fn work<G: Ground>(
     let person = person(ground, who)?;
     let (line, world) = working::line(work).map_err(|wrong| invalid(&wrong))?;
     if line.behind.contains(char::is_control) {
-        return Err(Refused::new(Reason::Invalid, "it has to be one line").into());
+        return Err(no(Reason::Invalid, &Message::new("page.one-line")).into());
     }
     let order = Arc::new(Order {
         id: number(&press.id),
@@ -103,7 +104,7 @@ pub fn work<G: Ground>(
     });
     if let Err(why) = done {
         orders.forget(&order);
-        return Err(refused(ground, &why));
+        return Err(refused(&why));
     }
     Ok(Did::Begun)
 }
@@ -111,31 +112,32 @@ pub fn work<G: Ground>(
 /// How far the work of a request is; `None` if it has never begun any, or that is long ago. None of
 /// it can be stopped: a world is loaded, unloaded or deleted as a whole.
 pub fn far<G: Ground>(ground: &G, plugin: &str, id: &str) -> Option<Progress> {
-    let goes_on = |text: &str| Some(Progress::going_on().text(text));
+    let goes_on = |key| Some(Progress::going_on().text(told(&Message::new(key))));
     let ended = match ground.orders().standing(plugin, number(id)) {
         Standing::Unknown => return None,
         // Whoever asks right after a crash would take the work for lost.
-        Standing::Unread => return goes_on("SoulWorlds is starting"),
-        Standing::Waiting => return goes_on("waits until it is its turn"),
-        Standing::Running => return goes_on("is at work on the world"),
+        Standing::Unread => return goes_on("page.starting"),
+        Standing::Waiting => return goes_on("page.waits"),
+        Standing::Running => return goes_on("page.runs"),
         Standing::Ended(ended) => ended,
     };
     if ended.how == How::Done {
         let what = match Deed::from(&*ended.order.work) {
-            Deed::Create => "is made",
-            Deed::Load => "is loaded",
-            Deed::Unload => "is unloaded",
-            Deed::Remove => "is removed from the list; its folder is still there",
-            Deed::Clone => "is copied",
-            Deed::Regenerate => "is made anew",
-            Deed::Delete => "is deleted",
-            Deed::Restore => "is back",
-            Deed::Purge => "is deleted for good",
-            _ => "is done",
+            Deed::Create => "page.did.create",
+            Deed::Load => "page.did.load",
+            Deed::Unload => "page.did.unload",
+            Deed::Remove => "page.did.remove",
+            Deed::Clone => "page.did.clone",
+            Deed::Regenerate => "page.did.regenerate",
+            Deed::Delete => "page.did.delete",
+            Deed::Restore => "page.did.restore",
+            Deed::Purge => "page.did.purge",
+            _ => "page.did.other",
         };
-        let text = format!("{} {what}.", ended.order.world);
-        return Some(Progress::over(End::Done, None).text(text));
+        let text = Message::new(what).arg(&*ended.order.world);
+        return Some(Progress::over(End::Done, None).text(told(&text)));
     }
-    let why = ended.why.as_deref().unwrap_or("it did not work");
-    Some(Progress::over(End::Failed, None).text(why.to_owned()))
+    let why = ended.why.as_deref().map(str::to_owned);
+    let why = why.unwrap_or_else(|| told(&Message::new("page.failed")));
+    Some(Progress::over(End::Failed, None).text(why))
 }

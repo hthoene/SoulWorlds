@@ -2,8 +2,9 @@
 
 use std::sync::Arc;
 
+use soulkit::message::Message;
+use soulkit_api::Reason;
 use soulkit_api::panel::{Block, Choice, Mark, Noun, Press, Shape};
-use soulkit_api::{Reason, Refused};
 use soulkit_server::Soon;
 use soulkit_server::panel::{Ask, Asker, Did, Found, No, Objects, Step, Table};
 use soulkit_server::sdk::calls::Data;
@@ -13,7 +14,7 @@ use soulworlds_core::view::View;
 
 use super::object::{Object, Sort, Values, asked, shown};
 use super::press::{is_on, text, work};
-use super::{Ground, may_see};
+use super::{Ground, may_see, no};
 
 /// What the page is called, for ever.
 pub const PAGE: &str = "deleted";
@@ -155,7 +156,8 @@ impl<G: Ground> AllKept<G> {
     fn press(&self, id: &str, press: &Press, who: &Asker) -> Result<Did, No> {
         let name = press.object.as_deref().unwrap_or_default();
         let number = find(&self.0.view(), name).map(|kept| kept.number);
-        let number = number.ok_or_else(|| Refused::not_found(&format!("deleted world {name}")))?;
+        let number =
+            number.ok_or_else(|| no(Reason::NotFound, &Message::new("page.no-kept").arg(name)))?;
         let wanted = match id {
             "purge" => Work::purge(number),
             "exchange" => {
@@ -196,8 +198,7 @@ impl<G: Ground> Objects for AllKept<G> {
         if step.take().is_empty() {
             return Ok(());
         }
-        let text = "a deleted world cannot be changed: bring it back first";
-        Err(Refused::new(Reason::NotAllowed, text).into())
+        Err(no(Reason::NotAllowed, &Message::new("page.kept-locked")).into())
     }
 
     fn saving(&self) -> Option<&Soon> {

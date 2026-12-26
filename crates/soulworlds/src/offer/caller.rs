@@ -66,6 +66,12 @@ impl Outside {
         texts.map_or_else(|| format!("{message:?}"), |texts| texts.plain(message))
     }
 
+    /// A message for whoever a page is answered.
+    pub fn for_panel(&self, message: &Message) -> String {
+        let texts = self.worlds.texts();
+        texts.map_or_else(String::new, |texts| texts.for_panel(message))
+    }
+
     /// Why a line has done nothing, for the plugin that calls.
     pub fn refused(&self, why: &Stopped) -> Refused {
         let (reason, why) = match why {

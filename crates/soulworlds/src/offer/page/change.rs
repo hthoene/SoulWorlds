@@ -5,14 +5,14 @@ use std::sync::Arc;
 
 use soulkit::command::Sender;
 use soulkit::message::Message;
-use soulkit_api::{Reason, Refused};
-use soulkit_server::panel::{No, Ready, Step};
+use soulkit_api::Reason;
+use soulkit_server::panel::{No, Ready, Step, told};
 use soulworlds_commands::foreign::{Behalf, Committed, Line, Stopped, Trial};
 use soulworlds_core::portal::Selected;
 use soulworlds_core::view::View;
 
 use super::object::{Object, Sort, Values, other, typed};
-use super::{Ground, person};
+use super::{Ground, no, person};
 use crate::offer::reading::TRIES;
 
 /// The lines for one thing, and the box that counts as selected for them.
@@ -51,8 +51,8 @@ pub fn apply<G: Ground, S: Sort>(
                 }
             }
             let made = lines(&trial.view(), &ready.name, before.as_ref(), after.as_ref());
-            let (lines, area) = made
-                .map_err(|Bad(path, why)| No::from(step.refuse(ready, &path, ground.say(&why))))?;
+            let (lines, area) =
+                made.map_err(|Bad(path, why)| No::from(step.refuse(ready, &path, told(&why))))?;
             for line in &lines {
                 let done = ground.with(|caller| {
                     let may = |player, node: &str| ground.may(player, node);
@@ -61,7 +61,7 @@ pub fn apply<G: Ground, S: Sort>(
                         .at(area.clone())
                         .run(line, step.is_agreed())
                 });
-                done.map_err(|why| stopped(ground, step, ready, line, &why))?;
+                done.map_err(|why| stopped(step, ready, line, &why))?;
             }
             // A command may do less than was wanted, or something besides.
             let mut is = find(&trial.view(), &ready.name).unwrap_or_default();
@@ -71,8 +71,8 @@ pub fn apply<G: Ground, S: Sort>(
             }
             if let Some((path, is)) = other(&said, &is) {
                 let why = match is {
-                    Some(is) => format!("{path} would become {}", typed(&is)),
-                    None => "it would be gone".to_owned(),
+                    Some(is) => told(&Message::new("page.becomes").arg(&*path).arg(typed(&is))),
+                    None => told(&Message::new("page.goes")),
                 };
                 return Err(step.refuse(ready, &path, why).into());
             }
@@ -85,22 +85,20 @@ pub fn apply<G: Ground, S: Sort>(
         match done {
             Ok(Committed::Done) => return Ok(()),
             Ok(Committed::TooLate) => {}
-            Err(why) => return Err(Refused::new(Reason::Closed, ground.say(&why)).into()),
+            Err(why) => return Err(no(Reason::Closed, &why).into()),
         }
     }
-    let text = "others are changing this all the time: try it again in a moment";
-    Err(Refused::new(Reason::Busy, text).into())
+    Err(no(Reason::Busy, &Message::new("page.busy")).into())
 }
 
-fn stopped<G: Ground, S: Sort>(
-    ground: &G,
+fn stopped<S: Sort>(
     step: &Step<Object<S>>,
     ready: &Ready<Object<S>>,
     line: &Line,
     why: &Stopped,
 ) -> No {
     let at = |why: &Message| {
-        let text = ground.say(why);
+        let text = told(why);
         if line.path.is_empty() {
             step.refuse_whole(ready, text)
         } else {
@@ -108,7 +106,7 @@ fn stopped<G: Ground, S: Sort>(
         }
     };
     match why {
-        Stopped::Ask(what) => No::Ask(ground.say(what)),
+        Stopped::Ask(what) => No::Ask(told(what)),
         Stopped::Refused(why) => at(why).into(),
         Stopped::NotAllowed(why) => {
             let mut refused = at(why);

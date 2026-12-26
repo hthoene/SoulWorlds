@@ -55,4 +55,5 @@ The first version: many worlds on one server, for a Soulshale newer than 0.1.0-b
 - Other plugins can refuse what is about to happen to a world, hear what has become of it, and claim worlds of their own: [for developers](docs/for-developers.md).
 - Plugins can look up worlds, change their properties without writing over each other, and create, load, copy, make anew, delete and restore them. How work has ended they learn after a crash, too.
 - **SoulWorlds in a browser,** with [SoulPanel](https://github.com/hthoene/SoulPanel), as a draft: [pages](docs/for-operators.md#in-a-browser) for worlds, deleted worlds, portals, inventory groups and the settings, with the permissions of the commands.
+- The pages in the browser answer in the language of the website, English or German: titles, explanations, refusals and questions. The configuration file stays English.
 - Placeholders `%soulworlds_…%` for worlds and groups, also under Multiverse's names.
