@@ -99,7 +99,7 @@ pub(crate) fn files(name: &str) -> PathBuf {
         ),
         (
             "Multiverse-NetherPortals/links.yml",
-            "nether: {arena: World, gone: world}\nend: {arena: arena}\n",
+            "arena: {nether: World, end: arena, side: world}\ngone: {nether: world}\nworld: arena\n",
         ),
         ("Multiverse-NetherPortals/config.yml", "bounceback: false\n"),
         ("Multiverse-Inventories/groups.yml", GROUPS),
@@ -232,7 +232,9 @@ fn everything_comes_over_once_and_what_does_not_is_named() {
         "sky:islands.generator: ",
         "anchors.yml:3: anchors.far: ",
         "anchors.yml:4: anchors.odd: ",
-        "links.yml:1: nether.gone: ",
+        "links.yml:1: arena.side: ",
+        "links.yml:2: gone.nether: ",
+        "links.yml:3: world: ",
         "portals.cmd.action: ",
         "portals.near.action: ",
         "portals.away: ",
@@ -244,7 +246,7 @@ fn everything_comes_over_once_and_what_does_not_is_named() {
             "{part}: {told:#?}"
         );
     }
-    assert_eq!(told.len(), 18, "{told:#?}");
+    assert_eq!(told.len(), 20, "{told:#?}");
 
     // Once more nothing is new, and only what cannot come over is told again.
     let (before, mut again) = (view.clone(), Vec::new());

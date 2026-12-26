@@ -141,7 +141,7 @@ def whole(worlds, program):
     own = {file.name: file.read_bytes() for file in (trial.plugins / ID).glob("*.toml")}
 
     shown = trial.moves(f"{MIGRATE} --dry-run")
-    trial.says("Worlds: 4", "Portals: 2", "Groups: 2", "Anchors: 1", "lost", "generator", "Nobody", "worlds/gone", "Dora")
+    trial.says("Worlds: 4", "Portals: 2", "Links: 1", "Groups: 2", "Anchors: 1", "lost", "generator", "Nobody", "worlds/gone", "Dora")
     now = {file.name: file.read_bytes() for file in (trial.plugins / ID).glob("*.toml")}
     trial.expect((now, trial.hash(trial.data)) == (own, before[1]), "a dry run changes nothing")
     told = trial.report()

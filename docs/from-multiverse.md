@@ -49,6 +49,7 @@ SoulWorlds takes over worlds, anchors, portals, links, groups, settings and what
 | Seed and environment, if `worlds.yml` says something else than the world itself | the world itself is right |
 | Portals on signs | [not there yet](#not-there-yet) |
 | Commands in portals that begin with `/mv` | they are named, not rewritten: change them to `/worlds …` |
+| `op:` in front of a command of a portal | a crash could leave an operator behind. It becomes `console:` where the command does not depend on where the player is; the others are named |
 | Texts that refer to Multiverse's language files, those with `@@` in front | they are not ours. Write your own, or `@default` |
 | Changed texts and colours | SoulWorlds has [its own](reference.md#settings) |
 | An inventory Multiverse wanted to give at the next login | the player keeps what the server has saved |

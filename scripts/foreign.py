@@ -106,7 +106,7 @@ def server(seeds):
                 "wet": {"location": box.format(20, 22), "action": {"type": "command", "value": "console:say %player% is wet"}},
             }
         },
-        "Multiverse-NetherPortals/links.yml": {"nether": {"arena": "build"}},
+        "Multiverse-NetherPortals/links.yml": {"arena": {"nether": "build"}},
         "Multiverse-Inventories/groups.yml": {
             "groups": {
                 "default": {"worlds": ["world", "world_nether", "world_the_end"], "shares": ["all"]},

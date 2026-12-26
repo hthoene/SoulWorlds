@@ -60,23 +60,30 @@ impl Old {
         world.ok_or_else(|| Message::new("moving.import.no-world").arg(name))
     }
 
-    /// The links by kind of portal, `from: to` each. Answers how many are new.
+    /// The links of each world, `kind of portal: to` each. Answers how many are new.
     pub(super) fn fill_links(&self, view: &mut View, lost: &mut Vec<Problem>) -> usize {
         let mut count = 0;
-        for (portal, word) in Portal::ALL {
-            let part = self.links.part(word);
+        for world in self
+            .links
+            .entries()
+            .iter()
+            .filter(|one| one.key != "version")
+        {
+            if !matches!(world.value, Value::Map(_)) {
+                let what = Message::new("common.foreign.wrong").arg(world.value.shown());
+                lost.push(self.links.problem(&world.key, world.line, what));
+            }
+            let part = self.links.part(&world.key);
             for one in part.entries() {
-                match self.link(view, portal, &one.key, &one.value) {
+                let portal = Portal::ALL.iter().find(|(_, word)| *word == one.key);
+                let linked = portal.map_or_else(
+                    || Err(Message::new("common.foreign.unknown")),
+                    |(portal, _)| self.link(view, *portal, &world.key, &one.value),
+                );
+                match linked {
                     Ok(is_new) => count += usize::from(is_new),
                     Err(what) => lost.push(part.problem(&one.key, one.line, what)),
                 }
-            }
-        }
-        for one in self.links.entries() {
-            let is_kind = Portal::ALL.iter().any(|(_, word)| *word == one.key);
-            if !is_kind && one.key != "version" {
-                let what = Message::new("common.foreign.unknown");
-                lost.push(self.links.problem(&one.key, one.line, what));
             }
         }
         count
