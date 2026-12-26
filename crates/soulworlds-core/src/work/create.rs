@@ -102,6 +102,10 @@ impl Operation for Create {
         Ok(())
     }
 
+    fn has_new_spawn(&self) -> bool {
+        self.spawn.is_none()
+    }
+
     fn next(&self, found: &Found) -> Step {
         let has_tried = found.past.has(Did::Open);
         if let Some(why) = &found.failed {

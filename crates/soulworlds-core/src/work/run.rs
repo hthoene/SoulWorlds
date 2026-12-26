@@ -188,6 +188,8 @@ pub struct After {
     pub loads: Vec<Load>,
     /// Where the players who were sent away come back to.
     pub back: Back,
+    /// Whether its spawn may be where nobody can stand.
+    pub has_new_spawn: bool,
 }
 
 /// What comes after a turn.
@@ -773,6 +775,7 @@ impl Run {
                 (Back::Spawn, Ending::Failed(_)) => Back::Place,
                 (back, _) => back,
             },
+            has_new_spawn: *ending == Ending::Done && self.operation.has_new_spawn(),
         }
     }
 

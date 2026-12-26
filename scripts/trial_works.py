@@ -2,7 +2,7 @@
 """Work on worlds on real servers: each operation, and each cut off by killing the server.
 
 usage: trial_works.py [<trial>...]       build | afar | options | start | people | travel |
-                                         rules | links |
+                                         spawn | rules | links |
                                          links-terms | links-things | links-off |
                                          links-lava | links-lava-waiting |
                                          links-lava-things | portals | portals-worlds |
@@ -375,6 +375,36 @@ def trial_travel():
     server.stop()
 
 
+def trial_spawn():
+    """The spawn of this seed lies in deep powder snow, and is moved to where one can stand."""
+    server = Worlds(trial="-spawn", files={"config.toml": "command.confirm-mode = 'disable_console'\n"})
+    anna = Player(PLAYER, server, "Anna")
+    server.say("gamemode survival Anna")
+    snow = "--seed -6764725194720697356"
+    start = len(server.lines)
+    server.do(f"create snow normal {snow}", "snow is ready")
+    report("ok ", server.wait_for("the spawn of minecraft:snow was not safe and is at", 20, start))
+    server.do("tp Anna snow", "Anna is in snow")
+    server.do("tp Anna overworld", "Anna is in world")
+    start = len(server.lines)
+    server.do("regen snow", "snow is new", 20)
+    report("ok ", server.wait_for("the spawn of minecraft:snow was not safe and is at", 20, start))
+    server.do("tp Anna snow", "Anna is in snow")
+    server.do("tp Anna overworld", "Anna is in world")
+    start = len(server.lines)
+    server.do(f"create left normal {snow} --no-adjust-spawn", "left is ready")
+    server.do("tp Anna left", "no safe place")
+    server.do(f"create given normal {snow} -f 0,99,0", "given is ready")
+    server.do("tp Anna given", "no safe place")
+    server.expect("not safe" not in "".join(server.lines[start:]), "a spawn that is to stay was moved")
+    # Its chunks do not come any more, which says nothing about the place.
+    server.do(f"create brief normal {snow}", "brief is ready")
+    server.do("unload brief", "brief is unloaded")
+    server.expect("no safe place near" not in "".join(server.lines[start:]), "told of a world that was going")
+    anna.leave()
+    server.stop()
+
+
 def cut(operation):
     """Kills the server a moment after an operation has begun, a little later each time, and looks
     whether the next start leaves everything whole."""
@@ -434,7 +464,7 @@ def cut(operation):
 
 
 def main():
-    trials = {"build": trial_build, "start": trial_start, "people": trial_people, "travel": trial_travel, "afar": trial_afar, "options": trial_options}
+    trials = {"build": trial_build, "start": trial_start, "people": trial_people, "travel": trial_travel, "afar": trial_afar, "options": trial_options, "spawn": trial_spawn}
     trials["rules"] = lambda: trial_rules.rules(Worlds, PLAYER)
     others = trial_links.TRIALS | trial_portals.TRIALS | trial_kept.TRIALS | trial_players.TRIALS
     others |= trial_groups.TRIALS | trial_inventories.TRIALS | trial_rest.TRIALS | trial_outside.TRIALS
