@@ -231,7 +231,8 @@ impl Record {
     /// Puts sets into the record that come from elsewhere. `now` are the worlds of now.
     ///
     /// Sets that are there stay unless the import replaces them, and one the player carries is never
-    /// touched.
+    /// touched. Changes for many players that are noted have to be done before: they mean what was there
+    /// until now.
     pub fn bring(&mut self, brought: &Brought, import: Import, now: &Now<'_>) -> Bringing {
         let marks: Vec<_> = self.all(Field::IMPORT, Mark::read).collect();
         let own = marks.iter().find(|mark| mark.source == import.source);
@@ -250,14 +251,20 @@ impl Record {
             return nothing(Came::Played);
         }
         // Nobody has touched what the last one has brought, so it can start again.
-        let brings = [Field::WEARS, Field::SET, Field::LAST, Field::IMPORT];
+        let brings = [
+            Field::WEARS,
+            Field::SET,
+            Field::LAST,
+            Field::IMPORT,
+            Field::DONE,
+        ];
         let is_untouched = self.fields.iter().all(|(field, _)| brings.contains(field));
         let starts_again =
             is_untouched && marks.len() == 1 && own.is_some_and(|own| own.has(FRESH));
         if starts_again {
-            *self = Self::default();
+            self.fields.retain(|(field, _)| *field == Field::DONE);
         }
-        let is_fresh = self.fields.is_empty();
+        let is_fresh = self.fields.iter().all(|(field, _)| *field == Field::DONE);
         let live = if is_fresh {
             brought.live.clone()
         } else {

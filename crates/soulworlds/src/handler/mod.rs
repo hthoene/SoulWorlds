@@ -10,6 +10,7 @@ mod healing;
 mod hunger;
 mod lighting;
 mod links;
+mod menus;
 mod portals;
 mod teleports;
 mod weather;
@@ -38,6 +39,7 @@ const TOPICS: &[Register] = &[
     hunger::register,
     lighting::register,
     links::register,
+    menus::register,
     portals::register,
     teleports::register,
     weather::register,

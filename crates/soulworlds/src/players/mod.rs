@@ -16,16 +16,25 @@ mod data;
 mod data_files;
 mod dressing;
 mod import;
+mod inventories;
 mod joining;
 mod lasts;
+pub mod menu;
 pub mod notice;
+pub mod noting;
 mod outfit;
+mod passing;
+pub mod reach;
 mod respawning;
+mod saved;
 mod seek;
+#[cfg(feature = "trial")]
+mod shown;
 mod stock;
 
 use std::collections::HashMap;
 use std::fmt;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -34,6 +43,7 @@ use soulkit::message::Message;
 use soulkit_server::sdk::nbt::Compound;
 use soulkit_server::sdk::{Ctx, Location, Owner, Player, Result, Uuid, World, scheduler};
 use soulkit_server::trouble;
+use soulworlds_core::carried::changes::Change as Noting;
 use soulworlds_core::carried::{Change, LastPlace, Now, Record, settle};
 use soulworlds_core::destination::Place;
 use soulworlds_core::group::{Share, Wants};
@@ -45,9 +55,14 @@ use self::closet::Closet;
 pub use self::data_files::DataFiles;
 use self::dressing::{Came, home};
 pub use self::import::{Pass, Source};
+pub use self::inventories::Carried;
 use self::joining::Plan;
 pub use self::lasts::Lasts;
+use self::menu::Looking;
+use self::noting::Noted;
 use self::outfit::Goods;
+use self::passing::Passing;
+use self::reach::Gate;
 use crate::opened::{About, find};
 use crate::rest::{Hold, Rests};
 use crate::server::key_of;
@@ -82,7 +97,22 @@ struct Shared {
     /// The items of the server, once somebody has needed them.
     goods: OnceLock<Goods>,
     /// The import of players that is on its way.
-    passing: Mutex<Option<Arc<Pass>>>,
+    importing: Mutex<Option<Arc<Pass>>>,
+    /// Whose saved data are being changed.
+    gate: Gate,
+    noted: Noted,
+    passing: Passing,
+    looking: Looking,
+}
+
+impl Shared {
+    fn newest(&self) -> u64 {
+        self.noted.newest()
+    }
+
+    fn changes(&self) -> Arc<[Arc<Noting>]> {
+        self.noted.all()
+    }
 }
 
 impl fmt::Debug for Players {
@@ -129,7 +159,14 @@ pub fn saved_point(view: &View, saved: &Compound) -> Option<Place> {
 
 impl Players {
     /// Nobody is there yet.
-    pub fn new(worlds: Worlds, spawns: Spawns, rests: Rests, lasts: Lasts) -> Self {
+    pub fn new(
+        (worlds, folder): (Worlds, &Path),
+        spawns: Spawns,
+        rests: Rests,
+        lasts: Lasts,
+    ) -> Self {
+        let (noted, problems) = Noted::open(folder);
+        worlds.log(&problems);
         Self(Arc::new(Shared {
             worlds,
             spawns,
@@ -142,7 +179,11 @@ impl Players {
             lasts,
             closets: Mutex::default(),
             goods: OnceLock::new(),
-            passing: Mutex::default(),
+            importing: Mutex::default(),
+            gate: Gate::default(),
+            noted,
+            passing: Passing::new(folder),
+            looking: Looking::default(),
         }))
     }
 
@@ -152,6 +193,7 @@ impl Players {
 
     /// Somebody is in the game now. On their owner.
     pub fn joined(&self, ctx: &Ctx<'_>, player: Uuid) {
+        self.0.gate.joined(player.to_u128());
         let plan = lock(&self.0.plans).remove(&player.to_u128());
         self.let_go(player);
         let (kept, was, brought) = plan.map_or((None, None, None), |plan| {
@@ -159,7 +201,7 @@ impl Players {
         });
         self.change(ctx, player, |record, view| {
             if let Some(brought) = &brought {
-                self.bring_import(player, record, brought, view);
+                self.bring_import((ctx, player), record, brought, view)?;
             }
             record.play();
             let before = home(record, view);
@@ -184,6 +226,10 @@ impl Players {
             self.dress(ctx, player, record, view, came)
         });
         self.write_down(ctx, player);
+        let owes = data::record(ctx, player).is_ok_and(|(record, _)| !record.owed().is_empty());
+        if owes {
+            self.look_at_owed(player.to_u128());
+        }
     }
 
     /// They are in a world again, or gone: no other one waits for them.
@@ -310,64 +356,6 @@ impl Players {
         if last.is_none_or(|(last, _)| last != what) {
             self.0.worlds.tell(Sender::Console, what);
         }
-    }
-
-    /// What the record of a player in the game says, for a trial.
-    #[cfg(feature = "trial")]
-    pub fn describe(ctx: &Ctx<'_>, player: Uuid) -> Result<String> {
-        use soulworlds_core::carried::Form;
-        use soulworlds_core::group::{Owner, Whose};
-
-        let (record, _) = data::record(ctx, player)?;
-        let world = |world: soulworlds_core::carried::Then| {
-            let identity = world.identity.map_or(0, |identity| identity.0);
-            format!("{}={identity:032x}", world.key.short())
-        };
-        let beds: Vec<_> = record.kept_beds().map(|bed| world(bed.world)).collect();
-        let places = record.places().map(|place| {
-            let [x, y, z] = place.at;
-            format!("{}@{x:.1},{y:.1},{z:.1}", world(place.world))
-        });
-        let places: Vec<_> = places.collect();
-        let whose = |whose: &Whose| {
-            let owner = match whose.owner {
-                Owner::World(identity) => format!("{:032x}", identity.0),
-                Owner::Group(number) => format!("group-{number:016x}"),
-            };
-            whose
-                .mode
-                .map_or(owner.clone(), |mode| format!("{owner}/{}", mode.0))
-        };
-        let wears = record.wears();
-        let wears = wears
-            .iter()
-            .map(|(own, shares)| format!("{}:{}", whose(own), shares.names().join("+")));
-        let wears: Vec<_> = wears.collect();
-        let sets = record
-            .sets()
-            .map(|set| format!("{}:{}", whose(&set.whose), set.shares().names().join("+")));
-        let sets: Vec<_> = sets.collect();
-        let mut stored = std::collections::BTreeMap::new();
-        for item in record.stored_items() {
-            let name = match &item.form {
-                Form::Plain(name) => name.to_string(),
-                Form::Whole(form) => {
-                    let form = Compound::from_bytes(form)?;
-                    let id = form.get("id").and_then(|id| id.as_str());
-                    id.unwrap_or_default().to_owned()
-                }
-            };
-            *stored.entry(name).or_insert(0) += item.count;
-        }
-        Ok(format!(
-            "at {} bed {} beds {beds:?} places {places:?} wears {wears:?} sets {sets:?} stored {stored:?} \
-             bytes {}",
-            record.at().map_or_else(|| "none".into(), world),
-            record
-                .bed()
-                .map_or_else(|| "none".into(), |bed| world(bed.world)),
-            record.to_bytes().len(),
-        ))
     }
 }
 

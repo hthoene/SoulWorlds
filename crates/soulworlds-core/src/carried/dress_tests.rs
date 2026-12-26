@@ -16,17 +16,17 @@ use crate::view::View;
 use crate::world::{Entry, Environment, Identity};
 
 /// Which item, and how many fit into a slot.
-type Stack = (u32, u32);
+pub(crate) type Stack = (u32, u32);
 
 /// A player without a server.
 #[derive(Clone, Default)]
-struct Doll {
+pub(crate) struct Doll {
     worn: BTreeMap<u8, Value<Stack>>,
     hands: Vec<Item<Stack>>,
     point: Option<Point>,
     noted: Vec<u8>,
     /// After so many calls the server refuses one.
-    refuses: Cell<Option<u32>>,
+    pub(crate) refuses: Cell<Option<u32>>,
     /// Items nobody knows for the time being.
     unknown: Option<u32>,
 }
@@ -45,7 +45,7 @@ impl Doll {
         }
     }
 
-    fn items(&mut self, share: Share) -> &mut Vec<Item<Stack>> {
+    pub(crate) fn items(&mut self, share: Share) -> &mut Vec<Item<Stack>> {
         let of = self
             .worn
             .entry(share as u8)
@@ -53,6 +53,15 @@ impl Doll {
         match of {
             Value::Items(items) => items,
             _ => panic!("no items"),
+        }
+    }
+
+    /// What is noted with them.
+    pub(crate) fn record(&self) -> Record {
+        if self.noted.is_empty() {
+            Record::default()
+        } else {
+            Record::read(&self.noted).unwrap()
         }
     }
 
@@ -156,7 +165,7 @@ impl Body for Doll {
 }
 
 /// How many there are of each item, on the player and in the record.
-fn count(doll: &Doll) -> BTreeMap<u32, u64> {
+pub(crate) fn count(doll: &Doll) -> BTreeMap<u32, u64> {
     let mut all = BTreeMap::new();
     let mut add = |item: u32, count: u32| *all.entry(item).or_insert(0) += u64::from(count);
     let worn = doll.worn.values().filter_map(|value| match value {
@@ -183,7 +192,7 @@ fn count(doll: &Doll) -> BTreeMap<u32, u64> {
     all
 }
 
-fn view(edit: impl FnOnce(&mut Settings)) -> View {
+pub(crate) fn view(edit: impl FnOnce(&mut Settings)) -> View {
     let mut settings = Settings::default();
     edit(&mut settings);
     let names = [("overworld", 1), ("a", 2), ("b", 3), ("c", 4)];
@@ -198,13 +207,13 @@ fn view(edit: impl FnOnce(&mut Settings)) -> View {
     view
 }
 
-fn wants(view: &View, name: &str) -> Wants {
+pub(crate) fn wants(view: &View, name: &str) -> Wants {
     let world = view.get(&Key::parse(name).unwrap()).unwrap();
     view.wants_of(name, &world.entry.key, world.entry.identity)
 }
 
 /// Goes from one world to another.
-fn go(
+pub(crate) fn go(
     doll: &mut Doll,
     view: &View,
     ways: (&str, &str),
@@ -235,7 +244,7 @@ fn go(
     result
 }
 
-fn item(slot: u8, item: u32, count: u32) -> Item<Stack> {
+pub(crate) fn item(slot: u8, item: u32, count: u32) -> Item<Stack> {
     let stack = (item, 64);
     Item { slot, count, stack }
 }

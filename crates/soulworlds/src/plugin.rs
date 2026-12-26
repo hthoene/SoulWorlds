@@ -7,7 +7,7 @@ use soulkit_server::api::Extensions;
 use soulkit_server::normal::Normal;
 use soulkit_server::sdk::abi::commands::permission_default;
 use soulkit_server::sdk::prelude::*;
-use soulkit_server::sdk::{Concurrent, data_dir, raw};
+use soulkit_server::sdk::{Concurrent, data_dir, raw, scheduler};
 use soulkit_server::{Kit, Wake};
 use soulworlds_api::Adds;
 use soulworlds_commands::{NODES, Seen, commands};
@@ -16,7 +16,7 @@ use soulworlds_core::group;
 use crate::keep::Keeper;
 use crate::moving::{self, Moves, Waits};
 use crate::offer::{self, Others};
-use crate::players::{Lasts, Players, notice};
+use crate::players::{Carried, Lasts, Players, notice};
 use crate::portals::Gates;
 use crate::rest::Rests;
 use crate::server::Around;
@@ -53,7 +53,7 @@ impl ConcurrentPlugin for SoulWorlds {
         let folder = data_dir()?;
         let own = folder.clone();
         let is_first = !folder.join(group::FILE).exists();
-        let (worlds, problems) = Worlds::open(folder, wake, Others::new()?);
+        let (worlds, problems) = Worlds::open(folder.clone(), wake, Others::new()?);
         let settings = Arc::clone(&worlds.view().settings);
         let short_names = if settings.commands.short_names {
             Familiar::With
@@ -63,11 +63,15 @@ impl ConcurrentPlugin for SoulWorlds {
         let works = Works::new(worlds.clone());
         let rests = Rests::new(&works);
         let keeper = Keeper::new(worlds.clone(), Normal::new(load)?);
-        let files = Arc::new(works.clone());
         let spawns = Spawns::default();
         let lasts = Lasts::default();
         let journeys = Journeys::new(worlds.clone(), spawns.clone(), rests.clone(), lasts.clone());
-        let players = Players::new(worlds.clone(), spawns.clone(), rests.clone(), lasts);
+        let players = Players::new(
+            (worlds.clone(), &folder),
+            spawns.clone(),
+            rests.clone(),
+            lasts,
+        );
         let waits = Waits::open(worlds.clone(), spawns.clone(), &own.join(moving::FOLDER));
         let moves = Moves::new(works.clone(), players.clone(), waits, own);
         let doing = Arc::new(Around {
@@ -75,15 +79,18 @@ impl ConcurrentPlugin for SoulWorlds {
             keeper: keeper.clone(),
             moves: moves.clone(),
         });
+        let carried = Arc::new(Carried::new(players.clone(), works.clone()));
+        let known = worlds.clone();
         let travel = Arc::new(journeys.clone());
         let gates = Gates::new(load, worlds.clone(), journeys.clone())?;
         let portals = Arc::new(gates.clone());
         let seen = move |_| Seen {
-            view: files.worlds().view(),
-            files: Arc::clone(&files) as _,
+            view: known.view(),
+            files: Arc::clone(&carried) as _,
             server: Arc::clone(&doing) as _,
             travel: Arc::clone(&travel) as _,
             portals: Arc::clone(&portals) as _,
+            inventories: Arc::clone(&carried) as _,
         };
         let commands = commands(&settings.parts);
         let kit = Kit::with("soulworlds", commands, seen, |effect, _| match effect {});
@@ -127,6 +134,11 @@ impl ConcurrentPlugin for SoulWorlds {
         // Before the worlds of others are taken in or loaded.
         self.claims.look(ctx);
         self.works.start(ctx)?;
+        if self.worlds.read().has_inventories {
+            self.players.go_on_changing();
+            let players = self.players.clone();
+            scheduler::run_async(move || players.go_on())?;
+        }
         for world in World::all()? {
             self.spawns.opened(ctx, world);
             self.moves.waits().opened(ctx, world);

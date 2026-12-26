@@ -3,9 +3,11 @@
 //! What a group shares is the same in all its worlds. Everything else each world has for itself, and a
 //! world without a group has all for itself.
 
+mod moved;
 mod share;
 mod wants;
 
+pub use moved::{Copies, left};
 pub use share::{Share, Shares};
 pub use wants::{Conflict, Mode, Owner, Wants, Whose, conflicts, wants};
 

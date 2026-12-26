@@ -296,7 +296,7 @@ impl Moves {
         let pass = Pass::new(source, import, shown, report, asker, &mut lost);
         pass.report().add(&losses(&lost));
         if is_shown {
-            self.0.players.pass(Arc::new(pass), move || drop(busy));
+            self.0.players.import(Arc::new(pass), move || drop(busy));
             return Ok(());
         }
         files::write(&file, unfinished.to_text().as_bytes())
@@ -307,7 +307,7 @@ impl Moves {
 
     fn follow(&self, pass: Pass, busy: Busy) {
         let file = self.unfinished();
-        self.0.players.pass(Arc::new(pass), move || {
+        self.0.players.import(Arc::new(pass), move || {
             // As long as it is there the next start does it all once more, which changes nothing.
             if let Err(why) = fs::remove_file(&file) {
                 trouble::note("the end of an import", &why);

@@ -7,7 +7,8 @@ usage: trial_works.py [<trial>...]       build | start | people | travel | rules
                                          links-lava-things | portals | portals-worlds |
                                          portals-things | portals-fill | kept | kept-people |
                                          kept-refused | outside | outside-visitor | family |
-                                         players-join |
+                                         carried-menu | carried-play | carried-many |
+                                         carried-regroup | players-join |
                                          players-gone | players-beds | players-kept |
                                          players-crash | players-respawn | rest | rest-clock |
                                          rest-ways | rest-join | rest-most | rest-crowd |
@@ -35,6 +36,7 @@ import time
 import tester
 import trial_groups
 import trial_import
+import trial_inventories
 import trial_kept
 import trial_links
 import trial_outside
@@ -345,7 +347,8 @@ def main():
     trials = {"build": trial_build, "start": trial_start, "people": trial_people, "travel": trial_travel}
     trials["rules"] = lambda: trial_rules.rules(Worlds, PLAYER)
     others = trial_links.TRIALS | trial_portals.TRIALS | trial_kept.TRIALS | trial_players.TRIALS
-    others |= trial_groups.TRIALS | trial_rest.TRIALS | trial_outside.TRIALS | trial_import.TRIALS
+    others |= trial_groups.TRIALS | trial_inventories.TRIALS | trial_rest.TRIALS | trial_outside.TRIALS
+    others |= trial_import.TRIALS
     for name, trial in others.items():
         trials[name] = lambda trial=trial: trial(Worlds, PLAYER)
     trials["beside"] = lambda: trial_rules.beside(Worlds, PLAYER, os.environ["SOULGUARD"])

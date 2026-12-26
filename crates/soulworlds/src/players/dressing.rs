@@ -3,7 +3,7 @@
 
 use soulkit::command::Sender;
 use soulkit::message::{Message, Tone};
-use soulkit_server::sdk::{Ctx, Location, Player, Result, Uuid, scheduler};
+use soulkit_server::sdk::{Ctx, Location, OfflinePlayer, Player, Result, Uuid, scheduler};
 use soulkit_server::trouble;
 use soulworlds_core::access;
 use soulworlds_core::carried::{Going, LastPlace, Record, Unread, dress};
@@ -13,7 +13,7 @@ use soulworlds_core::named::Named as _;
 use soulworlds_core::outside;
 use soulworlds_core::view::View;
 
-use super::outfit::{Goods, Numbers, Wearer};
+use super::outfit::{Numbers, Wearer};
 use super::{Players, lock, now};
 use crate::server::key_of;
 use crate::travel::may;
@@ -76,16 +76,15 @@ impl Players {
             now: &now,
         };
         let goods = self.goods()?;
-        let mut closets = lock(&self.0.closets);
-        let mut closet = closets.remove(&player.to_u128()).unwrap_or_default();
-        drop(closets);
+        let mut closet = self.take_closet(player);
         let mut wearer = Wearer::new((ctx, player), goods, &mut closet, numbers);
+        self.catch_up(player, record, view, &mut wearer);
         let result = dress(record, &going, &mut wearer);
         let noted = wearer.noted.take();
-        lock(&self.0.closets).insert(player.to_u128(), closet);
+        self.put_closet(player, closet);
         match result {
             Ok(unread) => {
-                self.tell_unread(player, &here, unread);
+                self.tell_unread(player, record, unread);
                 if noted.is_some() {
                     self.tell_dressed(player, view, &here, &wants);
                 }
@@ -115,14 +114,6 @@ impl Players {
         event.tell_soon(vec![lines]);
     }
 
-    pub(super) fn goods(&self) -> Result<&Goods> {
-        if let Some(goods) = self.0.goods.get() {
-            return Ok(goods);
-        }
-        let goods = Goods::new()?;
-        Ok(self.0.goods.get_or_init(|| goods))
-    }
-
     /// Makes everything ready that somebody who logs in has put away, on the login's own thread.
     pub(super) fn unpack(&self, player: Uuid, record: &Record) {
         let Ok(goods) = self.goods() else {
@@ -147,11 +138,9 @@ impl Players {
         }
         let written = self.goods().and_then(|goods| {
             let numbers = Numbers::read(ctx, player)?;
-            let mut closet = lock(&self.0.closets)
-                .remove(&player.to_u128())
-                .unwrap_or_default();
+            let mut closet = self.take_closet(player);
             let found = Wearer::new((ctx, player), goods, &mut closet, numbers).pieces();
-            lock(&self.0.closets).insert(player.to_u128(), closet);
+            self.put_closet(player, closet);
             let pieces = found?;
             if !pieces.is_empty() {
                 scheduler::run_async(move || {
@@ -168,9 +157,13 @@ impl Players {
         }
     }
 
-    fn tell_unread(&self, player: Uuid, here: &Key, unread: Unread) {
+    pub(super) fn tell_unread(&self, player: Uuid, record: &Record, unread: Unread) {
         let view = self.view();
-        let world = || access::name(&view, here);
+        let world = || {
+            record
+                .at()
+                .map_or_else(String::new, |at| access::name(&view, &at.key))
+        };
         let mut lines = Vec::new();
         if !unread.shares.is_empty() {
             let names: Vec<_> = unread.shares.iter().map(Share::name).collect();
@@ -266,8 +259,14 @@ pub(super) fn home(record: &Record, view: &View) -> Wants {
     at.map_or_else(Wants::default, |at| now(view).wants_then(&at))
 }
 
-fn name_of(player: Uuid) -> Message {
+pub(super) fn name_of(player: Uuid) -> Message {
     Message::text(Player::new(player).name().unwrap_or_default())
+}
+
+/// The name of a player who need not be in the game.
+pub(super) fn shown(player: u128) -> Message {
+    let name = OfflinePlayer::of(Uuid::from_u128(player)).name();
+    Message::text(name.ok().flatten().unwrap_or_default())
 }
 
 /// What is left of it for somebody who may keep what they carry here.

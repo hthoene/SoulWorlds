@@ -258,3 +258,24 @@ fn damaged_files_are_named_and_the_others_come() {
             .any(|one| one.file.ends_with("arenas/Anna.json"))
     );
 }
+
+#[test]
+fn a_change_that_is_done_does_not_make_somebody_known() {
+    let (old, view) = players("players-done", "world");
+    let there = old.folder().to_owned();
+    write(
+        &there,
+        "groups/arenas/Anna.json",
+        &set(&[(0, "minecraft:stone", 5)], ""),
+    );
+    let mut record = Record::default();
+    record.set_done(7);
+    for number in [1, 2] {
+        let (came, _, _) = bring(&old, &view, &mut record, number);
+        assert_eq!(
+            (came, items(&record), record.done()),
+            (Came::Yes, 5, 7),
+            "{number}"
+        );
+    }
+}

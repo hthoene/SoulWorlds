@@ -285,6 +285,8 @@ def files(worlds, program):
         trial.do(f"import {world} normal", f"{world} is known now", 20)
     line = "inventories playerdata import arena"
     trial.do(line, "There are no files of players")
+    # Noted for whoever is away, and meant for what they had until now.
+    trial.do("inventories bulkedit playerprofile clear @all world=arena", "players in the game are done")
     trial.expect(trial.moves(f"{line} other") == (1, 7), "Anna has another set")
     trial.expect(trial.moves(f"{line} other --replace") == (1, 7), "and can have it anew")
     someone = trial.joins("Anna")

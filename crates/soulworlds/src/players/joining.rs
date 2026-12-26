@@ -90,6 +90,7 @@ impl Players {
     /// Somebody logs in. On the login's own thread, which may wait.
     pub fn expect(&self, player: Uuid) {
         let began = Instant::now();
+        self.0.gate.wait(player.to_u128());
         let wait = self.view().settings.spawn.wait_on_join;
         let until = began + Duration::from_secs(wait.into());
         // Somebody may log in while they are still there. Then what is saved is older than they are.
@@ -219,7 +220,7 @@ impl Players {
         let view = self.view();
         let may = |node: &str| who.may(node);
         let mut all = first_place(&view.settings.spawn, is_new, is_away, &may);
-        all.find_map(|to| match self.reach(who, to) {
+        all.find_map(|to| match self.place_for(who, to) {
             Ok(place) => Some(place),
             Err(why) => {
                 let line = Message::new("players.destination").arg(to.setting);
@@ -250,7 +251,7 @@ impl Players {
     }
 
     /// Where a destination is for somebody who logs in.
-    fn reach(&self, who: &Arriving<'_>, to: Destination<'_>) -> Result<Location, Message> {
+    fn place_for(&self, who: &Arriving<'_>, to: Destination<'_>) -> Result<Location, Message> {
         let view = self.view();
         let target = resolve(&view, who, &self.0.lasts, to.text)?;
         let key = &target.world;

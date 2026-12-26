@@ -408,6 +408,226 @@ Gives you the tool to select a box.
 - Also: `/worlds p wand`
 - Permission: `soulworlds.portal.givewand`
 
+## Inventories
+
+What a group shares is the same in all its worlds; everything else each world has for itself.
+`bulkedit` asks first. It reaches players who are away as well, at their next visit, and
+`bulkedit undo` takes it back for 24 hours, also after a restart. `modify` takes items out and puts
+some in while the player goes on playing, and no item is there twice or lost.
+
+`/worlds` can also be typed as `/soulworlds`, `/wo`.
+
+### `/worlds inventories add-disabled-shares <group> <shares>`
+
+Lets a group leave shares alone: players keep there what they come with.
+
+- Also: `/worlds inv add-disabled-shares`
+- `group` – the name of a group
+- `shares` – shares with commas between them, such as all or inventory,health; a minus takes one out
+- Permission: `soulworlds.inventories.adddisabledshares`
+
+### `/worlds inventories add-shares <group> <shares>`
+
+Lets the worlds of a group share more.
+
+- Also: `/worlds inv add-shares`
+- `group` – the name of a group
+- `shares` – shares with commas between them, such as all or inventory,health; a minus takes one out
+- Permission: `soulworlds.inventories.addshares`
+
+### `/worlds inventories add-worlds <group> <worlds> [--skip-exist-check]`
+
+Adds worlds to a group, by name or by a pattern such as arena_\*.
+
+- Also: `/worlds inv add-worlds`
+- `group` – the name of a group
+- `worlds` – worlds with commas between them; also patterns such as arena_\*, or r= and a regular expression
+- `--skip-exist-check` – Also worlds that are not there yet.
+- Permission: `soulworlds.inventories.addworlds`
+
+### `/worlds inventories bulkedit playerprofile clear <players> <of> [modes] [--include-groups-worlds]`
+
+Empties everything many players have in worlds and groups.
+
+- Also: `/worlds inv bulkedit playerprofile clear`
+- `players` – players with commas between them, or @all
+- `of` – @all, or worlds and groups such as world=arena,mine;group=default
+- `modes` – game modes with commas between them, or @all
+- `--include-groups-worlds`, `-i` – Also what the worlds of the groups have for themselves.
+- Permission: `soulworlds.inventories.bulkedit`
+
+### `/worlds inventories bulkedit playerprofile clone-world-group <players> <from> <to> [modes] [--include-groups-worlds]`
+
+Gives worlds and groups what many players have in another one.
+
+- Also: `/worlds inv bulkedit playerprofile clone-world-group`
+- `players` – players with commas between them, or @all
+- `from` – @all, or worlds and groups such as world=arena,mine;group=default
+- `to` – @all, or worlds and groups such as world=arena,mine;group=default
+- `modes` – game modes with commas between them, or @all
+- `--include-groups-worlds`, `-i` – Also into what the worlds of the groups have for themselves.
+- Permission: `soulworlds.inventories.bulkedit`
+
+### `/worlds inventories bulkedit playerprofile clone-player <from> <to> <of> [modes] [--include-groups-worlds]`
+
+Gives many players what another one has in worlds and groups.
+
+- Also: `/worlds inv bulkedit playerprofile clone-player`
+- `from` – the name or UUID of a player
+- `to` – players with commas between them, or @all
+- `of` – @all, or worlds and groups such as world=arena,mine;group=default
+- `modes` – game modes with commas between them, or @all
+- `--include-groups-worlds`, `-i` – Also what the worlds of the groups have for themselves.
+- Permission: `soulworlds.inventories.bulkedit`
+
+### `/worlds inventories bulkedit playerprofile delete <shares> <players> <of> [modes] [--include-groups-worlds]`
+
+Empties some shares of many players in worlds and groups.
+
+- Also: `/worlds inv bulkedit playerprofile delete`
+- `shares` – shares with commas between them, such as all or inventory,health; a minus takes one out
+- `players` – players with commas between them, or @all
+- `of` – @all, or worlds and groups such as world=arena,mine;group=default
+- `modes` – game modes with commas between them, or @all
+- `--include-groups-worlds`, `-i` – Also what the worlds of the groups have for themselves.
+- Permission: `soulworlds.inventories.bulkedit`
+
+### `/worlds inventories bulkedit undo`
+
+Takes back the last change of many players. What they have got since then stays.
+
+- Also: `/worlds inv bulkedit undo`
+- Permission: `soulworlds.inventories.bulkedit`
+
+### `/worlds inventories check-group-conflicts`
+
+Shows groups that share the same in the same world.
+
+- Also: `/worlds inv check-group-conflicts`
+- Permission: `soulworlds.inventories.checkgroupconflict`
+
+### `/worlds inventories config <setting> [value]`
+
+Shows or sets a setting of inventories.
+
+- Also: `/worlds inv config`
+- `setting` – a setting such as messages.prefix
+- `value` – a text up to the end of the line
+- Permission: `soulworlds.inventories.config`
+
+### `/worlds inventories create-group <name> <worlds> <shares> [--skip-exist-check]`
+
+Makes a group of worlds that share inventories.
+
+- Also: `/worlds inv create-group`
+- `name` – a name of letters and digits
+- `worlds` – worlds with commas between them; also patterns such as arena_\*, or r= and a regular expression
+- `shares` – shares with commas between them, such as all or inventory,health; a minus takes one out
+- `--skip-exist-check` – Also worlds that are not there yet.
+- Permission: `soulworlds.inventories.creategroup`
+
+### `/worlds inventories delete-group <group>`
+
+Takes a group away.
+
+- Also: `/worlds inv delete-group`
+- `group` – the name of a group
+- Permission: `soulworlds.inventories.deletegroup`
+
+### `/worlds inventories give <player> <place> [mode] <item> [amount=1]`
+
+Puts new items into the inventory a player has in a world or group.
+
+- Also: `/worlds inv give`
+- `player` – the name or UUID of a player
+- `place` – a world or group; group= in front means the group
+- `mode` – a game mode
+- `item` – a text; put it in quotes if it contains spaces
+- `amount` – a whole number from 1 to 2304
+- Permission: `soulworlds.inventories.give`
+
+### `/worlds inventories info <place>`
+
+Shows what belongs into a world, or what a group shares.
+
+- Also: `/worlds inv info`
+- `place` – a world or group; group= in front means the group
+- Permission: `soulworlds.inventories.info`
+
+### `/worlds inventories list [number] [--page <page>] [--filter <filter>]`
+
+Lists groups with their worlds and what they share.
+
+- Also: `/worlds inv list`
+- `number` – a whole number from 1 to 100000
+- `--page`, `-p` – Another page of the list. (a whole number from 1 to 100000)
+- `--filter` – Only lines with this in them. (a part of the text, or a regular expression)
+- Permission: `soulworlds.inventories.list`
+
+### `/worlds inventories modify <player> <place> [mode] [--ender-chest]`
+
+Opens what a player has in a world or group, to take items out and put some in.
+
+- Also: `/worlds inv modify`
+- `player` – the name or UUID of a player
+- `place` – a world or group; group= in front means the group
+- `mode` – a game mode
+- `--ender-chest`, `-e` – The ender chest instead of the inventory.
+- Permission: `soulworlds.inventories.view.modify`
+
+### `/worlds inventories reload`
+
+Reads settings, worlds, groups and texts again.
+
+- Also: `/worlds inv reload`
+- Permission: `soulworlds.inventories.reload`
+
+### `/worlds inventories remove-disabled-shares <group> <shares>`
+
+Lets a group care for shares again that it has left alone.
+
+- Also: `/worlds inv remove-disabled-shares`
+- `group` – the name of a group
+- `shares` – shares with commas between them, such as all or inventory,health; a minus takes one out
+- Permission: `soulworlds.inventories.removedisabledshares`
+
+### `/worlds inventories remove-shares <group> <shares>`
+
+Lets each world of a group have more for itself.
+
+- Also: `/worlds inv remove-shares`
+- `group` – the name of a group
+- `shares` – shares with commas between them, such as all or inventory,health; a minus takes one out
+- Permission: `soulworlds.inventories.removeshares`
+
+### `/worlds inventories remove-worlds <group> <worlds>`
+
+Takes worlds out of a group.
+
+- Also: `/worlds inv remove-worlds`
+- `group` – the name of a group
+- `worlds` – worlds with commas between them; also patterns such as arena_\*, or r= and a regular expression
+- Permission: `soulworlds.inventories.removeworlds`
+
+### `/worlds inventories toggle <share>`
+
+Switches an optional share on or off.
+
+- Also: `/worlds inv toggle`
+- `share` – an optional share
+- Permission: `soulworlds.inventories.toggle`
+
+### `/worlds inventories view <player> <place> [mode] [--ender-chest]`
+
+Shows what a player has in a world or group, also if they are away.
+
+- Also: `/worlds inv view`
+- `player` – the name or UUID of a player
+- `place` – a world or group; group= in front means the group
+- `mode` – a game mode
+- `--ender-chest`, `-e` – The ender chest instead of the inventory.
+- Permission: `soulworlds.inventories.view`
+
 ## Beings
 
 Kinds are `monster`, `animal`, `water_animal`, `water_ambient`, `water_underground_creature`, `ambient`, `axolotl` and `misc`, each with the properties [below](#properties-of-kinds-of-beings).
@@ -730,9 +950,27 @@ Operators have all of them, nobody else has any.
 | `soulworlds.core.worldborder` | operators | `/worlds worldborder add`, `/worlds worldborder center`, `/worlds worldborder damage`, `/worlds worldborder get`, `/worlds worldborder set`, `/worlds worldborder warning` |
 | `soulworlds.exempt` | operators | With `.<world>` behind: paying no entry fee |
 | `soulworlds.help` | operators | `/worlds help` |
+| `soulworlds.inventories.adddisabledshares` | operators | `/worlds inventories add-disabled-shares` |
+| `soulworlds.inventories.addshares` | operators | `/worlds inventories add-shares` |
+| `soulworlds.inventories.addworlds` | operators | `/worlds inventories add-worlds` |
+| `soulworlds.inventories.bulkedit` | operators | `/worlds inventories bulkedit playerprofile clear`, `/worlds inventories bulkedit playerprofile clone-world-group`, `/worlds inventories bulkedit playerprofile clone-player`, `/worlds inventories bulkedit playerprofile delete`, `/worlds inventories bulkedit undo` |
 | `soulworlds.inventories.bypass.group` | operators | With `.<group>` behind: keeping what one carries in the worlds of the group, if `inventories.share-handling.enable-bypass-permissions` is on |
 | `soulworlds.inventories.bypass.world` | operators | With `.<world>` behind: the same for one world |
+| `soulworlds.inventories.checkgroupconflict` | operators | `/worlds inventories check-group-conflicts` |
+| `soulworlds.inventories.config` | operators | `/worlds inventories config` |
+| `soulworlds.inventories.creategroup` | operators | `/worlds inventories create-group` |
+| `soulworlds.inventories.deletegroup` | operators | `/worlds inventories delete-group` |
+| `soulworlds.inventories.give` | operators | `/worlds inventories give` |
 | `soulworlds.inventories.importplayerdata` | operators | `/worlds inventories playerdata import` |
+| `soulworlds.inventories.info` | operators | `/worlds inventories info` |
+| `soulworlds.inventories.list` | operators | `/worlds inventories list` |
+| `soulworlds.inventories.reload` | operators | `/worlds inventories reload` |
+| `soulworlds.inventories.removedisabledshares` | operators | `/worlds inventories remove-disabled-shares` |
+| `soulworlds.inventories.removeshares` | operators | `/worlds inventories remove-shares` |
+| `soulworlds.inventories.removeworlds` | operators | `/worlds inventories remove-worlds` |
+| `soulworlds.inventories.toggle` | operators | `/worlds inventories toggle` |
+| `soulworlds.inventories.view` | operators | `/worlds inventories view` |
+| `soulworlds.inventories.view.modify` | operators | `/worlds inventories modify` |
 | `soulworlds.netherportals.link` | operators | `/worlds netherportals link` |
 | `soulworlds.netherportals.show` | operators | `/worlds netherportals list` |
 | `soulworlds.netherportals.unlink` | operators | `/worlds netherportals unlink` |

@@ -18,7 +18,9 @@ use soulkit::command::Sender;
 use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
 use soulkit_server::sdk::nbt::{Compound, Nbt};
-use soulkit_server::sdk::{ErrorCode, OfflinePlayer, Owner as On, Player, Result, Uuid, scheduler};
+use soulkit_server::sdk::{
+    Ctx, ErrorCode, OfflinePlayer, Owner as On, Player, Result, Uuid, scheduler,
+};
 use soulkit_server::trouble;
 use soulworlds_core::carried::{Bringing, Brought, Came, Goods, Import, Record};
 use soulworlds_core::group::{Mode, Owner};
@@ -28,6 +30,7 @@ use soulworlds_core::view::View;
 
 use super::data::{self, Saved};
 use super::data_files::DataFiles;
+use super::reach::Failed;
 use super::stock::{Seen, Stock};
 use super::{Players, lock, now};
 use crate::moving::{REPORT, Report};
@@ -62,6 +65,8 @@ pub struct Pass {
     tally: Mutex<Tally>,
     /// Those whose losses stand in the report: somebody can be read by the login and once more here.
     told: Mutex<HashSet<u128>>,
+    /// Those in the game for whom there was nothing to do.
+    without: Mutex<HashSet<u128>>,
 }
 
 /// What has become of them until now.
@@ -129,6 +134,7 @@ impl Pass {
             asker,
             tally: Mutex::default(),
             told: Mutex::default(),
+            without: Mutex::default(),
         }
     }
 
@@ -138,8 +144,13 @@ impl Pass {
     }
 
     fn person(&self, id: u128) -> Option<&Person> {
-        let at = self.people.binary_search_by_key(&id, |person| person.id);
-        at.ok().map(|at| &self.people[at])
+        self.at(id).map(|at| &self.people[at])
+    }
+
+    fn at(&self, id: u128) -> Option<usize> {
+        self.people
+            .binary_search_by_key(&id, |person| person.id)
+            .ok()
     }
 
     /// Reads the sets of somebody and writes into the report what is lost of them.
@@ -294,27 +305,24 @@ impl Pass {
 impl Players {
     /// Takes over players, or only counts them. `then` runs once all of them are on the disk; if the
     /// server stops before, it never does. From now on logins do it for whoever comes.
-    pub fn pass(&self, pass: Arc<Pass>, then: impl FnOnce() + Send + 'static) {
+    pub fn import(&self, pass: Arc<Pass>, then: impl FnOnce() + Send + 'static) {
         if pass.shown.is_none() {
-            *lock(&self.0.passing) = Some(Arc::clone(&pass));
+            *lock(&self.0.importing) = Some(Arc::clone(&pass));
         }
         // Whoever is in the game needs it at once.
         let here = Player::online().unwrap_or_default();
         let here = here.iter().map(|player| player.uuid().to_u128());
-        let here = here.filter_map(|id| {
-            let at = pass.people.binary_search_by_key(&id, |person| person.id);
-            at.ok()
-        });
+        let here = here.filter_map(|id| pass.at(id));
         let first: Vec<_> = here.collect();
         let left = Left {
             later: first.clone(),
             first,
             ..Left::default()
         };
-        self.go_on(pass, left, 0, Box::new(then));
+        self.next_slice(pass, left, 0, Box::new(then));
     }
 
-    fn go_on(&self, pass: Arc<Pass>, left: Left, ticks: u64, then: Box<dyn FnOnce() + Send>) {
+    fn next_slice(&self, pass: Arc<Pass>, left: Left, ticks: u64, then: Box<dyn FnOnce() + Send>) {
         let me = self.clone();
         let asked = scheduler::run_on(On::Background, ticks, move |_| {
             me.slice(pass, left, then);
@@ -348,10 +356,22 @@ impl Players {
         }
         left.seen = seen;
         if left.next < pass.people.len() {
-            return self.go_on(pass, left, 0, then);
+            return self.next_slice(pass, left, 0, then);
         }
         let import = pass.import;
-        left.written.retain(|id| !is_safe(*id, import));
+        left.written.retain(|id| !lock(&pass.without).contains(id));
+        let mut again = Vec::new();
+        left.written.retain(|id| match standing(*id, import) {
+            Standing::Safe => false,
+            Standing::OnItsWay => true,
+            Standing::Missing => {
+                again.push(*id);
+                false
+            }
+        });
+        for id in again {
+            left.later.extend(pass.at(id));
+        }
         let is_over = left.later.is_empty() && left.written.is_empty();
         // Whoever is in the game is saved only some minutes later.
         if is_over || left.later.is_empty() && left.has_waited && !left.is_told {
@@ -361,11 +381,11 @@ impl Players {
             left.is_told = true;
         }
         if is_over {
-            *lock(&self.0.passing) = None;
+            *lock(&self.0.importing) = None;
             then();
         } else {
             left.has_waited = left.later.is_empty();
-            self.go_on(pass, left, AGAIN, then);
+            self.next_slice(pass, left, AGAIN, then);
         }
     }
 
@@ -398,6 +418,12 @@ impl Players {
         goods: &mut Stock<'_>,
     ) -> Result<Done> {
         let one = OfflinePlayer::of(Uuid::from_u128(person.id));
+        let is_shown = pass.shown.is_some();
+        // Whoever changes it at the same time would lose one of the two.
+        let held = (!is_shown).then(|| self.0.gate.hold(person.id));
+        if matches!(held, Some(None)) {
+            return Ok(Done::Later);
+        }
         let Some(bytes) = one.saved_data()? else {
             // Somebody who is here for the first time has none until they leave.
             pass.fail(person, "moving.players.no-data");
@@ -418,11 +444,27 @@ impl Players {
             // One that was written a moment ago can still be on its way.
             return Ok(Done::Written);
         }
-        let is_shown = pass.shown.is_some();
         if !is_shown && Player::new(one.uuid).position().is_ok() {
             let brought = pass.read(person, &saved, view, goods);
             self.take_over_here(pass, one.uuid, brought)?;
             return Ok(Done::Written);
+        }
+        // What was noted before means what they had before.
+        if !is_shown && record.done() < self.0.newest() {
+            return match self.catch_up_away(one.uuid) {
+                Ok(_) => Ok(Done::Later),
+                Err(why) => {
+                    let why = match why {
+                        Failed::Refused(why) => why,
+                        why => format!("{why:?}"),
+                    };
+                    let line =
+                        Message::new("moving.players.failed").arg(Message::text(&*person.name));
+                    pass.report.add(&[line.arg(Message::text(why))]);
+                    lock(&pass.tally).failed += 1;
+                    Ok(Done::Yes)
+                }
+            };
         }
         let brought = pass.read(person, &saved, view, goods);
         let done = record.bring(&brought, pass.import, &now(view));
@@ -430,7 +472,8 @@ impl Players {
             pass.note(person, &done, view);
             return Ok(Done::Yes);
         }
-        match one.save_data(&data::with_record(&saved, &record).to_bytes()) {
+        let new = Compound::new().with(data::VALUES, data::with_record(&saved, &record));
+        match one.save_data(&new.to_bytes()) {
             Ok(()) => {
                 pass.note(person, &done, view);
                 Ok(Done::Written)
@@ -446,7 +489,7 @@ impl Players {
         let (me, pass) = (self.clone(), Arc::clone(pass));
         scheduler::run_on(On::of_entity(player), 0, move |ctx| {
             me.change(ctx, player, |record, view| {
-                me.bring(&pass, player.to_u128(), record, &brought, view);
+                me.bring_over(&pass, (ctx, player), record, &brought, view)?;
                 // They have it already, so another import would double what they use.
                 record.play();
                 Ok(None)
@@ -456,23 +499,35 @@ impl Players {
         .map(drop)
     }
 
-    fn bring(&self, pass: &Pass, id: u128, record: &mut Record, brought: &Brought, view: &View) {
-        // The login has them already.
-        if record.has_import(pass.import) {
-            return;
+    fn bring_over(
+        &self,
+        pass: &Pass,
+        (ctx, player): (&Ctx<'_>, Uuid),
+        record: &mut Record,
+        brought: &Brought,
+        view: &View,
+    ) -> Result<()> {
+        let id = player.to_u128();
+        // The login has them already. Whoever has to be alive for it gets it when they have left.
+        if record.has_import(pass.import) || !self.catch_up_first(ctx, player, record, view)? {
+            return Ok(());
         }
         let done = record.bring(brought, pass.import, &now(view));
+        if done.came != Came::Yes {
+            lock(&pass.without).insert(id);
+        }
         if let Some(person) = pass.person(id) {
             // The report is a file, which no tick waits for.
             let (me, person) = (self.clone(), person.clone());
-            let Some(pass) = lock(&me.0.passing).clone() else {
-                return;
+            let Some(pass) = lock(&me.0.importing).clone() else {
+                return Ok(());
             };
             let asked = scheduler::run_async(move || pass.note(&person, &done, &me.view()));
             if let Err(why) = asked {
                 trouble::note("the report of an import", &why);
             }
         }
+        Ok(())
     }
 
     /// Reads for somebody who logs in what an import that is on its way has for them, on the login's own
@@ -483,7 +538,7 @@ impl Players {
         saved: &Compound,
         record: &mut Record,
     ) -> Option<Brought> {
-        let pass = lock(&self.0.passing).clone()?;
+        let pass = lock(&self.0.importing).clone()?;
         let person = pass.person(player.to_u128())?;
         if record.has_import(pass.import) {
             return None;
@@ -501,23 +556,38 @@ impl Players {
     /// Gives somebody who has joined what their login has read.
     pub(super) fn bring_import(
         &self,
-        player: Uuid,
+        (ctx, player): (&Ctx<'_>, Uuid),
         record: &mut Record,
         brought: &Brought,
         view: &View,
-    ) {
-        let pass = lock(&self.0.passing).clone();
-        if let Some(pass) = pass {
-            self.bring(&pass, player.to_u128(), record, brought, view);
-        }
+    ) -> Result<()> {
+        let pass = lock(&self.0.importing).clone();
+        pass.map_or(Ok(()), |pass| {
+            self.bring_over(&pass, (ctx, player), record, brought, view)
+        })
     }
 }
 
-/// Whether what an import has done for somebody survives a crash.
-fn is_safe(id: u128, import: Import) -> bool {
+/// How far an import is with somebody.
+enum Standing {
+    /// It survives a crash.
+    Safe,
+    /// The server still has to write it.
+    OnItsWay,
+    /// They have left without it.
+    Missing,
+}
+
+fn standing(id: u128, import: Import) -> Standing {
     let one = OfflinePlayer::of(Uuid::from_u128(id));
     let saved = one.saved_data().ok().flatten();
     let saved = saved.and_then(|data| Compound::from_bytes(&data).ok());
     let has_it = saved.is_some_and(|saved| data::saved_record(&saved).has_import(import));
-    has_it && one.data_on_disk().unwrap_or(false)
+    if has_it && one.data_on_disk().unwrap_or(false) {
+        Standing::Safe
+    } else if has_it || Player::new(one.uuid).position().is_ok() {
+        Standing::OnItsWay
+    } else {
+        Standing::Missing
+    }
 }

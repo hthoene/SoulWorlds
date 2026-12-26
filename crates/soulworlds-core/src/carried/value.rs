@@ -299,6 +299,34 @@ pub(super) fn stored(bytes: &[u8]) -> Vec<Stored> {
     stored.collect()
 }
 
+/// What of the items in `now` is not in `then`, each as items are stored. What cannot be read counts as
+/// new, so that nothing is lost.
+pub(super) fn more(now: &[&[u8]], then: &[&[u8]]) -> Vec<Vec<u8>> {
+    let mut known: Vec<_> = then.iter().flat_map(|bytes| stored(bytes)).collect();
+    let mut all = Vec::new();
+    for bytes in now {
+        let Ok((version, mut items)) = read_forms(bytes) else {
+            all.push(bytes.to_vec());
+            continue;
+        };
+        for (_, count, form) in &mut items {
+            let same = known
+                .iter_mut()
+                .filter(|own| own.version == version && own.form == *form);
+            for own in same {
+                let both = own.count.min(*count);
+                own.count -= both;
+                *count -= both;
+            }
+        }
+        items.retain(|(_, count, _)| *count > 0);
+        if !items.is_empty() {
+            all.push(pack_forms(version, &items));
+        }
+    }
+    all
+}
+
 /// No inventory has nearly as many.
 fn count_of(count: usize) -> [u8; 2] {
     u16::try_from(count).unwrap_or(u16::MAX).to_le_bytes()

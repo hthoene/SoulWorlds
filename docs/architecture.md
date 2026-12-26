@@ -371,9 +371,10 @@ version 1, then fields of [number, length, bytes]:
              modes are separate
   6 set      owner and game mode, then shares by number, each packed; once for each set
   7 last     where the player was last in a world or group that remembers it; once for each
-later, each with a number of its own (SW14):
-  done       number of the last change for everybody that was applied (7.5)
-  before     what such a change replaced, for 24 hours
+  8 done     number of the last change for many players that was applied (7.5)
+  9 before   what such a change replaced, for 24 hours; once for each
+ 11 owed     items on their way to another player: number, player, slot, items; once for each (7.7)
+ 12 got      the last 1,024 numbers of items that have come
 ```
 
 - **Fields a version does not know stay as they are,** and so do bytes behind what it knows of one. Only what breaks that needs version 2.
@@ -401,9 +402,9 @@ No other plugin, tick or save can come between 1 and 4: all of it is one callbac
 
 ### 7.3 On joining
 
-1. **On the login's own thread** (`PLAYER_PRE_LOGIN`, may wait): the saved data are read; the record says which world is meant by `at`. If it is another one than the world of this name today, or not loaded, 8.3 decides about the place. A pending import or change for everybody is applied here as well.
+1. **On the login's own thread** (`PLAYER_PRE_LOGIN`, may wait): the saved data are read; the record says which world is meant by `at`. If it is another one than the world of this name today, or not loaded, 8.3 decides about the place. It waits, at most ten seconds, while somebody changes these data from outside (7.7).
 2. **`PLAYER_SPAWN_LOCATION`** gets the place found. Without one the server's own choice stays.
-3. **On arrival** `wears` is compared with what this world wants; if it differs, 7.2 runs. The world a player stands in is never taken as proof of what they carry.
+3. **On arrival** changes for everybody are applied that the player has not had yet (7.5), on their owner. Then `wears` is compared with what this world wants; if it differs, 7.2 runs. The world a player stands in is never taken as proof of what they carry.
 
 ### 7.4 Beds
 
@@ -419,9 +420,12 @@ The server keeps one respawn point per player: world by name, place. We keep who
 
 ### 7.5 Changes for everybody
 
-`bulkedit … @all`, a world that leaves a group, and the import are not done for 50,000 players at once. They get a number and are noted in `inventories/changes.toml`. Each player's record says up to which number it is done; the rest is applied at the next login, on the login's thread, or at once for players in the game, spread over ticks.
+`bulkedit … @all`, a world that leaves a group, and the import are not done for 50,000 players at once. They get a number and are noted in `inventories/changes.toml`. Each player's record says up to which number it is done; the rest is applied when they join, before anything else happens to what they carry, or at once for players in the game, ten at a time. On their owner and not on the login's thread, because only there it is one step with the server's own data; one number is compared if there is nothing to do.
 
 - **Undo** within 24 hours marks the number as taken back: who has not been here has nothing to undo, for others `before` is put back.
+- **Players named in the command** are changed at once, also those who are away (7.7). The change is written down first, and marked as done only when the last record is on the disk. Until then the next start does it once more, which changes nothing for whoever has it.
+- **A world that leaves a group** gets a copy, noted before the group changes. `bulkedit undo` does not offer such a copy: it belongs to the group.
+- **A set of one game mode that is emptied** keeps an empty entry for each share, if there is a set from before game modes had their own. Else that one would be taken for it.
 - **A note has no end,** because somebody may come back after years. A later one replaces an earlier one it makes meaningless (a set emptied twice); each takes about 100 bytes.
 
 ### 7.6 Crash and size
@@ -438,6 +442,25 @@ The server keeps one respawn point per player: world by name, place. We keep who
 - **Beside the tick:** the sets of somebody who logs in are unpacked on the login's thread, and what they join with is written down on another one, so that the first change is as fast as the others.
 - **In memory [counted]:** at most 640 entries for a player, and 30,000 for all together, of about a million handles the server gives a plugin. Plain items need none.
 - 20 sets make a save 0.1 ms longer at most **[M3]**. `save_live` waits for the disk, up to 390 ms, so nothing in a tick calls it.
+
+### 7.7 From outside
+
+`plugin/players/reach` does something with the sets of a player, wherever they are: on their owner if they are in the game, else beside the tick with `saved_data` and `save_data`. Between reading and writing nobody can join, because a login waits (7.3), and the server refuses saved data for somebody who is in the game. Who joins or leaves on the way is asked for again.
+
+The core sees both as a `Body` (7.2); `plugin/players/saved` is the one of the saved data. Everything is made in memory and handed over in one call.
+
+**An item that goes from one player to another** is in the record of one of the two at each moment:
+
+```mermaid
+flowchart LR
+    out["giver: item out, owed under a number"] --> disk1["on the disk"]
+    disk1 --> in["taker: item in, number noted"] --> disk2["on the disk"]
+    disk2 --> over["giver: owes nothing"]
+```
+
+- Between two who are in the game nothing has to wait for the disk: the server saves both in one go.
+- Whatever is cut off is done again, and the number says whether it was done already. `inventories/on-the-way.txt` names who may owe something, so that it goes on after a crash.
+- At most 500 items are on their way at a time.
 
 ---
 
@@ -759,7 +782,7 @@ Each package is finished by one developer, with its tests, texts, suggestions, r
 | Package | Goal | Files | Needs |
 |---|---|---|---|
 | **SW13** Inventories: the change | groups, shares, sets, the change of 7.2, game modes, last location, damaged data, crash loop. **Done on 2026-12-25**, section 16.9 | `core/{group,carried}`, `plugin/players` | SW10 |
-| **SW14** Inventories: commands | groups, toggle, conflicts, `view`, `modify`, `give`, `bulkedit` with undo, changes for everybody | `commands/inventory`, `core/carried/changes` | types of SW13 |
+| **SW14** Inventories: commands | groups, toggle, conflicts, `view`, `modify`, `give`, `bulkedit` with undo, changes for everybody. **Done on 2026-12-26**, section 16.12 | `commands/inventory`, `core/carried/changes` | types of SW13 |
 | **SW15** Worlds that come and go | `unload-empty-after`, `load-on-visit`, `most-loaded`, waiting while joining, `usage`. **Done on 2026-12-25**, section 16.10 | `plugin/rest`, `commands/admin` | SW7, SW10 |
 | **SW16** Moving over 1 | worlds, anchors, settings, portals, links, groups, report, `--dry-run` | `core/import` | SW4, SW11, SW12; types of SW13 |
 | **SW17** Moving over 2 | players of the original, `playerdata import` | `core/import/players`, `plugin/players/import` | SW13, SW16 |
@@ -1133,7 +1156,23 @@ On `e7ca334e7`, with players of our own who move, die and click (`scripts/trial_
 
 - Not tried: killing the server between the end of an operation and its event. The event is told at the next start, perhaps twice, and the tests of SoulGuard and SoulPlots do each step twice.
 
-### 16.12 Still open
+### 16.12 SW14: commands for inventories
+
+`scripts/trial_works.py carried-menu carried-play carried-many carried-regroup` tries, on 2026-12-26 with Soulshale `dev` at `e7ca334e7`. All items of all players are counted before and after, worn, put away and on their way.
+
+| Tried | Result |
+|---|---|
+| Taking out and putting in for a player who plays, who is in another world, who is away; the ender chest; two who click the same slot | everything is there once; who only looks takes nothing |
+| Two who edit at random while the owner goes, joins and leaves, with the server killed in every second round, eight rounds | everything is there once |
+| 25 players, 24 of them away, emptied and taken back; the server killed 0 to 0.12 s after each of the two, eight times | both go on at the next start, everything is there once |
+| `@all`: at once for those who are here, for others when they come; undo after a restart | as it should be |
+| Groups made, changed and deleted with somebody in the world and somebody away | a world that leaves begins with a copy, also for whoever was away |
+
+- **The kill found a mistake:** a change was marked as done while the records still waited for the disk. It is marked only afterwards now.
+- **Time:** 25 players take 0.1 to 0.6 s beside the tick. The change of 7.2 costs what it did: at least 0.026 ms for ordinary and 0.064 ms for decorated items both ways, under a load of 90, against 0.022 and 0.066 under one of 17 to 30.
+- Not tried: thousands of players in the game at a change for everybody, the WASM build on a server, items of other plugins, a loss of power.
+
+### 16.13 Still open
 
 | Assumption | Matters for | Confirmed by |
 |---|---|---|
