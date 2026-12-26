@@ -3,6 +3,8 @@
 use std::fmt::Write as _;
 
 use soulkit::testing::Reference;
+use soulworlds_core::group::{Share, Shares};
+use soulworlds_core::outside::Placeholder;
 use soulworlds_core::portal::Rules;
 use soulworlds_core::settings::Settings;
 use soulworlds_core::world::property::{self, Property, Spawn};
@@ -50,7 +52,7 @@ const BEINGS: &str = "Kinds are `monster`, `animal`, `water_animal`, `water_ambi
 `water_underground_creature`, `ambient`, `axolotl` and `misc`, each with the properties [below](#properties-of-kinds-of-beings).";
 
 const INVENTORIES: &str = "\
-What a group shares is the same in all its worlds; everything else each world has for itself.
+What a group [shares](#shares) is the same in all its worlds; everything else each world has for itself.
 `bulkedit` asks first. It reaches players who are away as well, at their next visit, and
 `bulkedit undo` takes it back for 24 hours, also after a restart. `modify` takes items out and puts
 some in while the player goes on playing, and no item is there twice or lost.";
@@ -64,8 +66,9 @@ const MOVING: &str = "\
 `plugins/soulworlds/import-report.txt`.";
 
 const ABOUT: &str = "\
-Every command, permission and setting of SoulWorlds. How they work together is in the
-[specification](specification.md), also what is still to come.
+Every command, permission, placeholder and setting of SoulWorlds. How to use them is in the pages
+[for server operators](for-operators.md) and [for developers](for-developers.md), all rules and what is
+still to come in the [specification](specification.md).
 
 `<name>` has to be typed, `[name]` can be left out.";
 
@@ -104,7 +107,7 @@ const EXTRA: &[(&str, &str)] = &[
     ),
     (
         "soulworlds.core.spawn.self",
-        "`/worlds spawn`, with finer permissions also `.<world>`",
+        "with finer permissions also `.<world>`",
     ),
     ("soulworlds.core.spawn.other", "The same for others"),
     ("soulworlds.teleport.self", FINER),
@@ -169,9 +172,50 @@ A destination is one of these:
 - `pl:Kim`: to a player
 - `ca:arena:10,64,-3:-45:90:2`: there, and thrown with this pitch, yaw and speed
 - `r:Kim`, `r:@self`: where somebody respawns
-- `p:exit`, `p:exit:n`: the middle of a portal, perhaps with the direction to look";
+- `p:exit`, `p:exit:n`: the middle of a portal, perhaps with the direction to look
+- `ll:arena`: where the player was last in this world, once the share `last_location` is switched on";
+
+const SHARES: &str = "\
+What belongs to a player, for `/worlds inventories` and `groups.toml`. A minus takes something out of
+what stands before it: `all,-experience`. `last_location` does nothing until
+`/worlds inventories toggle last_location` switches it on.";
+
+/// Names that stand for several shares.
+const BUNDLES: [&str; 7] = [
+    "all",
+    "stats",
+    "inventory",
+    "health",
+    "air",
+    "hunger",
+    "experience",
+];
+
+const PLACEHOLDERS: &str = "\
+What other plugins can write into their texts, such as those for chat, tab list or scoreboard. They are
+about the world the player is in; with `_` and a name behind it about that world or group:
+`%soulworlds_playercount_arena%`. Each is there under the name it has in Multiverse as well, with
+`multiverse-core_` in front, and with `multiverse-inventories_` for those of groups.
+`api.placeholders` switches all of them off.";
 
 const SETTINGS: &str = "They are in `plugins/soulworlds/config.toml`.";
+
+/// What each bundle holds, then the shares that are in none but `all`.
+fn shares() -> impl Iterator<Item = [String; 2]> {
+    let named = |name: &str| Shares::read([name]).unwrap();
+    let stats = named("stats") | named("inventory");
+    let bundles = BUNDLES.into_iter().map(move |name| {
+        let held = Share::all().filter(|share| named(name).has(*share));
+        let held = held.map(|share| format!("`{}`", share.name()));
+        let held = match name {
+            "all" => "everything".to_owned(),
+            _ => held.collect::<Vec<_>>().join(", "),
+        };
+        [format!("`{name}`"), held]
+    });
+    let single = Share::all().filter(move |share| !stats.has(*share));
+    bundles.chain(single.map(|share| [format!("`{}`", share.name()), "itself".to_owned()]))
+}
 
 /// A table of all properties, in the order of `/worlds info`.
 fn properties() -> String {
@@ -242,6 +286,12 @@ fn the_reference_is_up_to_date() {
     page.section("Properties of worlds", &properties());
     page.section("Properties of kinds of beings", &spawning());
     page.section("Properties of portals", &portals());
+    page.section("Shares", SHARES);
+    page.table(["Name", "What it holds"], shares());
+    page.section("Placeholders", PLACEHOLDERS);
+    let rows = Placeholder::ALL.iter();
+    let rows = rows.map(|one| [format!("`%soulworlds_{}%`", one.name), one.about.to_owned()]);
+    page.table(["Placeholder", "Value"], rows);
     page.section("Permissions", PERMISSIONS);
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     page.permissions(COMMANDS, EXTRA, "soulworlds", format!("{root}/crates"));
