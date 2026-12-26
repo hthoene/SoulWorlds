@@ -1,5 +1,7 @@
 //! The spawn of a new world, moved to where one can stand.
 
+use std::collections::HashMap;
+use std::fmt;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -23,10 +25,74 @@ const WIDEST: Search = Search {
     footing: Footing::Safe,
 };
 
+/// Called once the spawn of a world stays where it is.
+type Then = Box<dyn FnOnce() + Send>;
+
+/// The worlds whose spawn is being looked at, and who waits for that. Clones share them.
+#[derive(Clone, Default)]
+pub struct Looks(Arc<Mutex<HashMap<Key, Look>>>);
+
+#[derive(Default)]
+struct Look {
+    /// A world made anew right after it was made is looked at twice.
+    running: usize,
+    waiting: Vec<Then>,
+}
+
+/// One look, until it is dropped: so it ends as well when the server lets go of what it was asked,
+/// because the world goes.
+struct Looking {
+    looks: Looks,
+    key: Key,
+}
+
+impl fmt::Debug for Looks {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_set().entries(lock(&self.0).keys()).finish()
+    }
+}
+
+impl Looks {
+    fn begin(&self, key: &Key) -> Looking {
+        lock(&self.0).entry(key.clone()).or_default().running += 1;
+        Looking {
+            looks: self.clone(),
+            key: key.clone(),
+        }
+    }
+
+    /// Calls back once the spawn of a world stays where it is, mostly at once.
+    pub fn wait(&self, key: &Key, then: impl FnOnce() + Send + 'static) {
+        if let Some(look) = lock(&self.0).get_mut(key) {
+            look.waiting.push(Box::new(then));
+            return;
+        }
+        then();
+    }
+}
+
+impl Drop for Looking {
+    fn drop(&mut self) {
+        let mut all = lock(&self.looks.0);
+        let Some(look) = all.get_mut(&self.key) else {
+            return;
+        };
+        look.running -= 1;
+        if look.running > 0 {
+            return;
+        }
+        let over = all.remove(&self.key);
+        drop(all);
+        for then in over.into_iter().flat_map(|look| look.waiting) {
+            then();
+        }
+    }
+}
+
 /// Moves the spawn of an open world to the nearest safe place, unless it is safe or the world wants
-/// it left alone. Nothing waits for it: chunks are loaded beside the tick, and those around only if
-/// the spawn is not safe.
-pub fn adjust(view: &View, key: &Key) {
+/// it left alone. Only journeys wait for it: chunks are loaded beside the tick, and those around only
+/// if the spawn is not safe.
+pub fn adjust(looks: &Looks, view: &View, key: &Key) {
     let Some(known) = view.get(key) else {
         return;
     };
@@ -35,7 +101,7 @@ pub fn adjust(view: &View, key: &Key) {
     }
     let is_open_above = known.entry.environment != Environment::Nether;
     let asked = opened::find(key).and_then(|world| match world {
-        Some(world) => look(world, is_open_above),
+        Some(world) => look(world, is_open_above, looks.begin(key)),
         None => Ok(()),
     });
     if let Err(why) = asked {
@@ -43,7 +109,7 @@ pub fn adjust(view: &View, key: &Key) {
     }
 }
 
-fn look(world: World, is_open_above: bool) -> Result<()> {
+fn look(world: World, is_open_above: bool, looking: Looking) -> Result<()> {
     // Only the world itself knows its spawn.
     scheduler::run_on(Owner::World(world.0), 0, move |ctx| {
         let spawn = ctx.world(world.0).spawn_point()?;
@@ -60,7 +126,7 @@ fn look(world: World, is_open_above: bool) -> Result<()> {
             if find(&Land::new(ctx, world), wish(at, true), here).is_some() {
                 return Ok(());
             }
-            search(world, spawn, at, is_open_above)
+            search(world, spawn, at, is_open_above, looking)
         })
     })?;
     Ok(())
@@ -87,15 +153,24 @@ fn wish(at: BlockPos, has_height: bool) -> Wish {
 }
 
 /// Once all chunks around are there.
-fn search(world: World, spawn: Location, at: BlockPos, is_open_above: bool) -> Result<()> {
+fn search(
+    world: World,
+    spawn: Location,
+    at: BlockPos,
+    is_open_above: bool,
+    looking: Looking,
+) -> Result<()> {
+    let looking = Arc::new(looking);
     let left = Arc::new(AtomicUsize::new(AROUND.len() * AROUND.len()));
     let holds = Arc::new(Mutex::new(Vec::new()));
     for [x, z] in AROUND.into_iter().flat_map(|x| AROUND.map(|z| [x, z])) {
         let (left, held) = (Arc::clone(&left), Arc::clone(&holds));
+        let looking = Arc::clone(&looking);
         let hold = world.hold_chunk((at.x >> 4) + x, (at.z >> 4) + z, true, move |ctx| {
             if left.fetch_sub(1, Ordering::AcqRel) == 1 {
                 let moved = put(ctx, world, spawn, at, is_open_above);
                 lock(&held).clear();
+                drop(looking);
                 return moved;
             }
             Ok(())

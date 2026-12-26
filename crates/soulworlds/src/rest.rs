@@ -158,6 +158,11 @@ impl Rests {
         self.look_soon();
     }
 
+    /// Calls back once the spawn of an open world stays where it is, mostly at once.
+    pub fn await_spawn(&self, key: &Key, then: impl FnOnce() + Send + 'static) {
+        self.0.works.looks().wait(key, then);
+    }
+
     /// Keeps a world until this is dropped.
     pub fn hold(&self, key: Key) -> Hold {
         self.hold_until(key, None)

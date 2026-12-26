@@ -1258,7 +1258,7 @@ On 2026-12-26 with Soulshale `dev` at `e7ca334e7`, on a shared machine whose loa
 | **T3** | 5 GB in 28.6 s: time met. The longest tick of a second is 7.6 ms in the median, 4.0 without; the second in which the copy opens had one of 46 ms, and one of 170 ms came while it was copied, 63 without: **not shown** |
 | **T7** | A single change among other work 0.05 to 0.11 ms, a change alone 0.20 to 0.36 ms with 0.06 to 0.17 at least: as before, a single one with cold caches is missed |
 
-- **What it found, put right:** `adjust-spawn` was a property without effect. A world whose spawn lies in deep powder snow let nobody arrive, and T2 waited in vain. `works/ground.rs` moves it now, the trial is `spawn`. Whoever sets out in the moment between "is ready" and that still reads that there is no safe place.
+- **What it found, put right:** `adjust-spawn` was a property without effect. A world whose spawn lies in deep powder snow let nobody arrive, and T2 waited in vain. `works/ground.rs` moves it now, the trial is `spawn`. A journey to the spawn waits for it, no longer than `teleport.wait-at-most`.
 - T2, T3 and T7 on a quiet machine are still to be done.
 
 ### 16.15 Pages in a browser
