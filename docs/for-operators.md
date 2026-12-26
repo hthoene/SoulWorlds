@@ -208,7 +208,7 @@ All of them work without each other. If they are there, what belongs to a world 
 | Here | Regions of SoulGuard | Plots of SoulPlots | History of SoulEdit |
 |---|---|---|---|
 | `delete` | put aside | put aside | does not come into a new world |
-| `restore`, also under another name | back | back | back |
+| `restore`, also under another name | back | back | back under the former name; under another one it begins with none |
 | `clone` | copied | copied | the copy begins with none |
 | `restore … exchange` | each world has its own | each world has its own | each state has its own |
 | `regen` | stay | refused while a plot has an owner | begins anew |
