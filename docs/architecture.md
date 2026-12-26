@@ -1284,7 +1284,17 @@ On 2026-12-26 at `9f2a647da`, on a branch with the SDK `d18f2a9cf`:
 
 **Found and put right:** nobody but the console could make a portal on the page, because the command also notes whose it is; and a group could not be made, because a panel asks for the name alone. It begins with the world of its name now.
 
-Not tried: many sessions at once.
+**Reading takes nothing from the tick but processor time.** On beta.40 with the release package, 1,000 portals, 100 known and 8 loaded worlds, asked as SoulPanel asks; six rounds of 5 seconds each at a load of 60 to 110, medians:
+
+| Meanwhile | Tick, mean | Tick, P95 | 13 requests: all pages, tables of 100 rows, two searches, a portal and a world |
+|---|---|---|---|
+| nothing | 2.9 ms | 6.6 ms | |
+| 1 session without a pause | 4.0 ms | 9.2 ms | 18 ms |
+| 20 sessions, half a second apart | 3.6 ms | 8.2 ms | 46 ms |
+| 20 sessions without a pause | 4.0 ms | 9.3 ms | 72 ms |
+| 20 threads that only count, without SoulWorlds | 4.6 ms | 12.8 ms | |
+
+Tables and objects are not even answered on a tick: `busy`. The counting threads cost the tick as much, so it waits for a processor and not for the pages.
 
 ### 16.16 Still open
 
