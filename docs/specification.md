@@ -114,7 +114,7 @@ The original's commands begin with `mv`, short for its name. Ours are not named 
 
 ### 2.6 Messages
 
-- All texts are ours, in language files, English by default, the client's language where a file exists (`messaging.per-player-locale`, `messaging.default-locale`). A changed text counts after `/worlds reload`; the original needs a restart [L].
+- All texts are ours, in language files, English by default, the client's language where a file exists (here `messages.default-language` for everybody else). A changed text counts after `/worlds reload`; the original needs a restart [L].
 - Messages follow the [chat design](https://github.com/hthoene/SoulKit/blob/main/docs/chat-design.md) of our plugins, not the colours of the original: the name in front, grey text, white values, gold for what can be clicked or typed, red refusals. The kind of a world stands as a word in its line, not as a colour. Sections `messages` and `colors` of the settings change name and colours.
 - **Long work reports itself:** at once that it has begun, every few seconds how far it is if it takes longer than five seconds, and its end with the time it took. If the player has gone, the end is on the console.
 - Colour codes in texts of operators (aliases, portal messages) are `&a` as in the original and hexadecimal `&#rrggbb`.
@@ -903,7 +903,7 @@ After the rules all our plugins share: list and data of worlds, properties, crea
 
 ### 18.1 Operations
 
-"In the tick" is what has to run there because it changes what the server's threads share. The goal is SoulWorlds and the server together. "Today" is what Soulshale's development version of 2026-12-25 does, planned as beta.40; read in its code and documentation. Creating, loading and unloading were measured on that day; the figures are in section 16 of the architecture plan.
+"In the tick" is what has to run there because it changes what the server's threads share. The goal is SoulWorlds and the server together. "Today" is what Soulshale's development version of 2026-12-25 does, released as beta.40; read in its code and documentation. Creating, loading and unloading were measured on that day; the figures are in section 16 of the architecture plan.
 
 | Operation | Beside the tick | In the tick | Goal per tick | Soulshale today |
 |---|---|---|---|---|

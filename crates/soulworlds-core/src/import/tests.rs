@@ -90,7 +90,7 @@ pub(crate) fn files(name: &str) -> PathBuf {
             "Multiverse-Core/config.yml",
             "world: {enforce-access: true, world-name-format: {nether: 'n_%overworld%', end: '%overworld%_the_end'}}\n\
              portal: {use-custom-portal-search: true}\nevent-priority: {player-portal: high}\n\
-             misc: {silent-start: true}\nversion: 5.3\n",
+             misc: {silent-start: true}\nmessaging: {default-locale: de, per-player-locale: true}\nversion: 5.3\n",
         ),
         ("Multiverse-Portals/portals.yml", PORTALS),
         (
@@ -301,6 +301,7 @@ fn settings_come_over_from_every_part() {
     assert!(
         settings.world.enforce_access && settings.netherportals.portal.use_custom_portal_search
     );
+    assert_eq!(settings.messages.default_language, "de");
     assert!(!settings.netherportals.bounceback);
     assert_eq!(
         settings.portals.portal_creation.wand_material,
@@ -315,7 +316,7 @@ fn settings_come_over_from_every_part() {
     for (line, part) in told.iter().zip(expected) {
         assert!(line.contains(part), "{told:#?}");
     }
-    assert_eq!(changed(&Settings::default(), &settings).len(), 6);
+    assert_eq!(changed(&Settings::default(), &settings).len(), 7);
 
     let mut own = Settings::default();
     own.portals.portal_creation.wand_material = "minecraft:bone".into();

@@ -1,6 +1,6 @@
 # SoulWorlds: architecture plan
 
-Basis: the [behaviour specification](specification.md) ("the specification") with the original as observed in its section 21.2, SoulKit's [design](https://github.com/hthoene/SoulKit/blob/main/docs/architecture.md), and the plans of [SoulPlots](https://github.com/hthoene/SoulPlots/blob/main/docs/architecture.md) and [SoulGuard](https://github.com/hthoene/SoulGuard/blob/main/docs/architecture.md). State: 2026-12-25; SoulKit 0.5.1; Soulshale `dev` at `37cba522a`, and at `5d8c6cfdf` for creating, unloading and deleting worlds and for joining. The plan counts on Soulshale 0.1.0-beta.40, which will hold the latter; 15.6 says what runs on beta.39. Soulshale's code and documentation were read. What package SW2 had to answer was tried on `dev` at `55dbc7e9d` with a throwaway plugin (branch `trial-of-worlds`); section 16 has the results. Creating, loading and unloading were tried again the same day at `fae5b6ce0`, after Soulshale had changed them. Of the plan itself SW1 has been built, the foundation. Where a figure was measured, the text says so.
+Basis: the [behaviour specification](specification.md) ("the specification") with the original as observed in its section 21.2, SoulKit's [design](https://github.com/hthoene/SoulKit/blob/main/docs/architecture.md), and the plans of [SoulPlots](https://github.com/hthoene/SoulPlots/blob/main/docs/architecture.md) and [SoulGuard](https://github.com/hthoene/SoulGuard/blob/main/docs/architecture.md). State: 2026-12-25; SoulKit 0.5.1; Soulshale `dev` at `37cba522a`, and at `5d8c6cfdf` for creating, unloading and deleting worlds and for joining. SoulWorlds needs Soulshale 0.1.0-beta.40, which holds the latter; 15.6 says what of it beta.39 lacks. Soulshale's code and documentation were read. What package SW2 had to answer was tried on `dev` at `55dbc7e9d` with a throwaway plugin (branch `trial-of-worlds`); section 16 has the results. Creating, loading and unloading were tried again the same day at `fae5b6ce0`, after Soulshale had changed them. Of the plan itself SW1 has been built, the foundation. Where a figure was measured, the text says so.
 
 **Marks**
 
@@ -796,7 +796,7 @@ Each package is finished by one developer, with its tests, texts, suggestions, r
 | **SW17** Moving over 2 | players of the original, `playerdata import`. **Done on 2026-12-26**, section 16.13 | `core/import/players`, `plugin/players/import` | SW13, SW16 |
 | **SW18** Other plugins 1 | placeholders, events of 12.3, the extension `worlds`. **Done on 2026-12-25**, section 16.11 | `core/outside`, `plugin/offer`, `api` | SW8, SW7 |
 | **SW19** Measurements and server tests | T1 to T12, the loop of T12 over all operations, several of our plugins on one server. **Done on 2026-12-26**, section 16.14 | `scripts/` | M1; grows with each package |
-| **SW20** Documentation and release | README, reference, moving over, for operators, `scripts/release.sh`. **Done on 2026-12-26** but for what waits for beta.40: measuring again, the server it names, publishing | `docs/`, `package/` | all |
+| **SW20** Documentation and release | README, reference, moving over, for operators, `scripts/release.sh`. **Done on 2026-12-26** but for publishing | `docs/`, `package/` | all |
 
 **M3:** first release, native.
 
@@ -842,7 +842,7 @@ flowchart LR
 | **beta.40** | **SW5:** `World::find` tells when a world has gone, events tell what failed and why; creating, loading and unloading without holding up the server (16.2). On beta.39 it finds unloaded worlds as well. **SW8:** `World::delete`, another environment under an old name. **SW10:** `not_loaded` when joining. **SW15:** worlds that come and go by themselves without holding up the server |
 | nothing new themselves, but they follow M1 and with it SW5 | SW9, SW11 to SW14, SW16 to SW20 |
 
-The repository names the SDK of beta.39 until SW5 lands. If beta.40 is not out by then, SW5 is written and tried against a build of `dev` and lands with the release; M1 waits for it.
+This branch names the SDK `9cda56bad` of `dev` after beta.40; beta.40 and older refuse the plugin.
 
 ### 15.7 Four developers at once
 

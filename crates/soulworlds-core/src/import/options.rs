@@ -38,6 +38,7 @@ const CORE: Names = Names {
             "netherportals.portal.custom-portal-search-radius",
         ),
         ("messaging.register-papi-hook", "api.placeholders"),
+        ("messaging.default-locale", "messages.default-language"),
     ],
     others: &[
         (
@@ -59,8 +60,7 @@ const CORE: Names = Names {
             "false",
             LATER,
         ),
-        ("messaging.default-locale", "en", LATER),
-        ("messaging.per-player-locale", "true", LATER),
+        ("messaging.per-player-locale", "true", ALWAYS),
         ("command.show-legacy-aliases", "false", ALWAYS),
         ("event-priority.player-portal", "high", ORDER),
         ("event-priority.player-respawn", "low", ORDER),
@@ -79,7 +79,7 @@ const CORE: Names = Names {
         ("misc.silent-start", "false", ALWAYS),
         ("misc.show-donation-message", "true", ALWAYS),
     ],
-    defaults: &[],
+    defaults: &[("messages.default-language", "en")],
     silent: &["version"],
     only_main: &[],
 };
