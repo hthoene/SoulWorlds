@@ -717,6 +717,14 @@ impl Run {
         if let (Some(order), Some(ending)) = (&self.order, &self.ending) {
             around.server.note_end(order, ending)?;
         }
+        // One that was cut off right after its folder was made counts as nothing, and nobody would look
+        // there again.
+        for spot in self.operation.spots() {
+            if matches!(spot, Spot::Copy(_)) {
+                // It stays if something is in it.
+                let _ = around.disk.remove_folder(&around.places.spot(&spot));
+            }
+        }
         intent::strike(around.disk, around.places, self.number)
     }
 
