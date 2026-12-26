@@ -11,6 +11,7 @@ import os
 import re
 import statistics
 import sys
+import threading
 import time
 
 from trial_kept import Kept
@@ -24,13 +25,29 @@ def main():
     trial = Kept(Worlds, "files")
     server, took = trial.server, {}
 
+    def longest():
+        """Since it was asked last."""
+        line = server.ask("worldstrial ticks", "longest tick")
+        return float(re.search(r"longest tick ([\d.]+) ms", line)[1])
+
     def one(what, work):
-        server.ask("worldstrial ticks", "longest tick")
-        began = time.monotonic()
+        """The longest tick of each second, for a longer time has a longer one by chance alone."""
+        longest()
+        began, over, each = time.monotonic(), threading.Event(), []
+
+        def look():
+            while not over.wait(1):
+                each.append(longest())
+
+        looks = threading.Thread(target=look)
+        looks.start()
         work()
         seconds = time.monotonic() - began
-        ms = re.search(r"longest tick ([\d.]+) ms", server.ask("worldstrial ticks", "longest tick"))
-        took.setdefault(what, []).append((seconds, float(ms[1])))
+        over.set()
+        looks.join()
+        each.append(longest())
+        took.setdefault(what, []).append((seconds, each))
+        return seconds
 
     def purge(line, pattern):
         server.do(line, pattern, 60)
@@ -44,8 +61,8 @@ def main():
         for number in range(megabytes * (1 << 20) // PIECE):
             (region / f"r.{1000 + number}.1000.mca").write_bytes(os.urandom(PIECE))
         for number in range(rounds):
-            one("nothing", lambda: time.sleep(3))
-            one("clone", lambda: server.do(f"clone big copy{number}", f"copy{number} is there", 300))
+            seconds = one("clone", lambda: server.do(f"clone big copy{number}", f"copy{number} is there", 300))
+            one("nothing", lambda: time.sleep(seconds))
             one("regenerate", lambda: server.do(f"regen copy{number}", f"copy{number} is new", 60))
             one("exchange", lambda: server.do(f"restore copy{number} exchange", f"copy{number} is back", 60))
             trial.do(f"purge-deleted copy{number}", "is gone for good")
@@ -61,7 +78,12 @@ def main():
     print(f"{megabytes} MB, load {os.getloadavg()[0]:.0f} on {os.cpu_count()} processors, {rounds} rounds")
     for what, both in took.items():
         seconds, ticks = zip(*both, strict=True)
-        print(f"{what:10} {statistics.median(seconds):6.2f} s, tick: median {statistics.median(ticks):6.2f} ms, longest {max(ticks):6.2f} ms")
+        each = [ms for run in ticks for ms in run]
+        last = [run[-1] for run in ticks]
+        print(
+            f"{what:10} {statistics.median(seconds):6.2f} s, longest tick of a second: median {statistics.median(each):6.2f} ms, "
+            f"longest {max(each):6.2f} ms, in the last second {last}"
+        )
 
 
 if __name__ == "__main__":

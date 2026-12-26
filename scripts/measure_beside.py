@@ -3,7 +3,9 @@
 memory while nothing happens, how long the start takes, and the tick in which 100 players go to
 another world at once, where they get another set of 41 full slots.
 
-usage: measure_beside.py [idle | crowd] [<rounds>]       both, 3 rounds of the first and 10 of the second
+usage: measure_beside.py [idle | many | crowd] [<rounds>]       all, 3 rounds of the first two and 6 of the last
+
+`many` compares 20 with 1,000 known worlds, 20 of them loaded.
 
 Uses the release package of scripts/package.sh --native in dist/: that of scripts/trial_works.py has handlers
 of its own in each tick and writes lines about each journey. What else the machine does counts for both alike,
@@ -24,7 +26,7 @@ from project import ID, ROOT
 from server import CACHE
 from trial_works import Worlds
 
-LOADED, KNOWN, SECONDS = 20, 1000, 60
+LOADED, KNOWN, SECONDS, PAIRS = 20, 1000, 10, 3
 PLAYERS, AT_ONCE = 100, 10
 SETS = "[groups.default]\nworlds = ['overworld', 'the_end']\nshares = ['all']\n[groups.deep]\nworlds = ['the_nether']\nshares = ['all']\n"
 
@@ -71,25 +73,19 @@ def all_open(server):
         time.sleep(0.02)
 
 
-def idle(rounds):
-    kinds = {
-        "without": lambda: Bare(trial="-idle-bare"),
-        "with": lambda: Worlds(trial="-idle-with"),
-        f"{LOADED} known": lambda: Worlds(trial="-idle-few", files=table(LOADED)),
-        f"{KNOWN} known": lambda: Worlds(trial="-idle-many", files=table(KNOWN)),
-    }
+def idle(rounds, kinds):
+    """Several of each kind at once, which is quicker and has the same load for all."""
     took = {kind: {"start": [], "own MB": [], "library MB": [], "µs a tick": []} for kind in kinds}
-    servers = {}
-    for kind, make in kinds.items():
-        servers[kind] = make()
+    servers = [(kind, make(f"-idle-{kind.split()[0]}-{number}")) for number in range(PAIRS) for kind, make in kinds.items()]
+    for kind, server in servers:
         if "known" in kind:
             for number in range(LOADED):
-                servers[kind].do(f"create w{number} normal --generator void", f"w{number} is ready", 30)
+                server.do(f"create w{number} normal --generator void", f"w{number} is ready", 30)
     for number in range(rounds + 1):
-        for server in servers.values():
+        for _, server in servers:
             server.stop()
         # One after the other, so that they do not hold each other up.
-        for kind, server in servers.items():
+        for kind, server in servers:
             began = time.monotonic()
             server.start()
             if "known" in kind:
@@ -98,17 +94,18 @@ def idle(rounds):
                 took[kind]["start"].append(time.monotonic() - began)
         if not number:
             continue
-        time.sleep(10)
-        before = {kind: processor(server) for kind, server in servers.items()}
+        time.sleep(5)
+        before = [processor(server) for _, server in servers]
         time.sleep(SECONDS)
-        for kind, server in servers.items():
-            took[kind]["µs a tick"].append((processor(server) - before[kind]) / SECONDS / 20 * 1e6)
+        for (kind, server), since in zip(servers, before, strict=True):
+            took[kind]["µs a tick"].append((processor(server) - since) / SECONDS / 20 * 1e6)
             whole, library = own_memory(server)
             took[kind]["own MB"].append(whole)
             took[kind]["library MB"].append(library)
-    for kind, server in servers.items():
+    for _, server in servers:
         server.stop()
-        for what, all_of_it in took[kind].items():
+    for kind, whats in took.items():
+        for what, all_of_it in whats.items():
             print(f"{kind:11} {what:10} median {statistics.median(all_of_it):8.2f}, all {[round(one, 2) for one in all_of_it]}")
 
 
@@ -117,8 +114,13 @@ def crowd(rounds):
     servers = {"without": Bare(trial="-beside-bare"), "with": Worlds(trial="-beside-with", files={"groups.toml": SETS})}
     programs = []
     for server in servers.values():
-        for line in ("gamerule spawn_mobs false", "defaultgamemode survival", "forceload add -32 -32 47 47"):
-            server.say(line)
+        server.say("defaultgamemode survival")
+        # Alike for both: game mode and effects go with the world only where SoulWorlds is, so nobody may need
+        # them to stay alive among 99 others and without monsters.
+        for world in ("overworld", "the_nether"):
+            for line in ("difficulty peaceful", "gamerule spawn_mobs false", "gamerule max_entity_cramming 0"):
+                server.say(f"execute in minecraft:{world} run {line}")
+        server.say("forceload add -32 -32 47 47")
         server.say("execute in minecraft:the_nether run forceload add -32 -32 47 47")
         for part in range(PLAYERS // AT_ONCE):
             command = [program, str(server.port), f"P{part}x", "127.0.0.1", str(AT_ONCE)]
@@ -144,8 +146,6 @@ def crowd(rounds):
         return [float(ms) for ms in re.findall(r"([\d.]+) ?ms", line)]
 
     for server in servers.values():
-        server.say("effect give @a resistance infinite 255 true")
-        server.say("gamemode creative @a")
         for world in ("the_nether", "overworld"):
             server.ask(f"execute in minecraft:{world} run fill 0 99 0 8 99 8 stone", "filled|No blocks", 30)
     for world in ("the_nether", "overworld", "the_nether", "overworld"):
@@ -155,6 +155,8 @@ def crowd(rounds):
         for server in servers.values():
             fill(server, "stone" if world == "overworld" else "dirt")
         time.sleep(1)
+    # Only the package of the trials knows this one; there it begins to count anew.
+    servers["with"].ask("worldstrial took", "changes took|Unknown")
     took = {kind: {"with a journey": [], "nothing": []} for kind in servers}
     for number in range(rounds):
         time.sleep(5.5)
@@ -168,10 +170,12 @@ def crowd(rounds):
     for kind, all_of_it in took.items():
         for what, ms in all_of_it.items():
             print(f"{kind:8} {what:15} P99 of 100 ticks: median {statistics.median(ms):6.1f} ms, all {ms}")
+    print(servers["with"].ask("worldstrial took", "changes took|Unknown"))
     print(servers["with"].ask("worlds usage", "held up a tick"))
-    for name in ("P0x0", "P9x9"):
-        count = servers["with"].ask(f"data get entity {name} Inventory", "entity data: ").count("count:")
-        print(f"{name} carries {count} stacks")
+    for kind, server in servers.items():
+        for name in ("P0x0", "P9x9"):
+            count = server.ask(f"data get entity {name} Inventory", "entity data: ").count("count:")
+            print(f"{kind}: {name} carries {count} stacks of 36")
     for one in programs:
         one.stdin.close()
     for server in servers.values():
@@ -180,9 +184,14 @@ def crowd(rounds):
 
 if __name__ == "__main__":
     words = sys.argv[1:]
-    parts = [word for word in words if not word.isdigit()] or ["idle", "crowd"]
+    parts = [word for word in words if not word.isdigit()] or ["idle", "many", "crowd"]
     rounds = next((int(word) for word in words if word.isdigit()), None)
     for part in parts:
         print(f"{part}: load {os.getloadavg()[0]:.0f} on {os.cpu_count()} threads")
-        idle(rounds or 3) if part == "idle" else crowd(rounds or 10)
+        if part == "idle":
+            idle(rounds or 3, {"without": lambda trial: Bare(trial=trial), "with": lambda trial: Worlds(trial=trial)})
+        elif part == "many":
+            idle(rounds or 3, {f"{known} known": lambda trial, known=known: Worlds(trial=trial, files=table(known)) for known in (LOADED, KNOWN)})
+        else:
+            crowd(rounds or 6)
         print(f"load {os.getloadavg()[0]:.0f}")

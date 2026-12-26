@@ -160,7 +160,7 @@ The server gives each world a UUID when it is made and keeps it in the world's f
 | create, or import without one | new |
 | load, unload, remove, delete, restore | stays |
 | regenerate | `data/paper/metadata.dat` alone is put into the new folder before the world is made; the server keeps the identity it finds **[M3]** |
-| clone; restore while a world with this identity is there | the file is left out, so the server gives a new one |
+| clone; restore while a world with this identity is there | a random one of ours, written as `uid.dat` before the world is opened. Without a file the server makes one from the name, the same for every copy that ever had this name (reported to Soulshale) |
 | import of a copy whose original is here | the same |
 
 `worlds.toml` notes the identity last seen. If a world comes up with another one, somebody has exchanged the folder by hand: the entry stays, a line on the console says so, and for players it counts as another world.
@@ -236,7 +236,7 @@ flowchart LR
 
 - **Where a world lies** the server tells: `WorldInfo::dimension_dir`, below the server's folder **[R]**. A world of an older server lies in a folder of its own, `<name>/dimensions/…`; there the whole of `<name>/` moves if it holds no second world, otherwise the operation is refused with the reason. Such a world can be opened as a copy under another name, also if its files name the dimension after the old world, as older versions of Soulshale wrote them **[M4]**. **The folders inside keep their names:** with `dimensions/minecraft/<old name>/` renamed as well, the server opens the world without its chunks and makes new ones **[M4]**.
 - **Renaming needs the same disk.** `deleted/` and `work/` lie in `plugins/soulworlds/`. If the worlds are on another disk, both lie in `<level-name>/soulworlds/` instead; the console names the place. This is found out once, at the start, by renaming an empty folder. A folder that still cannot be renamed is not copied and not deleted: the operation is taken back, and `--now` is named as the way out.
-- **A copy leaves out** `metadata.dat`, `uid.dat` (identity), `session.lock` and `soulshale-unfinished-world`. It names its generator when it is opened, because a folder of an older kind notes it under the old name **[R]**.
+- **A copy leaves out** `metadata.dat` and `uid.dat` (it gets an identity of its own, 3.2), `session.lock` and `soulshale-unfinished-world`. It names its generator when it is opened, because a folder of an older kind notes it under the old name **[R]**.
 - **Copying** goes file by file in pieces of 8 MB with a limit of speed; where the file system can share blocks between files, the system call does it and the copy costs nearly nothing.
 - **Windows** does not rename a folder in which another program has a file open. It is tried again for 5 s, then the operation is taken back.
 - **After a rename** the two folders above are flushed beside the tick, before the next step, so that it is still true after a loss of power.
@@ -788,7 +788,7 @@ Each package is finished by one developer, with its tests, texts, suggestions, r
 | **SW16** Moving over 1 | worlds, anchors, settings, portals, links, groups, report, `--dry-run`. **Done on 2026-12-26**, section 16.13 | `core/import` | SW4, SW11, SW12; types of SW13 |
 | **SW17** Moving over 2 | players of the original, `playerdata import`. **Done on 2026-12-26**, section 16.13 | `core/import/players`, `plugin/players/import` | SW13, SW16 |
 | **SW18** Other plugins 1 | placeholders, events of 12.3, the extension `worlds`. **Done on 2026-12-25**, section 16.11 | `core/outside`, `plugin/offer`, `api` | SW8, SW7 |
-| **SW19** Measurements and server tests | T1 to T12, the loop of T12 over all operations, several of our plugins on one server | `scripts/` | M1; grows with each package |
+| **SW19** Measurements and server tests | T1 to T12, the loop of T12 over all operations, several of our plugins on one server. **Done on 2026-12-26**, section 16.14 | `scripts/` | M1; grows with each package |
 | **SW20** Documentation and release | README, reference, moving over, for operators, `scripts/release.sh`. **Done on 2026-12-26** but for what waits for beta.40: measuring again, the server it names, publishing | `docs/`, `package/` | all |
 
 **M3:** first release, native.
@@ -1081,7 +1081,7 @@ The two longest ticks are not alike: removing takes 2.5 s, the look before it ha
 
 - **Whoever left while riding** and is put somewhere else appears at the old coordinates in the new world, because the server moves the player and not the vehicle. Reported to Soulshale; nothing is built around it.
 - **A world somebody has left stays held** by the server while they are in the game, if they were put into another one while joining: until then it can be neither unloaded nor deleted nor exchanged. Reported to Soulshale as well.
-- Not tried: respawn anchors, many players joining at once.
+- Respawn anchors and many players joining at once: 16.14.
 
 ### 16.9 SW13: inventories
 
@@ -1111,7 +1111,7 @@ On `e7ca334e7`, with players of our own who move, die and click (`scripts/trial_
 - **The ender chest** can only be read and written slot by slot. Empty slots cost nothing, full ones 2 to 3 µs each. Reported to Soulshale.
 - **Tried and left:** the format of the network for items, because it changes with the version; trusting the server's stamp without comparing, because it is a plain hash that a player could aim at.
 - **Size (T11):** 0.7 KB for a record with a set of ordinary items, 12.4 KB with decorated ones, 21 KB with 27 more in the ender chest.
-- Not tried: a hundred players in one tick, the WASM build on a server, sets of real players.
+- Not tried: sets of real players. A hundred players in one tick: 16.14.
 
 ### 16.10 SW15: worlds that come and go
 
@@ -1140,7 +1140,7 @@ On `e7ca334e7`, with players of our own who move, die and click (`scripts/trial_
 
 - **Changing worlds costs the server a tick of 10 to 55 ms** now and then, once 123 ms for the first one after the start, also into a world that is loaded already. It is the server's own step, not work of ours.
 - **After a way through a portal the server holds the chunks there for 15 seconds.** A world can go only after that.
-- Not tried: worlds of SoulPlots beside it, a chunk held by a plugin instead of an operator, a rider on a vehicle on the way to a resting world, a backup that begins during an unload.
+- Worlds of SoulPlots beside it, a chunk held by a plugin, a rider on the way to a resting world, a backup that begins during an unload: 16.14.
 
 ### 16.11 SW18: other plugins
 
@@ -1155,7 +1155,7 @@ On `e7ca334e7`, with players of our own who move, die and click (`scripts/trial_
 | A world of another plugin's own | is not taken in, and work on it is refused |
 | SoulGuard, SoulPlots and SoulEdit: `clone`, `delete`, a new world under the name, `restore ... as` after a restart, `restore ... exchange` there and back, `regen` | regions and plots are where they belong each time, `regen` is refused while a plot has an owner, `//undo` does not write into new ground and does again in the former one |
 
-- Not tried: killing the server between the end of an operation and its event. The event is told at the next start, perhaps twice, and the tests of SoulGuard and SoulPlots do each step twice.
+- Killing the server between the end of an operation and its event: 16.14.
 
 ### 16.12 SW14: commands for inventories
 
@@ -1181,7 +1181,7 @@ On `e7ca334e7`, with players of our own who move, die and click (`scripts/trial_
 |---|---|
 | Worlds, anchors, portals with their fillings, links, groups, settings and players, shown before with `--dry-run` | the dry run changes no file and tells the same; the original's files are as before |
 | Somebody who plays meanwhile, somebody who joins later, a second time after both have played | what they carry stays, the other sets are there once with name and damage; the second time changes nothing |
-| 1,500 players, the server killed six times in the first half second of each run | it goes on by itself; everybody has each set once |
+| 1,500 players, the server killed six times in the first half second of each run | it goes on by itself; everybody has each set once. It says how it ended before a busy disk has everybody; `import/unfinished.toml` stays until then |
 | Damaged files, players and worlds nobody knows, items the server does not know | named and left out, or kept until the server knows them; all others come |
 | `playerdata import` out of another server's folder, once more, with `--replace`, and after a clearing for everybody that was still to be done | the set of the file, once; the clearing takes nothing of it |
 
@@ -1191,7 +1191,52 @@ On `e7ca334e7`, with players of our own who move, die and click (`scripts/trial_
 - **Against the original:** the folders it wrote itself (Core 5.9.0, Portals 5.3.0, NetherPortals 5.1.0, Inventories 5.3.7 on Paper 26.1.2; seven worlds, three portals, three groups, two players, items in both forms) were read once by hand. That found that `links.yml` goes by world and not by kind of portal, which is put right.
 - Not tried: real players' files of a large server, balances of a plugin for money, files of version 4 beyond their refusal, the WASM build on a server, a loss of power.
 
-### 16.14 Still open
+### 16.14 SW19: crashes, crowds and other plugins
+
+On 2026-12-26 with Soulshale `dev` at `e7ca334e7`, on a shared machine whose load stands beside each figure. `scripts/trial_works.py` runs the trials: `crash-*` (`trial_crash.py`), `crowd-*` (`trial_crowd.py`), `beside-*` (`trial_beside.py`), and `groups-*` and `cut-*` again on the merged state.
+
+| Tried | Result |
+|---|---|
+| **T12:** 1,000 kills in four series of 250, random operations on four names with two players who carry marked items (`ROUNDS=250`) | each folder is in one place, nothing kept is lost, nobody has less or more |
+| 40 kills between the end of an operation and its event | the event comes at the next start each time |
+| Two kills in one start, a backup during an unload | nothing lost |
+| 32 kills around the end of `clone` and others with SoulGuard and SoulPlots | regions and plots are with the copy |
+| 100 players who log in at once, also into a world that is opened for them or is gone; who change their group in one tick, twelve times; `bulkedit` and its undo while all of them wander, and killed | all are where they belong, everything is there once |
+| `bulkedit` for 24 players who are away, killed once and twice before it is through | goes on at the next start, everything is there once |
+| Respawn anchor, a rider on the way to a resting world, items with data of other plugins | as the specification says, the data unchanged |
+| A chunk held by a plugin; entry fee and price of a portal with a plugin for money; worlds of SoulPlots with `unload-empty-after`; the action `server` behind a real proxy | as the specification says |
+
+**What it found, all put right:**
+
+- **A deleted world stayed in `worlds.toml`** if another thread was busy with a change at that moment: the state that counts was written, which lacks what still waits for its turn. Files are written from the newest state now, each under its lock.
+- **Two copies made one after the other under one name were the same world** for players, regions and plots, see 3.2.
+- **A copy lost its plots** if the server died right after "is there", because SoulPlots writes in the background: `news.wait` and `news.done`, 12.3.
+
+**Targets.** The server without SoulWorlds runs beside it where that says something.
+
+| | Result | Verdict |
+|---|---|---|
+| **T1** | Processor time of an idle server 405 µs a tick with and without (release package, load 80, median of nine each): no difference to be seen, and no handler runs in a tick. Memory 2.1 and 2.5 MB more in two runs of the release package | time met; memory **missed** by up to 0.5 MB |
+| **T2** | Created and arrived after 0.57 s, 1.97 s at most (load 35); 1.41 and 4.16 s (load 53). Longest tick 29 ms, 31 ms when nothing happens (load 35); once 134 ms (load 53) | time met; ticks met at load 35 |
+| **T3** | 5 GB in 27 to 30 s (load 48 to 108). While it copies the longest tick of a second is 4.9 ms in the median, 5.8 ms without. The second in which the copy opens had one of 49 and 74 ms (load 97) | time met; the tick of opening is open |
+| **T4** | 5 GB: 0.2 s until the answer, purged in 0.4 to 0.6 s with ticks of 5 ms at most | 50 GB not testable now, the disk has no room; the 100 ms were not measured alone |
+| **T5** | in the next tick, once after two | met |
+| **T6** | 0.35 s, 0.45 s at most (load 35); 0.62 and 1.25 s (load 53) | met |
+| **T7** | 0.055 to 0.082 ms in the median of 600 to 1,200 changes, with 100 in each tick (load 63 to 125). All 100 together 8 ms by the median, but 48 ms on average at load 63 to 90, where single ones wait up to 49 ms for a processor. A single change among other work 0.16 to 0.39 ms, 16.9 | one change among many met, a single one missed; 100 in a tick open |
+| **T8** | 0.015 ms for 500 who run, 0.030 ms for 500 who fly fast (load 98) | met |
+| **T9** | 1,000 known instead of 20: 0.2 MB more, start not longer (release package, load 39 to 57) | met |
+| **T10** | see 16.13; 2,000 players in 4.3 s, longest tick 75 ms, 17 ms without, 6.3 ms of it at most in SoulWorlds (load 98) | time met; ticks open |
+| **T11** | 0.6 to 0.7 KB | met |
+| **T12** | above | met; a loss of power was not tried |
+
+- **100 players who change world and inventory in one tick** make that tick about twice as long as on the server alone: 1,148 against 584 ms in the median of six (load 63 to 90), 470 against 273 ms of three (load 97). SoulWorlds' own changes are some 48 ms of it. The rest is probably what the server sends when 41 slots of each change, to the player and to the 99 who see them; that was not taken apart. `scripts/measure_beside.py crowd` repeats it.
+- **100 who log in at once** are there after 1.2 s with a longest tick of 80 ms; `bulkedit` for 100 takes 0.45 to 0.49 s with one of 39 to 66 ms. There is no figure without SoulWorlds for either.
+- **`travel` was red now and then** in earlier packages. Twelve runs in a row at a load of about 55 were green, so the cause was not found.
+- Not tried: a loss of power, a full disk on a server, 50 GB, real players' sets.
+
+**To be repeated on beta.40:** `cut-*`, `crash-*`, `groups-*`, `beside-*` and `family` once, since worlds are opened and saved there by other code, and T2, T3 and T7 on a quiet machine.
+
+### 16.15 Still open
 
 | Assumption | Matters for | Confirmed by |
 |---|---|---|

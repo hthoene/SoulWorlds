@@ -51,12 +51,13 @@ impl Drop for Timed {
 fn took() -> String {
     let mut all = std::mem::take(&mut *TOOK.lock().unwrap_or_else(PoisonError::into_inner));
     let first: Vec<_> = all.iter().take(4).map(|took| took / 1000).collect();
+    let sum = all.iter().sum::<u64>() / 1000;
     all.sort_unstable();
     let at = |share: usize| all.get(all.len() * share / 100).copied().unwrap_or(0) / 1000;
     let most = all.last().copied().unwrap_or(0) / 1000;
     let count = all.len();
     format!(
-        "{count} changes took {} least, {} middle, {} of 95 %, {most} most; first {first:?} us",
+        "{count} changes took {} least, {} middle, {} of 95 %, {most} most, {sum} together; first {first:?} us",
         at(0),
         at(50),
         at(95)

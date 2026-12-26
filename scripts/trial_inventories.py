@@ -291,10 +291,12 @@ def many(worlds, program):
     def now():
         return trial.everything(here)[0]
 
-    def killed():
-        time.sleep(draw.uniform(0, 0.12))
-        server.kill()
-        server.start()
+    def killed(times):
+        for _ in range(times):
+            # The second one meets the start that goes on with it.
+            time.sleep(draw.uniform(0, 0.12))
+            server.kill()
+            server.start()
         server.settled()
         return trial.joins("Anna")
 
@@ -307,7 +309,7 @@ def many(worlds, program):
     for number in range(ROUNDS):
         server.say(f"worlds inventories bulkedit playerprofile clear {who} @all")
         server.wait_for("It is being done", 8, len(server.lines) - 1)
-        anna = killed()
+        anna = killed(1 + number % 2)
         # What was under way goes on by itself.
         end = time.monotonic() + 15
         while now() and time.monotonic() < end:
@@ -317,7 +319,7 @@ def many(worlds, program):
         report("ok ", f"killed in the middle, {number + 1}, and it is done all the same")
         server.say("worlds inventories bulkedit undo")
         server.wait_for("being taken back", 8, len(server.lines) - 1)
-        anna = killed()
+        anna = killed(1 + number % 2)
         end = time.monotonic() + 15
         while now() != all and time.monotonic() < end:
             time.sleep(0.2)
