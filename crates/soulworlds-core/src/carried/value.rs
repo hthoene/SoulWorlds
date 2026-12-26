@@ -18,7 +18,7 @@ pub struct Item<S> {
 }
 
 /// How an item is stored.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Form {
     /// One of a kind without anything special, by its id such as `minecraft:stone`.
     Plain(Arc<str>),
@@ -115,19 +115,25 @@ pub(super) fn pack<B: Stacks>(
     value: &Value<B::Stack>,
     stacks: &mut B,
 ) -> Result<Vec<u8>, B::Error> {
+    let Value::Items(items) = value else {
+        return Ok(pack_other(stacks.version(), value));
+    };
+    let forms = items.iter().map(|item| {
+        let form = stacks.form(&item.stack)?;
+        Ok((item.slot, item.count, form))
+    });
+    let forms = forms.collect::<Result<Vec<_>, _>>()?;
+    Ok(pack_forms(stacks.version(), &forms))
+}
+
+/// The same for what is not made of items.
+pub(super) fn pack_other<S>(version: i32, value: &Value<S>) -> Vec<u8> {
     let mut out = Vec::new();
     match value {
-        Value::Items(items) => {
-            let forms = items.iter().map(|item| {
-                let form = stacks.form(&item.stack)?;
-                Ok((item.slot, item.count, form))
-            });
-            let forms = forms.collect::<Result<Vec<_>, _>>()?;
-            out = pack_forms(stacks.version(), &forms);
-        }
+        Value::Items(_) => {}
         Value::Number(number) => out.extend(number.to_le_bytes()),
         Value::Effects(all, more) => {
-            out.extend(stacks.version().to_le_bytes());
+            out.extend(version.to_le_bytes());
             out.extend(more.to_le_bytes());
             out.extend(count_of(all.len()));
             for effect in all {
@@ -138,7 +144,18 @@ pub(super) fn pack<B: Stacks>(
             }
         }
     }
-    Ok(out)
+    out
+}
+
+/// What somebody has who has nothing yet, as it is stored.
+pub(super) fn pack_default(share: Share) -> Vec<u8> {
+    match default::<()>(share) {
+        // No item needs no version.
+        Value::Items(_) => pack_forms(0, &[]),
+        // The respawn points stand one behind another.
+        _ if share == Share::BedSpawn => Vec::new(),
+        other => pack_other(0, &other),
+    }
 }
 
 /// The way back, and those items the server does not know at the moment, as they are stored.
@@ -202,7 +219,7 @@ pub(super) fn unpack_items<B: Stacks>(
 }
 
 /// The version, each form once, then slot, number and form of each item.
-fn pack_forms(version: i32, items: &[Packed]) -> Vec<u8> {
+pub(super) fn pack_forms(version: i32, items: &[Packed]) -> Vec<u8> {
     let mut kinds: Vec<&Form> = Vec::new();
     let of = items.iter().map(|(.., form)| {
         let known = kinds.iter().position(|kind| *kind == form);

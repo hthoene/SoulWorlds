@@ -52,6 +52,17 @@ pub enum Place {
     },
 }
 
+/// What the files of a world say about it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Facts {
+    /// The identity in it.
+    pub identity: Option<Identity>,
+    /// Its seed.
+    pub seed: Option<i64>,
+    /// The kinds of its dimensions; empty if nobody can tell.
+    pub kinds: Vec<Environment>,
+}
+
 impl Places {
     /// Where the server looks for a world: among the dimensions of the main world, where it makes
     /// new ones, and in a folder of its own, as older servers did.
@@ -83,6 +94,14 @@ impl Around<'_> {
         Ok(there)
     }
 
+    /// The folder of a world; `None` if there is none. Touches files.
+    pub fn folder(&self, key: &Key) -> Option<PathBuf> {
+        match self.look(key).ok()? {
+            place @ Place::World { .. } => Some(place.path().to_owned()),
+            _ => None,
+        }
+    }
+
     pub(super) fn look_at(&self, path: &Path) -> Result<Place, Message> {
         let found = self.disk.look(path).map_err(failed(path))?;
         let is_folder = matches!(found, Some(Found::Folder { .. }));
@@ -108,6 +127,26 @@ impl Around<'_> {
             }
         }
         Ok(Place::Other(path.to_owned()))
+    }
+
+    /// What the files of a world say, or why there is none. `name` is what it was called. Touches files.
+    pub fn facts(&self, key: &Key, name: &str) -> Result<Facts, Message> {
+        let place = self.look(key)?;
+        let Place::World { path, identity } = &place else {
+            let entry = Entry::new(name, key.clone(), Environment::Normal);
+            return Err(self.no_world(&entry, &place));
+        };
+        let settings = self.small(&path.join(SETTINGS));
+        let settings = settings.and_then(|file| Tag::read(&file));
+        let seed = settings.and_then(|settings| match settings.at(&["data", "seed"])? {
+            Tag::Number(seed) => Some(*seed),
+            _ => None,
+        });
+        Ok(Facts {
+            identity: *identity,
+            seed,
+            kinds: self.kinds(path).unwrap_or_default(),
+        })
     }
 
     fn is_empty(&self, folder: &Path) -> io::Result<bool> {

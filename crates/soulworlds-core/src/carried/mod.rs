@@ -6,6 +6,7 @@
 //! It is saved with the player, in one go with everything else they have.
 
 mod bed;
+mod bring;
 mod dress;
 mod join;
 mod set;
@@ -15,6 +16,7 @@ use std::fmt;
 use std::sync::Arc;
 
 pub use bed::{Bed, Change, Point, settle};
+pub use bring::{Bringing, Brought, Came, Counted, Found, Goods, Had, Import};
 pub use dress::{Body, Going, Outfit, Unread, Worn, dress};
 pub use join::{Destination, Stand, first_place, stand};
 pub use set::Set;
@@ -53,6 +55,8 @@ impl Field {
     const SET: Self = Self(6);
     /// Where the player was last in a world or group that remembers it, once for each.
     const LAST: Self = Self(7);
+    /// An import that has been here, once for each source.
+    const IMPORT: Self = Self(10);
 }
 
 /// A field with its bytes.

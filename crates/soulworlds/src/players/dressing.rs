@@ -115,7 +115,7 @@ impl Players {
         event.tell_soon(vec![lines]);
     }
 
-    fn goods(&self) -> Result<&Goods> {
+    pub(super) fn goods(&self) -> Result<&Goods> {
         if let Some(goods) = self.0.goods.get() {
             return Ok(goods);
         }

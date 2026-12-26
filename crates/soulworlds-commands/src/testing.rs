@@ -24,7 +24,8 @@ use soulworlds_core::work::{Operation, check};
 use soulworlds_core::world::{Entry, Environment};
 
 use crate::{
-    AtBorder, Counted, Person, Portals, Seen, Server, ShowUsage, Travel, Trip, Usage, Use, Weighed,
+    AtBorder, Counted, Moving, Person, Portals, Seen, Server, ShowUsage, Travel, Trip, Usage, Use,
+    Weighed,
 };
 
 /// The seed that is drawn.
@@ -311,6 +312,11 @@ impl Server for Town {
 
     fn people(&self, _: Sender) -> Vec<Person> {
         self.people.lock().unwrap().clone()
+    }
+
+    fn take_over(&self, what: Moving, _: Sender) -> Result<Vec<Message>, Message> {
+        self.asked.lock().unwrap().push(format!("{what:?}"));
+        Ok(Vec::new())
     }
 
     fn awake(&self) -> Vec<String> {

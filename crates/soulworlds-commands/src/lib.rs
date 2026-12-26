@@ -14,6 +14,7 @@ mod link;
 mod list;
 mod look;
 mod modify;
+mod moving;
 mod pages;
 mod portal;
 #[cfg(test)]
@@ -33,7 +34,8 @@ use soulworlds_core::settings::Parts;
 pub use admin::question;
 pub use portal::does as portal_does;
 pub use seen::{
-    AtBorder, Counted, Person, Portals, Seen, Server, ShowUsage, Travel, Trip, Usage, Use, Weighed,
+    AtBorder, Counted, Moving, Person, Portals, Seen, Server, ShowUsage, Travel, Trip, Usage, Use,
+    Weighed,
 };
 pub use travel::{NODES, coordinates};
 
@@ -72,6 +74,7 @@ pub const COMMANDS: command::Commands<SoulWorlds> = &[
     portal::COMMANDS,
     being::COMMANDS,
     rule::COMMANDS,
+    moving::COMMANDS,
     admin::COMMANDS,
 ];
 
@@ -230,6 +233,12 @@ mod tests {
             "@selected-region",
             "action",
             "portal-usage.portal-cooldown",
+            "migrate",
+            "multiverse",
+            "--dry-run",
+            "inventories",
+            "playerdata",
+            "--replace",
         ];
         let town = Town::new("random", &["arena", "overworld"]);
         town.keep(3, "arena", 1);

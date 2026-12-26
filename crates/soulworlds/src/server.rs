@@ -8,7 +8,7 @@ use soulkit::message::Message;
 use soulkit_server::sdk::abi::players::PlayerPosition;
 use soulkit_server::sdk::nbt::Compound;
 use soulkit_server::sdk::{OfflinePlayer, Player, Uuid, World, WorldHandle};
-use soulworlds_commands::{AtBorder, Counted, Person, Server, ShowUsage, Weighed};
+use soulworlds_commands::{AtBorder, Counted, Moving, Person, Server, ShowUsage, Weighed};
 use soulworlds_core::destination::Place;
 use soulworlds_core::name::Key;
 use soulworlds_core::rule::Purge;
@@ -17,6 +17,7 @@ use soulworlds_core::view::View;
 use soulworlds_core::work::Operation;
 
 use crate::keep::{Keeper, game};
+use crate::moving::Moves;
 use crate::opened::{find, number};
 use crate::usage;
 use crate::works::{self, Works};
@@ -83,6 +84,7 @@ pub fn place_of(view: &View, at: &PlayerPosition) -> Option<Place> {
 pub struct Around {
     pub works: Works,
     pub keeper: Keeper,
+    pub moves: Moves,
 }
 
 impl Server for Around {
@@ -164,6 +166,10 @@ impl Server for Around {
         all.filter(|at| !hidden.contains(&at.player.to_u128()))
             .filter_map(person)
             .collect()
+    }
+
+    fn take_over(&self, what: Moving, asker: Sender) -> Result<Vec<Message>, Message> {
+        self.moves.take_over(what, asker)
     }
 
     fn awake(&self) -> Vec<String> {

@@ -11,7 +11,7 @@ const DEEPEST: usize = 64;
 
 /// A value.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) enum Tag {
+pub(crate) enum Tag {
     Number(i64),
     Angle(f32),
     Text(String),
@@ -23,7 +23,7 @@ pub(super) enum Tag {
 
 impl Tag {
     /// Reads a file, packed or not. `None` if it is damaged.
-    pub(super) fn read(file: &[u8]) -> Option<Self> {
+    pub(crate) fn read(file: &[u8]) -> Option<Self> {
         let mut unpacked = Vec::new();
         let bytes = if file.starts_with(&[0x1f, 0x8b]) {
             let mut unpack = GzDecoder::new(file).take(LARGEST);
@@ -39,7 +39,7 @@ impl Tag {
     }
 
     /// The value at a path.
-    pub(super) fn at(&self, path: &[&str]) -> Option<&Self> {
+    pub(crate) fn at(&self, path: &[&str]) -> Option<&Self> {
         path.iter().try_fold(self, |tag, name| {
             let (_, value) = tag.entries().iter().find(|(own, _)| own == name)?;
             Some(value)
@@ -47,7 +47,7 @@ impl Tag {
     }
 
     /// What a group holds.
-    pub(super) fn entries(&self) -> &[(String, Self)] {
+    pub(crate) fn entries(&self) -> &[(String, Self)] {
         match self {
             Self::Group(entries) => entries,
             _ => &[],

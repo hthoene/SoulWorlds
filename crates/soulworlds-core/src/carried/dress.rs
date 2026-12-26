@@ -309,9 +309,7 @@ impl Record {
         self.fields.retain(|(field, bytes)| {
             let is_bed = [Field::BED, Field::KEPT_BED].contains(field);
             if is_bed {
-                out.push(field.0);
-                out.extend(u32::try_from(bytes.len()).unwrap_or(u32::MAX).to_le_bytes());
-                out.extend(&**bytes);
+                put_bed(&mut out, *field, bytes);
             }
             !is_bed
         });
@@ -341,6 +339,19 @@ impl Record {
             Change::Set(point) => Some(point),
         }
     }
+}
+
+fn put_bed(out: &mut Vec<u8>, field: Field, bytes: &[u8]) {
+    out.push(field.0);
+    out.extend(u32::try_from(bytes.len()).unwrap_or(u32::MAX).to_le_bytes());
+    out.extend(bytes);
+}
+
+/// A respawn point as a set has it.
+pub(super) fn pack_bed(bed: &Bed) -> Vec<u8> {
+    let mut out = Vec::new();
+    put_bed(&mut out, Field::BED, &bed.to_bytes());
+    out
 }
 
 fn read_beds(bytes: &[u8]) -> Result<Vec<Entry>, NotRead> {

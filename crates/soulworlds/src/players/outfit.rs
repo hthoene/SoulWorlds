@@ -112,6 +112,16 @@ impl Goods {
         }
     }
 
+    /// The version of the server's data.
+    pub const fn version(&self) -> i32 {
+        self.version
+    }
+
+    /// Whether there is an item with this id.
+    pub fn has(&self, id: &str) -> bool {
+        self.numbers.contains_key(id)
+    }
+
     /// Whether what is stored in this version needs no change.
     pub const fn is_current(&self, version: i32) -> bool {
         self.version == version

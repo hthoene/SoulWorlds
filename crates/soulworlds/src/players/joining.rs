@@ -14,7 +14,7 @@ use soulkit_server::sdk::nbt::{Compound, Nbt};
 use soulkit_server::sdk::{Location, OfflinePlayer, Owner, Player, Uuid, Vec3, World, scheduler};
 use soulkit_server::{by_target, trouble};
 use soulworlds_core::access;
-use soulworlds_core::carried::{Destination, LastPlace, Stand, first_place, stand};
+use soulworlds_core::carried::{Brought, Destination, LastPlace, Stand, first_place, stand};
 use soulworlds_core::destination::{Reader, Spot, Target};
 use soulworlds_core::name::Key;
 use soulworlds_core::view::View;
@@ -44,6 +44,8 @@ pub struct Plan {
     pub kept: Option<LastPlace>,
     /// Where they were last, if they appear somewhere else.
     pub was: Option<LastPlace>,
+    /// What an import has for them.
+    pub brought: Option<Brought>,
     since: Instant,
 }
 
@@ -101,7 +103,9 @@ impl Players {
             }
         };
         let saved = data.as_ref().and_then(data::saved_world);
-        let record = data.as_ref().map(data::saved_record);
+        let mut record = data.as_ref().map(data::saved_record);
+        let import = data.as_ref().zip(record.as_mut());
+        let brought = import.and_then(|(data, record)| self.read_import(player, data, record));
         if let Some(record) = record.as_ref().filter(|_| self.view().has_inventories) {
             self.0.lasts.follow(&self.view(), player.to_u128(), record);
             self.unpack(player, record);
@@ -133,12 +137,13 @@ impl Players {
             to,
             kept,
             was: was.filter(|_| to.is_some()),
+            brought,
             since: began,
         };
         let mut plans = lock(&self.0.plans);
         plans.retain(|_, plan| began.duration_since(plan.since) < LOGIN);
         plans.remove(&player.to_u128());
-        if plan.to.is_none() && plan.kept.is_none() {
+        if plan.to.is_none() && plan.kept.is_none() && plan.brought.is_none() {
             return;
         }
         if plans.len() >= AT_MOST {
