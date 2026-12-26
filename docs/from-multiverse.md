@@ -86,7 +86,9 @@ They have the same names, but stand together in `plugins/soulworlds/config.toml`
 | `messaging.register-papi-hook` | `api.placeholders`, for the placeholders of all parts |
 | `world.world-name-format` | none: `netherportals.portal-auto-link-when` says it for both |
 | `event-priority.*`, `portal-usage.use-on-move`, `performance.*`, `misc.*-path`, `misc.auto-detect-generator-plugins`, `misc.max-items-size.*` | none: they are about how Multiverse or Paper work inside |
-| `messaging.enable-chat-prefix`, `default-locale`, `per-player-locale` | not there yet |
+| `messaging.default-locale` | `messages.default-language` |
+| `messaging.per-player-locale` | none: everybody reads SoulWorlds in their own language if there are texts in it, so far English and German |
+| `messaging.enable-chat-prefix` | not there yet |
 
 New here are `parts`, `commands`, `deleted-worlds`, `limits`, `files`, `api`, `messages` and `colors`: [reference](reference.md#settings).
 
@@ -112,5 +114,5 @@ The [specification](specification.md#20-differences-from-the-original) has all o
 | Portals on signs | planned. The signs stay as they are |
 | `economy` as a share | not safe as long as another plugin keeps the balance |
 | `recipes`, `advancements`, `game_statistics` as shares | waits for Soulshale; players keep them wherever they go |
-| World names in the chat, a language for each player | planned |
+| World names in the chat | planned |
 | `/worlds dumps` | planned |

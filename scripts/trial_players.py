@@ -339,11 +339,9 @@ def kept(worlds, program):
     trial.record("Anna", rf"bed none beds \[\"arena={first}\"\]", "the respawn point is set aside")
     trial.record("Anna", rf"places .*arena={first}@-20.0,-60.0,-20.0", "and so is the place")
     trial.point("Anna", None, "the server has none")
-    # The server holds the world somebody has left as long as they are in the game, if they have
-    # been put somewhere else while joining, and a second longer.
-    anna.leave()
-    time.sleep(2)
+    # Whom the server has put somewhere else while joining does not hold the world they left.
     do("restore arena exchange", "arena is back")
+    anna.leave()
     anna = trial.joins("Anna")
     trial.record("Anna", rf"bed arena={first} beds \[\]", "both are back with the world")
     trial.point("Anna", "30, -60, 30", "and the server has the point")

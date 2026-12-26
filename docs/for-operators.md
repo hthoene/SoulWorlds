@@ -265,6 +265,8 @@ There is nothing to do. SoulWorlds writes down what it is about to do before it 
 | it was copied | the half copy is deleted and named on the console; do it again. The world it came from was only read |
 | it was made anew | it is finished; if that fails, the old one is put back |
 | it was deleted, restored or exchanged | it is finished |
+| it was loaded or unloaded | nothing is left to finish: the worlds that open by themselves open, as at every start |
+| a deleted one was purged | it is gone or still in `/worlds deleted`. Then purge it again |
 | players were taken over from Multiverse, or a `bulkedit` was going on | it goes on, and nobody gets anything twice |
 
 **Players have every item once:** what they carry and what is put away are saved in one step. As always after a crash they are where the last save has them. Loss of power has not been tried yet; a server that was only killed has, many times.
@@ -289,10 +291,8 @@ There is nothing to do. SoulWorlds writes down what it is about to do before it 
 | Another generator for a world that exists | cannot be set. Make a new world |
 | Generators of other plugins | have to be named with their kind: `plugin:…`, or `bukkit:…` for Java plugins |
 | `/trim undo` | must not be used across a [new world under an old name](#a-new-world-under-an-old-name) |
-| Who rides while they leave the game | can appear in a world made anew under that name at the old coordinates. Reported to Soulshale |
-| Who is moved to another world while joining | keeps the world they were in open until they leave the game. Reported to Soulshale |
 | Bonus chest, flat worlds with layers of your own, a world of one single biome | not there yet |
-| Portals on signs, world names in the chat, a language for each player, `/worlds dumps` | not there yet |
+| Portals on signs, world names in the chat, `/worlds dumps` | not there yet |
 | `economy`, `recipes`, `advancements` and `game_statistics` for each world | not there yet: players keep them wherever they go |
 | Java plugins that need Multiverse | do not find it here |
 | A WASM build | there is none: plugins in the sandbox can neither copy nor delete a world |

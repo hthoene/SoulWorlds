@@ -114,7 +114,7 @@ The original's commands begin with `mv`, short for its name. Ours are not named 
 
 ### 2.6 Messages
 
-- All texts are ours, in language files, English by default, the client's language where a file exists (`messaging.per-player-locale`, `messaging.default-locale`). A changed text counts after `/worlds reload`; the original needs a restart [L].
+- All texts are ours, in language files, English by default, the client's language where a file exists (here `messages.default-language` for everybody else). A changed text counts after `/worlds reload`; the original needs a restart [L].
 - Messages follow the [chat design](https://github.com/hthoene/SoulKit/blob/main/docs/chat-design.md) of our plugins, not the colours of the original: the name in front, grey text, white values, gold for what can be clicked or typed, red refusals. The kind of a world stands as a word in its line, not as a colour. Sections `messages` and `colors` of the settings change name and colours.
 - **Long work reports itself:** at once that it has begun, every few seconds how far it is if it takes longer than five seconds, and its end with the time it took. If the player has gone, the end is on the console.
 - Colour codes in texts of operators (aliases, portal messages) are `&a` as in the original and hexadecimal `&#rrggbb`.
