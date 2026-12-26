@@ -17,8 +17,9 @@ use crate::group::{Mode, Share, Shares, Wants, Whose};
 
 /// A player in the game.
 pub trait Body: Stacks {
-    /// Closes an open menu; what lies in it goes back to where the game puts it. Takes off and answers
-    /// what lies on the pointer (0) and in the own crafting grid (1 to 4), or nothing if it fails.
+    /// Closes an open menu; what lies in it goes back to where the game puts it. Answers what lies on the
+    /// pointer (0) and in the own crafting grid (1 to 4). It is gone from there no later than with the
+    /// next [`write`](Self::write), unless that puts it back. If this fails, it still lies there.
     fn close(&mut self) -> Result<Vec<Item<Self::Stack>>, Self::Error>;
     /// Reads shares.
     fn read(&mut self, shares: Shares) -> Result<Worn<Self::Stack>, Self::Error>;

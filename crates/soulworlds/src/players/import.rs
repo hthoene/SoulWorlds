@@ -22,6 +22,7 @@ use soulkit_server::sdk::{
     Ctx, ErrorCode, OfflinePlayer, Owner as On, Player, Result, Uuid, scheduler,
 };
 use soulkit_server::trouble;
+use soulworlds_commands::Asker;
 use soulworlds_core::carried::{Bringing, Brought, Came, Goods, Import, Record};
 use soulworlds_core::group::{Mode, Owner};
 use soulworlds_core::import::players::{Person, Shelves};
@@ -61,7 +62,7 @@ pub struct Pass {
     /// The worlds as they would be; `None` if it is not only shown.
     shown: Option<Arc<View>>,
     report: Report,
-    asker: Sender,
+    asker: Asker,
     tally: Mutex<Tally>,
     /// Those whose losses stand in the report: somebody can be read by the login and once more here.
     told: Mutex<HashSet<u128>>,
@@ -118,7 +119,7 @@ impl Pass {
         import: Import,
         shown: Option<Arc<View>>,
         report: Report,
-        asker: Sender,
+        asker: Asker,
         lost: &mut Vec<Problem>,
     ) -> Self {
         let people = match &source {
@@ -290,14 +291,14 @@ impl Pass {
                 .tone(Tone::Quiet),
         );
         // Whoever has asked may be gone, and somebody has to know.
-        let asker = match self.asker {
+        let asker = match self.asker.sender {
             Sender::Player(id) if Player::new(Uuid::from_u128(id)).position().is_err() => {
-                Sender::Console
+                Sender::Console.into()
             }
-            asker => asker,
+            _ => self.asker.clone(),
         };
         for line in lines {
-            players.0.worlds.tell(asker, line);
+            players.0.worlds.tell(&asker, line);
         }
     }
 }

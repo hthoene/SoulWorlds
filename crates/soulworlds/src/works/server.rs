@@ -57,6 +57,13 @@ impl Server for Here<'_> {
         if !how.generator.is_empty() {
             new = new.generator(&how.generator);
         }
+        // One that is there keeps its own.
+        if !how.is_old {
+            new = new.generator_settings(&how.generator_settings);
+        }
+        if how.has_bonus_chest {
+            new = new.bonus_chest();
+        }
         if let Some(seed) = how.seed {
             new = new.seed(seed);
         }

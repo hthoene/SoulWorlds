@@ -7,6 +7,7 @@ use soulworlds_core::destination::Read;
 
 use super::kinds::{AnyDestination, Travellers};
 use super::{TELEPORT_OTHER, TELEPORT_SELF, has_right, is_sender};
+use crate::seen::asker;
 use crate::{Command, SoulWorlds, Trip, WORLDS};
 
 arguments! {
@@ -44,7 +45,7 @@ pub const COMMAND: Command = Command::new(
             who: who.collect(),
             is_unsafe: r#unsafe,
         };
-        call.own().travel.go(trip, call.sender());
+        call.own().travel.go(trip, asker(call.caller()));
         // Each of them is told once they are there, or why they are not.
         Ok(Outcome::Reply(Vec::<Message>::new()))
     },

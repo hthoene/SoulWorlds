@@ -43,9 +43,10 @@ const FIRST: &[Line] = &[
         None => Message::new("modify.info.not-yet"),
     }),
     Fact("modify.info.environment", |world| Message::text(world.entry.environment.word())),
-    Fact("modify.info.generator", |world| match &*world.entry.generator {
-        "" => Message::text("normal"),
-        generator => Message::text(generator),
+    Fact("modify.info.generator", |world| match (&*world.entry.generator, &*world.entry.generator_settings) {
+        ("", _) => Message::text("normal"),
+        (generator, "") => Message::text(generator),
+        (generator, settings) => Message::text(format!("{generator} {settings}")),
     }),
     Fact("modify.info.structures", |world| Message::text(world.entry.has_structures.to_string())),
     Of("auto-load"),

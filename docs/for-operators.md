@@ -269,10 +269,13 @@ There is nothing to do. SoulWorlds writes down what it is about to do before it 
 
 **Players have every item once:** what they carry and what is put away are saved in one step. As always after a crash they are where the last save has them. Loss of power has not been tried yet; a server that was only killed has, many times.
 
+**A journey is paid once:** if the server is killed between an entrance fee and the arrival, the player has the money or items back after the start. That is certain if the plugin with the money takes payments with a number, as Soulshale's interface offers it. With others SoulWorlds compares balances, and names what it cannot decide on the console and in `payments-open.log`.
+
 ## Keeping an eye on it
 
 - `/worlds list` shows all worlds and why one could not be loaded, `/worlds info arena` everything about one.
-- `/worlds usage` shows players, chunks, beings and size of each loaded world, and the longest time SoulWorlds itself has held up a tick.
+- `/worlds usage` shows how long the ticks of each loaded world take, its players, chunks, beings and size, what keeps it loaded while nobody is there, and the longest time SoulWorlds itself has held up a tick.
+- Over RCON you read the answers of commands that take a moment too, for up to 5 seconds; what comes later is in the log.
 - `/worlds debug 1` tells the console which worlds change, 2 and 3 tell more, `/worlds debug 0` ends it.
 - `[parts]` switches off portals, links between Nether and End, and inventories. A part that is off has no commands and costs nothing.
 - `[messages]`, `[colors]` and files in `plugins/soulworlds/lang/` change how it talks.
@@ -291,7 +294,6 @@ There is nothing to do. SoulWorlds writes down what it is about to do before it 
 | `/trim undo` | must not be used across a [new world under an old name](#a-new-world-under-an-old-name) |
 | Who rides while they leave the game | can appear in a world made anew under that name at the old coordinates. Reported to Soulshale |
 | Who is moved to another world while joining | keeps the world they were in open until they leave the game. Reported to Soulshale |
-| Bonus chest, flat worlds with layers of your own, a world of one single biome | not there yet |
 | Portals on signs, world names in the chat, a language for each player, `/worlds dumps` | not there yet |
 | `economy`, `recipes`, `advancements` and `game_statistics` for each world | not there yet: players keep them wherever they go |
 | Java plugins that need Multiverse | do not find it here |

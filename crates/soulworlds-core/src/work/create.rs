@@ -25,7 +25,10 @@ pub struct Create {
     entry: Entry,
     seed: i64,
     spawn: Option<Spawn>,
+    has_bonus_chest: bool,
 }
+
+const BONUS_CHEST: &str = "bonus-chest";
 
 impl Create {
     /// A world like this. If the entry has no seed it gets `drawn`, a number nobody has chosen; it
@@ -36,6 +39,7 @@ impl Create {
             entry,
             seed,
             spawn: None,
+            has_bonus_chest: false,
         }
     }
 
@@ -46,11 +50,25 @@ impl Create {
         self
     }
 
+    /// Whether it gets a chest with some things for the beginning.
+    #[must_use]
+    pub const fn bonus_chest(mut self, has: bool) -> Self {
+        self.has_bonus_chest = has;
+        self
+    }
+
     fn read(fields: &Fields) -> Result<Self, NotRead> {
         let entry = fields.entry("world")?;
         let seed = entry.seed.ok_or(NotRead::Missing("seed"))?;
         let spawn = Spawn::read(fields)?;
-        Ok(Self { entry, seed, spawn })
+        // An intent of an earlier version does not have it.
+        let has_bonus_chest = fields.flag(BONUS_CHEST).unwrap_or(false);
+        Ok(Self {
+            entry,
+            seed,
+            spawn,
+            has_bonus_chest,
+        })
     }
 }
 
@@ -103,6 +121,7 @@ impl Operation for Create {
                 seed: Some(self.seed),
                 is_old: false,
                 spawn: self.spawn,
+                has_bonus_chest: self.has_bonus_chest,
                 ..Opening::old(&self.entry)
             }),
             Loaded::Gone | Loaded::Opening => Step::Wait(Until::Open),
@@ -130,6 +149,9 @@ impl Operation for Create {
         if let Some(spawn) = &self.spawn {
             spawn.write(into);
         }
+        if self.has_bonus_chest {
+            into.put_flag(BONUS_CHEST, true);
+        }
     }
 
     fn done(&self) -> Message {
@@ -156,7 +178,10 @@ mod tests {
     pub fn cases() -> Vec<Case> {
         vec![Case {
             name: "create",
-            operation: || Box::new(Create::new(entry("new"), 5).spawn(Some(SPAWN))),
+            operation: || {
+                let create = Create::new(entry("new"), 5).spawn(Some(SPAWN));
+                Box::new(create.bonus_chest(true))
+            },
         }]
     }
 }

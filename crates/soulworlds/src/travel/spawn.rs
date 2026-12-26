@@ -1,12 +1,11 @@
 //! Another spawn for a world.
 
-use soulkit::command::Sender;
 use soulkit::message::{Message, Tone};
 use soulkit::place::{Footing, Search, Wish, find};
 use soulkit_server::sdk::{Ctx, Location, Result, Vec3, World};
 use soulkit_server::travel::Land;
 use soulkit_server::worlds;
-use soulworlds_commands::coordinates;
+use soulworlds_commands::{Asker, coordinates};
 use soulworlds_core::access;
 use soulworlds_core::destination::Place;
 
@@ -14,7 +13,7 @@ use super::{Door, Journeys};
 
 impl Journeys {
     /// Looks at the place as soon as its chunk is there, and makes it the spawn.
-    pub(super) fn move_spawn(&self, place: Place, asker: Sender) {
+    pub(super) fn move_spawn(&self, place: Place, asker: Asker) {
         let view = self.view();
         let Door::Open(world) = Self::door(&view, &place.world) else {
             let name = access::name(&view, &place.world);
@@ -29,19 +28,19 @@ impl Journeys {
             pitch: place.pitch,
         };
         let block = worlds::block(to.pos);
-        let me = self.clone();
+        let (me, told) = (self.clone(), asker.clone());
         let asked = world.request_chunk(block.x >> 4, block.z >> 4, true, move |ctx| {
-            if let Err(error) = me.put_spawn(ctx, world, &place, &to, asker) {
-                me.failed(asker, &error);
+            if let Err(error) = me.put_spawn(ctx, world, &place, &to, &asker) {
+                me.failed(&asker, &error);
             }
             Ok(())
         });
         if let Err(error) = asked {
-            self.failed(asker, &error);
+            self.failed(&told, &error);
         }
     }
 
-    fn failed(&self, asker: Sender, error: &soulkit_server::sdk::Error) {
+    fn failed(&self, asker: &Asker, error: &soulkit_server::sdk::Error) {
         let line = Message::new("travel.failed").arg(error.to_string());
         self.tell(asker, line.tone(Tone::Error));
     }
@@ -52,7 +51,7 @@ impl Journeys {
         world: World,
         place: &Place,
         to: &Location,
-        asker: Sender,
+        asker: &Asker,
     ) -> Result<()> {
         ctx.world(world.0).set_spawn_point(to)?;
         let block = worlds::block(to.pos);

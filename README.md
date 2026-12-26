@@ -58,7 +58,7 @@ SoulWorlds » arena is deleted. For 24 hours /worlds restore #1 brings it back; 
 |---|---|
 | **A new world has an inventory of its own** | that is so for every world outside the main one. [Groups](docs/for-operators.md#inventories) change it |
 | **Copying a loaded world** | unloads it for as long as that takes; players inside are sent out and brought back if you say so |
-| **Not there yet** | portals on signs, a bonus chest, flat worlds with layers of your own, worlds of a single biome: [the whole list](docs/for-operators.md#known-limits) |
+| **Not there yet** | portals on signs: [the whole list](docs/for-operators.md#known-limits) |
 | **Java plugins that need Multiverse** | do not find it with SoulWorlds: [changing over](docs/from-multiverse.md) |
 | **WASM** | there is no such package: plugins in the sandbox can neither copy nor delete a world |
 

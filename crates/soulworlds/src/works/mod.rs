@@ -23,6 +23,7 @@ use soulkit_server::sdk::{
     Ctx, Location, Owner, Player, Result, Uuid, Vec3, World, error, scheduler,
 };
 use soulkit_server::trouble;
+use soulworlds_commands::Asker;
 use soulworlds_core::import::{Grounds, Old};
 use soulworlds_core::kept::number_of;
 use soulworlds_core::name::Key;
@@ -95,7 +96,7 @@ impl fmt::Debug for Works {
 #[derive(Debug)]
 struct Waiting {
     operation: Box<dyn Operation>,
-    asker: Asker,
+    asker: Listener,
     /// The number of its intent, if an earlier run of the server has begun it.
     resumed: Option<u64>,
     /// Whose order it is, if a plugin or a page has given it.
@@ -103,12 +104,12 @@ struct Waiting {
 }
 
 /// Who wants to know how it ends.
-#[derive(Clone, Copy, Debug)]
-enum Asker {
+#[derive(Clone, Debug)]
+enum Listener {
     /// Somebody has typed it.
-    Sender(Sender),
+    Somebody(Asker),
     /// Somebody has ordered it through a plugin or a page. They hear of it there.
-    Order(Sender),
+    Order(Asker),
     /// The start loads it, so only what goes wrong is worth a line.
     Start,
     /// A visitor waits for the world, and the same holds.
@@ -117,17 +118,17 @@ enum Asker {
     Rest,
 }
 
-impl Asker {
-    const fn player(self) -> Option<u128> {
+impl Listener {
+    const fn player(&self) -> Option<u128> {
         match self {
-            Self::Sender(sender) | Self::Order(sender) => player(sender),
+            Self::Somebody(asker) | Self::Order(asker) => player(asker.sender),
             Self::Start | Self::Visitor | Self::Rest => None,
         }
     }
 
     /// Whether somebody wants it, and not SoulWorlds by itself.
-    const fn is_somebody(self) -> bool {
-        matches!(self, Self::Sender(_) | Self::Order(_))
+    const fn is_somebody(&self) -> bool {
+        matches!(self, Self::Somebody(_) | Self::Order(_))
     }
 }
 
@@ -135,7 +136,7 @@ impl Asker {
 #[derive(Debug)]
 struct Job {
     run: Run,
-    asker: Asker,
+    asker: Listener,
 }
 
 fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -191,7 +192,7 @@ impl Works {
     pub fn ask(
         &self,
         operation: Box<dyn Operation>,
-        sender: Sender,
+        asker: Asker,
         order: Option<Arc<Order>>,
     ) -> std::result::Result<(), Message> {
         let view = self.0.worlds.view();
@@ -200,9 +201,9 @@ impl Works {
         let what = Waiting {
             operation,
             asker: if order.is_some() {
-                Asker::Order(sender)
+                Listener::Order(asker)
             } else {
-                Asker::Sender(sender)
+                Listener::Somebody(asker)
             },
             resumed: None,
             order,
@@ -278,7 +279,7 @@ impl Works {
             let name = operation.key().short().to_owned();
             let what = Waiting {
                 operation,
-                asker: Asker::Sender(Sender::Console),
+                asker: Listener::Somebody(Sender::Console.into()),
                 resumed: Some(number),
                 order: left.orders.get(&number).cloned(),
             };
@@ -304,7 +305,7 @@ impl Works {
         for load in due {
             let what = Waiting {
                 operation: Box::new(load),
-                asker: Asker::Start,
+                asker: Listener::Start,
                 resumed: None,
                 order: None,
             };
@@ -398,13 +399,13 @@ impl Works {
                 lock(&self.0.queue).over(&key);
                 let refused = why.clone();
                 let why = match asker {
-                    Asker::Sender(_) | Asker::Order(_) | Asker::Rest => why,
-                    Asker::Start | Asker::Visitor => {
+                    Listener::Somebody(_) | Listener::Order(_) | Listener::Rest => why,
+                    Listener::Start | Listener::Visitor => {
                         let worlds = &self.0.worlds;
                         worlds.change(|view| cannot_load(view, &key, why))
                     }
                 };
-                self.tell(asker, why, true);
+                self.tell(&asker, why, true);
                 self.end(order, Ending::Failed(refused.clone()));
                 self.has_ended(&keys, Some(&refused));
             }
@@ -427,7 +428,7 @@ impl Works {
                 if let Some(why) = refused {
                     lock(&me.0.queue).over(job.run.operation().key());
                     me.end(job.run.order().cloned(), Ending::Failed(why.clone()));
-                    me.tell(job.asker, why.tone(Tone::Error), true);
+                    me.tell(&job.asker, why.tone(Tone::Error), true);
                 } else {
                     me.carry_on(job, None);
                 }
@@ -509,7 +510,7 @@ impl Works {
                 }
                 Turn::Later { ticks, why } => {
                     if let Some(why) = why {
-                        self.tell(job.asker, why, true);
+                        self.tell(&job.asker, why, true);
                     }
                     let works = self.clone();
                     self.beside(&key, ticks, move || {
@@ -522,7 +523,7 @@ impl Works {
                     let after = self.with(ctx, |around| job.run.after(around, &ending));
                     lock(&self.0.queue).over(&key);
                     self.end(job.run.order().cloned(), ending.clone());
-                    self.tell(job.asker, answer, ending != Ending::Done);
+                    self.tell(&job.asker, answer, ending != Ending::Done);
                     let keys = job.run.operation().keys();
                     self.come_after(after, &keys);
                     self.has_ended(
@@ -549,7 +550,7 @@ impl Works {
         for load in after.loads {
             let what = Waiting {
                 operation: Box::new(load),
-                asker: Asker::Start,
+                asker: Listener::Start,
                 resumed: None,
                 order: None,
             };
@@ -614,17 +615,20 @@ impl Works {
         })
     }
 
-    fn tell(&self, asker: Asker, what: Message, is_problem: bool) {
+    fn tell(&self, asker: &Listener, what: Message, is_problem: bool) {
         let to = match asker {
-            Asker::Sender(Sender::Player(id))
-                if Player::new(Uuid::from_u128(id)).info().is_err() =>
+            Listener::Somebody(asker)
+                if player(asker.sender)
+                    .is_some_and(|id| Player::new(Uuid::from_u128(id)).info().is_err()) =>
             {
                 // They have left, and somebody has to know.
-                Sender::Console
+                Sender::Console.into()
             }
-            Asker::Sender(sender) => sender,
-            Asker::Order(_) | Asker::Start | Asker::Visitor if is_problem => Sender::Console,
-            Asker::Order(_) | Asker::Start | Asker::Visitor | Asker::Rest => return,
+            Listener::Somebody(asker) => asker.clone(),
+            Listener::Order(_) | Listener::Start | Listener::Visitor if is_problem => {
+                Sender::Console.into()
+            }
+            Listener::Order(_) | Listener::Start | Listener::Visitor | Listener::Rest => return,
         };
         self.0.worlds.tell(to, what);
     }

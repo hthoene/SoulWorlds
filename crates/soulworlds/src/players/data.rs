@@ -4,7 +4,7 @@ use soulkit_server::sdk::abi::data_type;
 use soulkit_server::sdk::nbt::{Compound, Nbt};
 use soulkit_server::sdk::{Ctx, Result, Uuid, raw};
 use soulworlds_core::carried::{Point, Record};
-use soulworlds_core::destination::Place;
+use soulworlds_core::destination::{Place, Respawn};
 use soulworlds_core::name::Key;
 
 /// Under which name the record is kept, and what comes before it in the player's file.
@@ -136,13 +136,16 @@ pub fn point_in(data: &Compound) -> Option<Point> {
 
 /// Where a respawn point is: the block of the bed or anchor, or where a command has put it. Whoever
 /// goes there looks for a safe place around it.
-pub fn place_of(point: Point) -> Place {
+pub fn respawn_of(point: Point) -> Respawn {
     let [x, y, z] = point.at.map(f64::from);
-    Place {
-        world: point.world,
-        at: [x + 0.5, y, z + 0.5],
-        pitch: point.pitch,
-        yaw: point.yaw,
+    Respawn {
+        place: Place {
+            world: point.world,
+            at: [x + 0.5, y, z + 0.5],
+            pitch: point.pitch,
+            yaw: point.yaw,
+        },
+        is_forced: point.is_forced,
     }
 }
 

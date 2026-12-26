@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Work on worlds on real servers: each operation, and each cut off by killing the server.
 
-usage: trial_works.py [<trial>...]       build | start | people | travel | rules | links |
+usage: trial_works.py [<trial>...]       build | afar | options | start | people | travel |
+                                         rules | links |
                                          links-terms | links-things | links-off |
                                          links-lava | links-lava-waiting |
                                          links-lava-things | portals | portals-worlds |
@@ -18,7 +19,8 @@ usage: trial_works.py [<trial>...]       build | start | people | travel | rules
                                          crash-start | crash-backup | crash-storm-<0 to 3> |
                                          crowd-logins | crowd-tick | crowd-bulk |
                                          crowd-foreign | crowd-anchor | crowd-riders |
-                                         beside-chunks | beside-money | beside-rest |
+                                         beside-chunks | beside-gone | beside-money |
+                                         beside-paid-<0 to 3> | beside-rest |
                                          beside-crash | beside-proxy; without, all that
                                          need no other program
 
@@ -145,6 +147,88 @@ def trial_build():
     server.start()
     report("ok ", server.wait_for("far could not be loaded", 20))
     server.expect(server.settled()["far"][0] == "Unloaded", "far is loaded")
+    server.stop()
+
+
+def trial_afar():
+    """What an RCON client reads of commands that answer later: all of it, as long as it waits."""
+    server = Worlds(trial="-afar", files={"config.toml": "command.confirm-mode = 'disable'\n"})
+
+    def reads(line, *wanted, within=5):
+        said, seconds = server.from_afar(f"worlds {line}")
+        server.expect(all(text in said for text in wanted), f"{line}: {said!r} after {seconds:.1f} s, not {wanted}")
+        server.expect(seconds < within, f"{line} took {seconds:.1f} s")
+        report("ok ", f"worlds {line}: {len(said.splitlines())} lines after {seconds:.2f} s, the last:", said.splitlines()[-1])
+
+    reads("list", "world")
+    reads("create arena normal --generator void", "arena is ready")
+    reads("usage", "arena", "ms a tick", "held up a tick")
+    reads("border get arena", "arena")
+    reads("purge all monster arena", "arena")
+    reads("setspawn arena:0,70,0", "arena")
+    reads("tp Nobody arena", "Nobody")
+    reads("clone arena twin", "twin is there")
+    reads("inv bulkedit undo", "nothing")
+    reads("unload twin", "twin is unloaded")
+    reads("delete twin", "twin is deleted")
+    reads("deleted", "twin")
+    reads("load nowhere", "no world nowhere")
+    server.stop()
+
+
+def trial_options():
+    """A bonus chest, layers and a single biome of a new world, also after a restart and regenerated."""
+    server = Worlds(trial="-options", files={"config.toml": "command.confirm-mode = 'disable'\n"})
+    layers = '{"layers":[{"block":"bedrock","height":1},{"block":"diamond_block","height":2}],"biome":"desert"}'
+    server.do("create chest normal -c --seed 11", "chest is ready", 60)
+    server.do("create plain normal --seed 11", "plain is ready", 60)
+    server.say("difficulty peaceful")
+    anna = Player(PLAYER, server, "Anna")
+    for world, wanted in (("chest", "Success"), ("plain", "No blocks")):
+        server.do(f"tp Anna {world}", f"Anna is in {world} now", 20)
+        place = server.ask("data get entity Anna Pos", r"entity data: \[").split("[")[-1]
+        x, y, z = (int(float(axis)) for axis in re.findall(r"-?[\d.]+(?=d)", place))
+        server.ask(f"execute in minecraft:{world} run forceload add {x - 16} {z - 16} {x + 16} {z + 16}", "force loaded")
+        time.sleep(3)
+        box = f"{x - 14} {y - 14} {z - 14} {x + 14} {y + 14} {z + 14}"
+        report("ok ", world, server.ask(f"execute in minecraft:{world} run fill {box} barrel replace chest", wanted, 20))
+    anna.leave()
+    server.do(f"create layered normal --world-type flat --generator-settings {layers}", "layered is ready")
+    server.do("create meadow normal --world-type flat --biome @single:meadow", "meadow is ready")
+    server.do("create sand normal --biome @single:desert --seed 4", "sand is ready", 60)
+    server.do("create bad normal --world-type flat --biome @single:nowhere", "bad could not be made")
+    server.do("create bad normal --biome @single:desert --generator void", "single biome is only for")
+    server.do('create bad normal --generator-settings {"layers":[]}', "only for flat worlds")
+    server.do("create bad normal -c -f 0,80,0", "needs a spawn that is searched")
+    server.expect("bad" not in server.settled(), "bad is known")
+
+    def looks():
+        server.settled()
+        inside = "execute in minecraft:"
+        for world in ("layered", "meadow", "sand"):
+            server.say(f"{inside}{world} run forceload add 0 0")
+        time.sleep(2)
+        for world, condition in {
+            "layered": "block 3 -63 3 diamond_block",
+            "layered ": "block 3 -61 3 air",
+            "layered  ": "biome 3 -60 3 desert",
+            "meadow": "block 3 -61 3 grass_block",
+            "meadow ": "biome 3 -60 3 meadow",
+            "sand": "biome 3 70 3 desert",
+            "sand ": "biome 3 -40 3 desert",
+        }.items():
+            report("ok ", world, condition, server.ask(f"{inside}{world.strip()} if {condition}", "Test passed"))
+
+    looks()
+    server.do("info layered", "diamond_block")
+    server.stop()
+    server.start()
+    looks()
+    server.do("regen layered --seed 9", "layered is new")
+    server.do("regen sand --seed 9", "sand is new", 60)
+    server.do("clone layered twin", "twin is there", 30)
+    looks()
+    server.do("info twin", "diamond_block")
     server.stop()
 
 
@@ -350,7 +434,7 @@ def cut(operation):
 
 
 def main():
-    trials = {"build": trial_build, "start": trial_start, "people": trial_people, "travel": trial_travel}
+    trials = {"build": trial_build, "start": trial_start, "people": trial_people, "travel": trial_travel, "afar": trial_afar, "options": trial_options}
     trials["rules"] = lambda: trial_rules.rules(Worlds, PLAYER)
     others = trial_links.TRIALS | trial_portals.TRIALS | trial_kept.TRIALS | trial_players.TRIALS
     others |= trial_groups.TRIALS | trial_inventories.TRIALS | trial_rest.TRIALS | trial_outside.TRIALS

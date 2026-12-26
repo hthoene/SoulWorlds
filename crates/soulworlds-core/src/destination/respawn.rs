@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use soulkit::message::Message;
 
-use super::{Around, Destination, Kind, Read, Reader, Target};
+use super::{Around, Destination, Kind, Read, Reader, Spot, Target};
 use crate::view::View;
 
 /// The one who goes.
@@ -40,6 +40,16 @@ pub fn own_respawn() -> Read {
     Arc::new(ToRespawn(None))
 }
 
+impl Target {
+    /// The block a bed or respawn anchor has to stand in.
+    pub fn bed(&self) -> Option<[f64; 3]> {
+        match self.spot {
+            Spot::At { at, .. } if self.needs_bed => Some(at),
+            _ => None,
+        }
+    }
+}
+
 impl Destination for ToRespawn {
     fn kind(&self) -> &'static str {
         "r"
@@ -50,10 +60,14 @@ impl Destination for ToRespawn {
     }
 
     fn resolve(&self, around: &dyn Around) -> Result<Target, Message> {
-        let place = around.respawn(self.0.as_deref());
-        place.map(Target::at).ok_or_else(|| match &self.0 {
+        let respawn = around.respawn(self.0.as_deref());
+        let respawn = respawn.ok_or_else(|| match &self.0 {
             Some(name) => Message::new("travel.no-respawn-of").arg(&**name),
             None => Message::new("travel.no-respawn"),
+        })?;
+        Ok(Target {
+            needs_bed: !respawn.is_forced,
+            ..Target::at(respawn.place)
         })
     }
 }

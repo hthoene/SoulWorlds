@@ -11,15 +11,17 @@
 //! - `/neighbour unload <world>` unloads one, whoever is on the way there
 //! - `/neighbour hold <world>` keeps a chunk of it loaded, `release` lets go of all
 //! - `/neighbour bank <player> <amount>` gives somebody so much money and becomes the economy of the
-//!   server, `money <player>` answers what they have
+//!   server, `money <player>` answers what they have. It takes payments with a number, writes all of
+//!   it to `bank.txt` and is the economy again after a restart
+//! - `/neighbour books <milliseconds>`: so much later than a payment its file is written
 //! - `/neighbour ticks`: the longest tick since this was asked last, also on a server without
 //!   SoulWorlds
 //!
 //! What it hears of worlds stands in `heard.txt` in its folder as well, at once: what the console was
 //! told last is lost when the server is killed.
 
-use std::collections::HashMap;
-use std::fs::OpenOptions;
+use std::collections::{HashMap, HashSet};
+use std::fs::{File, OpenOptions};
 use std::io::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -27,10 +29,13 @@ use std::time::{Duration, Instant};
 
 use soulkit_api::sdk::abi::worlds::environment;
 use soulkit_api::sdk::prelude::*;
-use soulkit_api::sdk::services::{EconomyProvider, Outcome, Refusal, ServicePriority};
+use soulkit_api::sdk::services::{
+    EconomyProvider, NumberedEconomyProvider, NumberedPayment, Outcome, PaymentKind, PaymentState,
+    Refusal, ServicePriority,
+};
 use soulkit_api::sdk::{
-    ChunkHold, Concurrent, ConcurrentPlugin, Error, data_dir, export_plugin, info, scheduler,
-    services,
+    ChunkHold, Concurrent, ConcurrentPlugin, Error, ErrorCode, data_dir, export_plugin, info,
+    scheduler, services,
 };
 use soulworlds_api::{
     ASK, Claim, INVENTORY, PORTAL, PROPERTY, TRAVEL, WORLD, World as Named, claim_worlds, follow,
@@ -55,23 +60,97 @@ struct Neighbour {
     longest: AtomicU64,
 }
 
-/// Money in memory, by player.
+/// Money by player, and the payments that were made.
 #[derive(Clone, Default)]
-struct Bank(Arc<Mutex<HashMap<Uuid, f64>>>);
+struct Bank(Arc<Mutex<Books>>);
+
+#[derive(Clone, Default)]
+struct Books {
+    balances: HashMap<Uuid, f64>,
+    /// What each payment was.
+    made: HashMap<Uuid, String>,
+    /// The payments the file has.
+    written: HashSet<Uuid>,
+    /// So much later the file is written.
+    delay: Duration,
+}
 
 fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
     what.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-impl Bank {
-    fn change(&self, account: Uuid, by: f64) -> Outcome {
-        let mut all = lock(&self.0);
-        let has = all.entry(account).or_default();
+impl Books {
+    fn change(&mut self, account: Uuid, by: f64) -> Outcome {
+        let has = self.balances.entry(account).or_default();
         if *has + by < 0.0 {
             return Outcome::refused(Refusal::InsufficientFunds, Some(*has));
         }
         *has += by;
         Outcome::done(*has)
+    }
+
+    fn write(&mut self) -> std::io::Result<()> {
+        let folder = data_dir().map_err(std::io::Error::other)?;
+        std::fs::create_dir_all(&folder)?;
+        let mut text = String::new();
+        for (account, has) in &self.balances {
+            text += &format!("has {} {has}\n", account.to_u128());
+        }
+        for (id, what) in &self.made {
+            text += &format!("made {} {what}\n", id.to_u128());
+        }
+        let new = folder.join("bank.new");
+        let mut file = File::create(&new)?;
+        file.write_all(text.as_bytes())?;
+        file.sync_all()?;
+        std::fs::rename(new, folder.join("bank.txt"))?;
+        File::open(folder)?.sync_all()?;
+        self.written = self.made.keys().copied().collect();
+        Ok(())
+    }
+
+    fn read(text: &str) -> Self {
+        let mut books = Self::default();
+        for line in text.lines() {
+            let mut words = line.splitn(3, ' ');
+            let (kind, id, rest) = (words.next(), words.next(), words.next());
+            let id = id.and_then(|id| id.parse().ok()).map(Uuid::from_u128);
+            let Some((id, rest)) = id.zip(rest) else {
+                continue;
+            };
+            if kind == Some("has") {
+                books.balances.insert(id, rest.parse().unwrap_or_default());
+            } else {
+                books.made.insert(id, rest.to_owned());
+                books.written.insert(id);
+            }
+        }
+        books
+    }
+}
+
+impl Bank {
+    /// Writes the file now, or as much later as it is told.
+    fn save(&self, mut books: MutexGuard<'_, Books>) {
+        if books.delay.is_zero() {
+            if let Err(error) = books.write() {
+                info!("neighbour has no books: {error}");
+            }
+            return;
+        }
+        let (me, delay) = (self.clone(), books.delay);
+        drop(books);
+        let _ = scheduler::run_async(move || {
+            std::thread::sleep(delay);
+            let _ = lock(&me.0).write();
+        });
+    }
+
+    fn move_money(&self, account: Uuid, by: f64) -> Outcome {
+        let mut books = lock(&self.0);
+        let outcome = books.change(account, by);
+        self.save(books);
+        outcome
     }
 }
 
@@ -97,15 +176,51 @@ impl EconomyProvider for Bank {
     }
 
     fn balance(&self, account: Uuid, _: &str) -> Result<f64> {
-        Ok(lock(&self.0).get(&account).copied().unwrap_or_default())
+        let has = lock(&self.0).balances.get(&account).copied();
+        Ok(has.unwrap_or_default())
     }
 
     fn deposit(&self, account: Uuid, _: &str, amount: f64) -> Result<Outcome> {
-        Ok(self.change(account, amount))
+        Ok(self.move_money(account, amount))
     }
 
     fn withdraw(&self, account: Uuid, _: &str, amount: f64) -> Result<Outcome> {
-        Ok(self.change(account, -amount))
+        Ok(self.move_money(account, -amount))
+    }
+}
+
+impl NumberedEconomyProvider for Bank {
+    fn pay(&self, id: Uuid, payment: &NumberedPayment<'_>) -> Result<Outcome> {
+        let mut books = lock(&self.0);
+        let what = format!("{payment:?}");
+        if let Some(earlier) = books.made.get(&id) {
+            return if *earlier == what {
+                Ok(Outcome::refused(Refusal::AlreadyDone, None))
+            } else {
+                Err(Error::new(ErrorCode::InvalidArgument, "another payment"))
+            };
+        }
+        let outcome = match payment.kind {
+            PaymentKind::Deposit(to) => books.change(to, payment.amount),
+            PaymentKind::Withdraw(from) => books.change(from, -payment.amount),
+            PaymentKind::Transfer { .. } => return Err(Error::new(ErrorCode::Unsupported, "none")),
+        };
+        if outcome.refused.is_none() {
+            books.made.insert(id, what);
+            self.save(books);
+        }
+        Ok(outcome)
+    }
+
+    fn payment(&self, id: Uuid) -> PaymentState {
+        let books = lock(&self.0);
+        if books.written.contains(&id) {
+            PaymentState::Saved
+        } else if books.made.contains_key(&id) {
+            PaymentState::Pending
+        } else {
+            PaymentState::No
+        }
     }
 }
 
@@ -183,13 +298,21 @@ impl Neighbour {
             "bank" => {
                 let (name, amount) = rest.split_once(' ').unwrap_or((rest, ""));
                 let account = Player::find(name)?.uuid();
-                lock(&self.bank.0).insert(account, amount.parse().unwrap_or_default());
-                services::register_economy(ServicePriority::Normal, self.bank.clone())?;
+                let mut books = lock(&self.bank.0);
+                let amount = amount.parse().unwrap_or_default();
+                books.balances.insert(account, amount);
+                self.bank.save(books);
+                services::register_numbered_economy(ServicePriority::Normal, self.bank.clone())?;
                 Ok(format!("{name} has {amount}"))
             }
             "money" => {
                 let has = self.bank.balance(Player::find(rest)?.uuid(), "")?;
                 Ok(format!("{rest} has {has}"))
+            }
+            "books" => {
+                let delay = rest.parse().unwrap_or_default();
+                lock(&self.bank.0).delay = Duration::from_millis(delay);
+                Ok(format!("writes {delay} ms later"))
             }
             "ticks" => {
                 let longest = self.longest.swap(0, Ordering::Relaxed);
@@ -290,6 +413,14 @@ impl ConcurrentPlugin for Neighbour {
         load.command(Command::literal("neighbour").requires_level(2).then(line))?;
         claim_worlds(load, "neighbour", [Claim::new("round_*").group("games")])?;
         Ok(Self::default())
+    }
+
+    fn enable(&self, _: &Ctx<'_>) -> Result<()> {
+        if let Ok(text) = std::fs::read_to_string(data_dir()?.join("bank.txt")) {
+            *lock(&self.bank.0) = Books::read(&text);
+            services::register_numbered_economy(ServicePriority::Normal, self.bank.clone())?;
+        }
+        Ok(())
     }
 }
 

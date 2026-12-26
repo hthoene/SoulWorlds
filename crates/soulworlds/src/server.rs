@@ -8,7 +8,7 @@ use soulkit::message::Message;
 use soulkit_server::sdk::abi::players::PlayerPosition;
 use soulkit_server::sdk::nbt::Compound;
 use soulkit_server::sdk::{OfflinePlayer, Player, Uuid, World, WorldHandle};
-use soulworlds_commands::{AtBorder, Counted, Moving, Person, Server, ShowUsage, Weighed};
+use soulworlds_commands::{Asker, AtBorder, Counted, Moving, Person, Server, ShowUsage, Weighed};
 use soulworlds_core::destination::Place;
 use soulworlds_core::name::Key;
 use soulworlds_core::rule::Purge;
@@ -108,11 +108,11 @@ impl Server for Around {
         set.map_err(|why| Message::new("rule.refused").arg(why.to_string()))
     }
 
-    fn border(&self, world: &Key, look: AtBorder, asker: Sender) -> Result<(), Message> {
+    fn border(&self, world: &Key, look: AtBorder, asker: Asker) -> Result<(), Message> {
         self.keeper.border(world, look, asker)
     }
 
-    fn purge(&self, world: &Key, purge: Purge, asker: Sender) -> Result<(), Message> {
+    fn purge(&self, world: &Key, purge: Purge, asker: Asker) -> Result<(), Message> {
         self.keeper.purge(world, purge, asker)
     }
 
@@ -127,7 +127,7 @@ impl Server for Around {
     fn work(
         &self,
         operation: Box<dyn Operation>,
-        asker: Sender,
+        asker: Asker,
         order: Option<Arc<Order>>,
     ) -> Result<(), Message> {
         self.works.ask(operation, asker, order)
@@ -142,7 +142,7 @@ impl Server for Around {
         }
     }
 
-    fn usage(&self, show: ShowUsage, asker: Sender) {
+    fn usage(&self, show: ShowUsage, asker: Asker) {
         usage::gather(&self.works, show, asker);
     }
 
@@ -174,7 +174,7 @@ impl Server for Around {
             .collect()
     }
 
-    fn take_over(&self, what: Moving, asker: Sender) -> Result<Vec<Message>, Message> {
+    fn take_over(&self, what: Moving, asker: Asker) -> Result<Vec<Message>, Message> {
         self.moves.take_over(what, asker)
     }
 

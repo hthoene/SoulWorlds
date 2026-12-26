@@ -37,6 +37,7 @@
   "soulworlds.travel.needs-place": "Only a player is somewhere to count from.",
   "soulworlds.travel.needs-world": "Name the world, as in arena:10,64,-3.",
   "soulworlds.travel.no-anchor": "There is no anchor %s.",
+  "soulworlds.travel.no-bed": "The bed or respawn anchor there is gone, or there is no room beside it.",
   "soulworlds.travel.no-place": "There is no safe place at the destination. `--unsafe` goes there anyway.",
   "soulworlds.travel.no-player": "There is no player %s in the game.",
   "soulworlds.travel.no-respawn": "You have no respawn point.",

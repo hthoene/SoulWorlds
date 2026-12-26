@@ -7,6 +7,7 @@ use soulkit::command::LongSetting;
 use soulkit::command::kind::PAGE;
 use soulkit::message::{Message, Tone};
 use soulworlds_core::view::View;
+use soulworlds_core::world::SINGLE_BIOME;
 
 use crate::pages::{Filter, List, OneFilter};
 use crate::{Command, SoulWorlds, WORLDS};
@@ -23,7 +24,8 @@ pub const OWN: [(&str, &str); 5] = [
 /// Those of plugins and dimensions that known worlds have.
 pub fn in_use(view: &View) -> BTreeSet<&str> {
     let used = view.worlds().iter().map(|world| &*world.entry.generator);
-    used.filter(|used| !used.is_empty() && OWN.iter().all(|(own, _)| own != used))
+    let own = OWN.map(|(own, _)| own);
+    used.filter(|used| !used.is_empty() && *used != SINGLE_BIOME && !own.contains(used))
         .collect()
 }
 

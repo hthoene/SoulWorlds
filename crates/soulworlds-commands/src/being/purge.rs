@@ -6,6 +6,7 @@ use soulkit::message::Message;
 use soulworlds_core::name::Key;
 use soulworlds_core::rule::Purge;
 
+use crate::seen::asker;
 use crate::kind::{KnownWorld, open_world_of};
 use crate::{Command, SoulWorlds, WORLDS};
 
@@ -27,7 +28,7 @@ pub const COMMAND: Command = Command::new(&["purge-entities"], "soulworlds.core.
         kinds: None,
         with_named: also_named,
     };
-    call.own().server.purge(&world.entry.key, purge, call.sender())?;
+    call.own().server.purge(&world.entry.key, purge, asker(call.caller()))?;
     Ok(Message::new("being.purge.begun").arg(name).into())
 })
 .within(&WORLDS)

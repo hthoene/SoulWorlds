@@ -10,7 +10,7 @@ use soulworlds_core::view::{Why, WorldNumber};
 use soulworlds_core::work::start::let_rest;
 use soulworlds_core::work::{Busy, Check, Load, Operation, People, Turns, Unload, check};
 
-use super::{Asker, Waiting, Works, lock};
+use super::{Listener, Waiting, Works, lock};
 use crate::rest::Link;
 use crate::travel::handle;
 
@@ -33,16 +33,16 @@ impl Works {
     /// Loads a world for a visitor.
     pub fn wake(&self, key: &Key, name: &str) -> Result<(), Refused> {
         let load = Load::new(key.clone(), name, Check::Folder);
-        self.begin_quietly(Box::new(load), Asker::Visitor)
+        self.begin_quietly(Box::new(load), Listener::Visitor)
     }
 
     /// Unloads a world because nobody is in it, unless somebody is on the way there by then.
     pub fn let_rest(&self, key: &Key, name: &str) -> Result<(), Refused> {
         let unload = Unload::new(key.clone(), name, People::Stay).because(Why::Empty);
-        self.begin_quietly(Box::new(unload), Asker::Rest)
+        self.begin_quietly(Box::new(unload), Listener::Rest)
     }
 
-    fn begin_quietly(&self, operation: Box<dyn Operation>, asker: Asker) -> Result<(), Refused> {
+    fn begin_quietly(&self, operation: Box<dyn Operation>, asker: Listener) -> Result<(), Refused> {
         check(&*operation, &self.0.worlds.view()).map_err(Refused::Because)?;
         let what = Waiting {
             operation,

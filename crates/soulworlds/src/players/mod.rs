@@ -27,7 +27,7 @@ mod passing;
 pub mod reach;
 mod respawning;
 mod saved;
-mod seek;
+pub mod seek;
 #[cfg(feature = "trial")]
 mod shown;
 mod stock;
@@ -45,7 +45,7 @@ use soulkit_server::sdk::{Ctx, Location, Owner, Player, Result, Uuid, World, sch
 use soulkit_server::trouble;
 use soulworlds_core::carried::changes::Change as Noting;
 use soulworlds_core::carried::{Change, LastPlace, Now, Record, settle};
-use soulworlds_core::destination::Place;
+use soulworlds_core::destination::Respawn;
 use soulworlds_core::group::{Share, Wants};
 use soulworlds_core::name::Key;
 use soulworlds_core::view::View;
@@ -56,7 +56,7 @@ pub use self::data_files::DataFiles;
 use self::dressing::{Came, home};
 pub use self::import::{Pass, Source};
 pub use self::inventories::Carried;
-use self::joining::Plan;
+use self::joining::{Coming, Plan};
 pub use self::lasts::Lasts;
 use self::menu::Looking;
 use self::noting::Noted;
@@ -82,8 +82,8 @@ struct Shared {
     /// Where those appear who are about to join, unless the server has it right.
     plans: Mutex<HashMap<u128, Plan>>,
     rests: Rests,
-    /// The worlds of those who are about to join.
-    coming: Mutex<HashMap<u128, Vec<Hold>>>,
+    /// Those who are about to join.
+    coming: Mutex<HashMap<u128, Coming>>,
     /// The worlds those may come back in who have died.
     dead: Mutex<HashMap<u128, Vec<Hold>>>,
     /// Where those can come back who have died.
@@ -141,12 +141,12 @@ fn now(view: &View) -> Now<'_> {
 }
 
 /// The respawn point of a player in the game. On the owner of the player.
-pub fn respawn_point(ctx: &Ctx<'_>, player: Uuid) -> Result<Option<Place>> {
-    Ok(data::point(ctx, player)?.map(data::place_of))
+pub fn respawn_point(ctx: &Ctx<'_>, player: Uuid) -> Result<Option<Respawn>> {
+    Ok(data::point(ctx, player)?.map(data::respawn_of))
 }
 
 /// The respawn point in what the server has saved, unless its world is another one now.
-pub fn saved_point(view: &View, saved: &Compound) -> Option<Place> {
+pub fn saved_point(view: &View, saved: &Compound) -> Option<Respawn> {
     let mut record = data::saved_record(saved);
     let point = data::point_in(saved);
     let point = match settle(&mut record, point.as_ref(), &now(view)) {
@@ -154,7 +154,7 @@ pub fn saved_point(view: &View, saved: &Compound) -> Option<Place> {
         Change::Clear => None,
         Change::Set(point) => Some(point),
     };
-    point.map(data::place_of)
+    point.map(data::respawn_of)
 }
 
 impl Players {
@@ -234,11 +234,11 @@ impl Players {
 
     /// They are in a world again, or gone: no other one waits for them.
     pub fn let_go(&self, player: Uuid) {
-        for held in [&self.0.coming, &self.0.dead] {
-            let holds = lock(held).remove(&player.to_u128());
-            // Not under the lock.
-            drop(holds);
-        }
+        // Not under the locks.
+        let coming = lock(&self.0.coming).remove(&player.to_u128());
+        drop(coming);
+        let dead = lock(&self.0.dead).remove(&player.to_u128());
+        drop(dead);
     }
 
     /// Somebody has come to another world, or back into the game. On their owner.

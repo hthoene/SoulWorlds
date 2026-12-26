@@ -3,6 +3,8 @@ under `world.most-loaded`. `/worldstrial skip` lets the minutes pass, but for on
 
 import random
 import re
+import signal
+import subprocess
 import threading
 import time
 
@@ -99,9 +101,11 @@ def goes(worlds, program):
     start = len(server.lines)
     for _ in range(3):
         trial.stays_open("arena", "it stays while an operator holds a chunk")
-    told = [line for line in server.lines[start:] if "holds chunks in it" in line]
+    told = [line for line in server.lines[start:] if "stays loaded although" in line]
     if len(told) != 1:
         raise ValueError(f"the console was told {told}")
+    server.expect("It is kept by /forceload" in told[0], f"it does not say who: {told}")
+    report("ok ", server.ask("worlds usage", "kept loaded by /forceload"))
     trial.inside("forceload remove 64 64", "force loaded|Unmarked|no longer")
     trial.rests("arena", "and goes once nobody does")
 
@@ -130,7 +134,7 @@ def goes(worlds, program):
     trial.rests("arena", "and goes when they have left the game")
     start = len(server.lines)
     server.say("worlds usage")
-    for pattern in (r"world: 1 players, \d+ chunks, \d+ beings, .*[KM]B", r"lobby: 0 players", "held up a tick since the start: .* ms, for"):
+    for pattern in (r"world: [\d.]+ ms a tick, 1 players, \d+ chunks, \d+ beings, .*[KM]B", r"lobby: [\d.]+ ms a tick, 0 players", "held up a tick since the start: .* ms, for"):
         report("ok ", server.wait_for(pattern, SECONDS, start))
     if any("arena:" in line for line in server.lines[start:]):
         raise ValueError("arena is not loaded, but listed")
@@ -209,6 +213,20 @@ def boxes(worlds, program):
     trial.server.stop()
 
 
+def knocks(trial, name, world):
+    """Somebody who logs in, for whom a world opens, and who then says nothing more: their program."""
+    start = len(trial.server.lines)
+    program = subprocess.Popen(
+        [trial.program, str(trial.server.port), name], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL
+    )
+    trial.server.wait_for(f"Loaded world {world}", SECONDS, start)
+    program.send_signal(signal.SIGSTOP)
+    time.sleep(1)
+    if any(f"{name}[" in line and "logged in with" in line for line in trial.server.lines[start:]):
+        raise ValueError(f"{name} is in the game already")
+    return program
+
+
 def comes(worlds, program):
     """Joining and coming back after a death, in worlds that rest."""
     trial = begin(worlds, "-rest-join", program, "arena", "hub")
@@ -221,6 +239,21 @@ def comes(worlds, program):
     anna = trial.joins("Anna")
     trial.comes("arena", "Anna", "who joins gets it back and is where they were", "20 -60 20", "..2")
     trial.stays_open("arena", "and it stays")
+    # A login that breaks off, alone and beside one that does not.
+    anna.leave()
+    trial.rests("arena", "it goes again")
+    login = knocks(trial, "Anna", "arena")
+    trial.stays_open("arena", "who logs in gets it, and it stays", 65)
+    login.kill()
+    # In less than the five minutes a login is waited for otherwise.
+    for _ in range(3):
+        trial.skip(65)
+        time.sleep(1)
+    trial.turns("arena", "Unloaded", "and goes once they have broken off", 1)
+    login = knocks(trial, "Anna", "arena")
+    anna = trial.joins("Anna")
+    login.kill()
+    trial.comes("arena", "Anna", "a second login gets in", "20 -60 20", "..2")
     # Not loaded for whoever may not be there.
     anna.leave()
     trial.rests("arena", "it goes again")

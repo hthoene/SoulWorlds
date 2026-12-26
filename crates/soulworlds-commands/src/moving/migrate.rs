@@ -4,6 +4,7 @@ use soulkit::arguments;
 use soulkit::command::kind::Word;
 use soulkit::command::{Caller, LongSwitch, Optional, Outcome};
 
+use crate::seen::asker;
 use crate::{Command, Moving, SoulWorlds, WORLDS};
 
 arguments! {
@@ -18,7 +19,7 @@ pub const COMMAND: Command = Command::new(
     "soulworlds.core.migrate",
     |given, call| {
         let Input { folder, only_shows } = Input::read(given)?;
-        let asker = call.sender();
+        let asker = asker(call.caller());
         let what = Moving::Multiverse { folder, only_shows };
         Ok(Outcome::later(move |caller: &dyn Caller<SoulWorlds>| {
             Ok(caller.own().server.take_over(what, asker)?.into())

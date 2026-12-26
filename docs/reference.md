@@ -12,7 +12,7 @@ still to come in the [specification](specification.md).
 
 `/worlds` can also be typed as `/soulworlds`, `/wo`.
 
-### `/worlds create <name> <environment> [--seed <seed>] [--generator <generator>] [--world-type <world_type>] [--no-structures] [--no-adjust-spawn] [--force-spawn-position <spawn>] [--properties <properties>]`
+### `/worlds create <name> <environment> [--seed <seed>] [--generator <generator>] [--world-type <world_type>] [--generator-settings <generator_settings>] [--biome <biome>] [--no-structures] [--no-adjust-spawn] [--force-spawn-position <spawn>] [--generate-bonus-chest] [--properties <properties>]`
 
 Makes a new world.
 
@@ -21,9 +21,12 @@ Makes a new world.
 - `--seed` – What the terrain comes from. Without it, a random one. (a number or a text)
 - `--generator` – What makes the terrain. /worlds generators lists them. (one of the server, such as void, or plugin:\<name>[:\<id>] or bukkit:\<name>[:\<id>])
 - `--world-type` – Another terrain of the game, only for normal worlds. (one of: normal, flat, amplified, large_biomes)
+- `--generator-settings` – The layers of a flat world, and its biome, as in server.properties. (such as {"layers":[{"block":"stone","height":3}],"biome":"desert"})
+- `--biome` – One biome everywhere, for usual and flat worlds. (@single:\<biome>, such as @single:desert)
 - `--no-structures` – No villages, temples and so on.
 - `--no-adjust-spawn` – An unsafe spawn is not corrected.
 - `--force-spawn-position`, `-f` – Where the world begins, instead of a place that is searched. (x,y,z or x,y,z:pitch:yaw)
+- `--generate-bonus-chest`, `-c` – A chest with some things for the beginning stands near the spawn.
 - `--properties` – Properties it has from the first moment. (such as pvp=false,hunger=false)
 - Permission: `soulworlds.core.create`
 
@@ -825,7 +828,7 @@ Reads settings, worlds and texts again after changes by hand, and names what is 
 
 ### `/worlds usage [--page <page>]`
 
-Shows for each loaded world players, chunks, beings and size, and how long SoulWorlds has held up a tick.
+Shows for each loaded world how long its ticks take, players, chunks, beings and size, and what keeps it loaded. Also how long SoulWorlds has held up a tick.
 
 - `--page`, `-p` – Another page of the list. (a whole number from 1 to 100000)
 - Permission: `soulworlds.core.info`

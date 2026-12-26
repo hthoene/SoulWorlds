@@ -21,16 +21,16 @@ use std::time::{Duration, Instant};
 
 use soulkit::command::Sender;
 use soulkit::message::Message;
-use soulkit_server::sdk::{Owner, Player, WorldHandle, raw, scheduler};
+use soulkit_server::sdk::{Owner, Player, World as Level, WorldHandle, raw, scheduler};
 use soulkit_server::trouble;
 use soulworlds_core::access;
 use soulworlds_core::name::Key;
-use soulworlds_core::rest::{GRACE, Rest, Todo};
+use soulworlds_core::rest::{GRACE, Holder, Rest, Todo};
 use soulworlds_core::view::{View, World, WorldNumber};
 
 use crate::opened::number;
 use crate::travel::handle;
-use crate::usage::timed;
+use crate::usage::{holders, timed};
 use crate::works::{Refused, Works};
 
 const TICKS_A_SECOND: f64 = 20.0;
@@ -326,8 +326,9 @@ impl Rests {
         let asked = scheduler::run_on(Owner::World(world), 0, move |ctx| {
             let mut held = 0_u32;
             // The server lets go of every chunk nobody needs within seconds.
-            timed("admin.usage.count", || {
-                raw::chunks::loaded(ctx, world, &mut |_| held += 1)
+            let holders = timed("admin.usage.count", || {
+                raw::chunks::loaded(ctx, world, &mut |_| held += 1)?;
+                holders(ctx, Level(world))
             })?;
             scheduler::run_async(move || {
                 if held == 0 {
@@ -338,7 +339,12 @@ impl Rests {
                 }
                 // The first time they may only be on their way out.
                 if me.stays(&key) > 0 {
-                    let line = Message::new("work.rest.held").arg(name).arg(held);
+                    let line = if holders.is_empty() {
+                        Message::new("work.rest.held").arg(name).arg(held)
+                    } else {
+                        let holders = Message::listed(holders.iter().map(Holder::message));
+                        Message::new("work.rest.held-by").arg(name).arg(holders)
+                    };
                     me.tell_once(&mut me.lock(), &key, line);
                 }
             })?;

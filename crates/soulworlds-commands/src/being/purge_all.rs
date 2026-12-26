@@ -7,6 +7,7 @@ use soulworlds_core::name::Key;
 use soulworlds_core::rule::Purge;
 use soulworlds_core::world::property::Beings;
 
+use crate::seen::asker;
 use crate::kind::{KnownWorld, open_world_of};
 use crate::{Command, SoulWorlds, WORLDS};
 
@@ -30,7 +31,7 @@ pub const COMMAND: Command = Command::new(&["purge-all-entities"], "soulworlds.c
         kinds: Some(kinds.unwrap_or_else(all)),
         with_named: also_named,
     };
-    call.own().server.purge(&world.entry.key, purge, call.sender())?;
+    call.own().server.purge(&world.entry.key, purge, asker(call.caller()))?;
     Ok(Message::new("being.purge.begun").arg(&*world.entry.name).into())
 })
 .within(&WORLDS)

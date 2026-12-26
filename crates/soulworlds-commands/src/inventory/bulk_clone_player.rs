@@ -8,6 +8,7 @@ use soulworlds_core::group::Mode;
 
 use super::kinds::{Many, ManyPlayers, Modes, Owners, WorldsAndGroups};
 use super::{check_modes, ask_and_do, check_open, nothing_meant};
+use crate::seen::asker;
 use crate::{Command, Edit, SoulWorlds, WORLDS};
 
 arguments! {
@@ -30,7 +31,7 @@ pub const COMMAND: Command = Command::new(
         check_open(call)?;
         let view = &call.own().view;
         let (of, place) = (given.of.find(view, given.with_worlds)?, given.of.shown(view));
-        let (agreement, sender) = (call.agreement(), call.sender());
+        let (agreement, asker) = (call.agreement(), asker(call.caller()));
         let to = given.to;
         given.from.look_up(call.caller(), move |players, caller| {
             let from = players.known.first().ok_or_else(nothing_meant)?;
@@ -40,7 +41,7 @@ pub const COMMAND: Command = Command::new(
             };
             let from = from.id;
             let edit = Edit::Copy { from, of, modes };
-            ask_and_do(caller, (agreement, sender), to, ask, edit)
+            ask_and_do(caller, (agreement, asker), to, ask, edit)
         })
     },
 )

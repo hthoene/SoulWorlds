@@ -311,6 +311,8 @@ pub struct Opening {
     pub environment: Environment,
     /// Its generator, empty for the game's own.
     pub generator: Box<str>,
+    /// What a new world gives its generator, a JSON object, or empty.
+    pub generator_settings: Box<str>,
     /// Its seed, if one is known.
     pub seed: Option<i64>,
     /// Whether villages, temples and so on are made.
@@ -319,6 +321,8 @@ pub struct Opening {
     pub is_old: bool,
     /// The spawn of a new world, if none shall be searched.
     pub spawn: Option<Spawn>,
+    /// Whether a new world gets a chest with some things for the beginning.
+    pub has_bonus_chest: bool,
 }
 
 /// Where a new world begins.
@@ -362,10 +366,12 @@ impl Opening {
         Self {
             environment: entry.environment,
             generator: entry.generator.clone(),
+            generator_settings: entry.generator_settings.clone(),
             seed: entry.seed,
             has_structures: entry.has_structures,
             is_old: true,
             spawn: None,
+            has_bonus_chest: false,
         }
     }
 }

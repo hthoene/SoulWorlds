@@ -24,7 +24,7 @@ use crate::server::Around;
 use crate::spawns::Spawns;
 use crate::travel::Journeys;
 use crate::works::Works;
-use crate::worlds::Worlds;
+use crate::worlds::{Typed, Worlds};
 use crate::{handler, opened};
 
 /// The plugin while it is loaded.
@@ -93,13 +93,21 @@ impl ConcurrentPlugin for SoulWorlds {
             portals: Arc::clone(&portals) as _,
             inventories: Arc::clone(&carried) as _,
             through: Through::default(),
+            line: None,
         };
         let outside = Outside::new(&worlds, seen.clone());
         let commands = commands(&settings.parts);
-        let kit = Kit::with(
+        let answering = worlds.clone();
+        let kit = Kit::by_source(
             "soulworlds",
             commands,
-            move |_| seen(),
+            move |source| Seen {
+                line: Some(Arc::new(Typed {
+                    source: source.clone(),
+                    worlds: answering.clone(),
+                })),
+                ..seen()
+            },
             |effect, _| match effect {},
         );
         let kit = kit

@@ -8,8 +8,9 @@ use soulworlds_core::work::{Create, Spawn};
 use soulworlds_core::world::property::{Properties, Property};
 use soulworlds_core::world::{Entry, Environment};
 
-use super::generator::{Generator, WORLD_TYPE};
+use super::generator::{Biome, Generator, Settings, WORLD_TYPE, with_settings};
 use super::new::{Begin, ENVIRONMENT, NewName, Seed, Values};
+use crate::seen::asker;
 use crate::{Command, SoulWorlds, WORLDS, inventory, look};
 
 arguments! {
@@ -19,9 +20,13 @@ arguments! {
         seed: Option<i64> = LongSetting("seed", None, Seed),
         generator: Option<Box<str>> = LongSetting("generator", None, Generator),
         world_type: Option<&'static str> = LongSetting("world-type", None, WORLD_TYPE),
+        generator_settings: Option<serde_json::Map<String, serde_json::Value>> =
+            LongSetting("generator-settings", None, Settings),
+        biome: Option<Box<str>> = LongSetting("biome", None, Biome),
         no_structures: bool = LongSwitch("no-structures", None),
         no_adjust_spawn: bool = LongSwitch("no-adjust-spawn", None),
         spawn: Option<Spawn> = LongSetting("force-spawn-position", Some('f'), Begin),
+        bonus_chest: bool = LongSwitch("generate-bonus-chest", Some('c')),
         properties: Option<Vec<(&'static Property<Properties>, String)>> =
             LongSetting("properties", None, Values),
     }
@@ -36,12 +41,16 @@ pub const COMMAND: Command = Command::new(&["create"], "soulworlds.core.create",
     if given.world_type.is_some() && given.environment != Environment::Normal {
         return Err(Message::new("world.create.only-normal").into());
     }
+    if given.bonus_chest && given.spawn.is_some() {
+        return Err(Message::new("world.create.no-chest-there").into());
+    }
     let naming = look::naming(&call.own().view, &key);
     let own = inventory::of_its_own(&call.own().view, &name, &key);
     let mut entry = Entry::new(&*name, key, given.environment);
     entry.seed = given.seed;
     let terrain = given.generator.or_else(|| given.world_type.map(Into::into));
-    entry.generator = terrain.unwrap_or_default();
+    (entry.generator, entry.generator_settings) =
+        with_settings(terrain.unwrap_or_default(), given.generator_settings, given.biome.as_deref())?;
     entry.has_structures = !given.no_structures;
     for (property, value) in given.properties.unwrap_or_default() {
         property.set(&mut entry.properties, &value)?;
@@ -50,7 +59,8 @@ pub const COMMAND: Command = Command::new(&["create"], "soulworlds.core.create",
         entry.properties.respawn.adjust_spawn = false;
     }
     let create = Create::new(entry, call.own().server.draw_seed()).spawn(given.spawn);
-    call.own().work(Box::new(create), call.sender())?;
+    let create = create.bonus_chest(given.bonus_chest);
+    call.own().work(Box::new(create), asker(call.caller()))?;
     let begun = Message::new("world.create.begun").arg(&*name);
     let lines = std::iter::once(begun).chain(naming).chain(own);
     Ok(lines.collect::<Vec<_>>().into())
@@ -103,6 +113,31 @@ mod tests {
     }
 
     #[test]
+    fn flat_worlds_have_layers_and_whole_worlds_one_biome() {
+        let town = Town::new("create-ground", &["lobby"]);
+        let anna = Somebody::player(town.seen());
+        let usual = r#"[{"block":"bedrock","height":1},{"block":"dirt","height":2},{"block":"grass_block","height":1}]"#;
+        let flat = format!(r#"{{"biome":"desert","layers":{usual}}}"#);
+        for (typed, generator, settings) in [
+            ("--biome @single:minecraft:desert", "single_biome_surface", r#"{"biome":"minecraft:desert"}"#),
+            ("--world-type flat --biome @single:Desert", "flat", &flat),
+            (
+                r#"--generator flat --generator-settings {"layers":[{"block":"stone","height":3}]}"#,
+                "flat",
+                r#"{"layers":[{"block":"stone","height":3}]}"#,
+            ),
+            (r#"--world-type flat --generator-settings '{ "lakes": true, "layers": [] }'"#, "flat", r#"{"lakes":true,"layers":[]}"#),
+        ] {
+            let told = type_line(COMMANDS, &format!("/worlds create a normal -c {typed}"), &anna, &english()).lines;
+            assert_eq!(told[0], "a is being made.", "{typed}");
+            let (name, key) = new_world("a").unwrap();
+            let mut entry = Entry::new(name, key, Environment::Normal);
+            (entry.generator, entry.generator_settings) = (generator.into(), settings.into());
+            assert_eq!(town.asked(), [format!("{:?}", Create::new(entry, SEED).bonus_chest(true))]);
+        }
+    }
+
+    #[test]
     fn mistakes_hand_nothing_over() {
         let town = Town::new("create-wrong", &["lobby"]);
         let anna = Somebody::player(town.seen());
@@ -117,6 +152,15 @@ mod tests {
             ("a normal --properties moon=1", "There is no property moon."),
             ("a normal --properties pvp", "Type a property"),
             ("a normal -f 1,2", "Must be"),
+            ("a normal --generator-settings {}", "`--generator-settings` is only for flat worlds"),
+            ("a normal --world-type flat --generator-settings [1]", "Must be a JSON object"),
+            ("a normal --biome desert", "Must be `@single:"),
+            ("a normal --generator void --biome @single:desert", "A single biome is"),
+            (
+                r#"a normal --world-type flat --biome @single:desert --generator-settings {"biome":"plains"}"#,
+                "Two biomes",
+            ),
+            ("a normal -c -f 1,70,2", "The bonus chest"),
         ] {
             let line = format!("/worlds create {line}");
             let told = type_line(COMMANDS, &line, &anna, &english()).lines;

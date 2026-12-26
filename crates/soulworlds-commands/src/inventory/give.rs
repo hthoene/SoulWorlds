@@ -9,6 +9,7 @@ use soulworlds_core::group::{Mode, Share};
 
 use super::kinds::{OneMode, OnePlace, Place};
 use super::{check_modes, nothing_meant};
+use crate::seen::asker;
 use crate::{Command, Gift, SoulWorlds, WORLDS};
 
 /// A full inventory of 64 each.
@@ -36,7 +37,7 @@ pub const COMMAND: Command = Command::new(
             let line = Message::new("inventory.not-kept").arg(given.place.name);
             return Err(line.into());
         };
-        let sender = call.sender();
+        let asker = asker(call.caller());
         given.player.look_up(call.caller(), move |players, caller| {
             let player = players.known.first().ok_or_else(nothing_meant)?;
             let gift = Gift {
@@ -48,7 +49,7 @@ pub const COMMAND: Command = Command::new(
                 item: given.item,
                 amount: given.amount,
             };
-            caller.own().inventories.give(gift, sender)?;
+            caller.own().inventories.give(gift, asker)?;
             Ok(Vec::new().into())
         })
     },

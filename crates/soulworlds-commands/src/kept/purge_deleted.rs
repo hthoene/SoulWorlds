@@ -6,6 +6,7 @@ use soulkit::message::Message;
 use soulworlds_core::work::{Purge, size};
 
 use super::kinds::KeptWorlds;
+use crate::seen::asker;
 use crate::{Command, SoulWorlds, WORLDS, question};
 
 /// How many of them a question names.
@@ -34,7 +35,7 @@ pub const COMMAND: Command = Command::new(&["purge-deleted"], "soulworlds.core.p
     let why = Message::new("kept.purge-deleted.sure").arg(names);
     call.confirm(question(&view.settings, why, &numbers))?;
     for purge in these().filter_map(|kept| Purge::new(kept)) {
-        call.own().work(Box::new(purge), call.sender())?;
+        call.own().work(Box::new(purge), asker(call.caller()))?;
     }
     let begun = Message::new("kept.purge-deleted.begun").arg(numbers.len());
     Ok(begun.into())

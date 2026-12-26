@@ -214,7 +214,7 @@ flowchart LR
 | **Purge kept ones** | **G** `deleted/<n>` renamed to `work/going-<k>`, so it is gone from the list in one step; one operation for each |
 
 - **No operation deletes files.** What is not needed any more is renamed to `work/going-<k>`, with a `<k>` nobody else gets, and a sweeper deletes it piece by piece beside the tick, after a restart too. A disk without room for a copy waits for it first.
-- **Every folder is moved in one place:** `Step::Shift` in `core/work`, `Run::shift` for the server. If Soulshale gets `World::move_to`, it goes in there (limit 15).
+- **Every folder is moved in one place:** `Step::Shift` in `core/work`, `Run::shift` for the server. Soulshale's `World::move_to` does not go in there: it gives a world another name, and ours go to `deleted/<n>` and back, which is no name and where nobody can open them (limit 15).
 - **Players sent out come back** to where they were after a clone and an exchange, to the spawn after a regeneration (`plugin/works/away.rs`), if they are still where they were sent.
 - **Progress and end** go to the sender, or to the console if they have left; to other plugins as events (12).
 - **Everything that can be refused is checked before the intent is written,** with other plugins asked last. After that an operation ends or is taken back; it does not stop halfway.
@@ -276,8 +276,8 @@ flowchart LR
 ```
 
 - **`core/rest` decides, `plugin/rest` has the clock.** The core gets the time and who is where, and says what to load, what to close and whom to answer; so it is tested without a server.
-- **Not empty:** players inside, chunks still loaded, a backup, other work on the world, and a **hold**. Whoever is on the way, joining or lying dead has one; it lets go of the world when it is dropped, so that no way out can forget it. Joining holds a world for 5 minutes at most, because no event tells of a login that breaks off.
-- **Loaded chunks are counted, not tickets:** the server lets go of a chunk nobody needs within seconds, so what is left is needed by somebody.
+- **Not empty:** players inside, chunks still loaded, a backup, other work on the world, and a **hold**. Whoever is on the way, joining or lying dead has one; it lets go of the world when it is dropped, so that no way out can forget it. A login that breaks off lets go at once (`PLAYER_CONNECTION_CLOSE`), unless another one of the same player goes on; 5 minutes are the most in any case.
+- **Loaded chunks are counted, not tickets:** the server lets go of a chunk nobody needs within seconds, so what is left is needed by somebody. `World::chunk_holds` says by whom, for the console and `/worlds usage`.
 - **A visit** asks `rest` for the world and gets it when it is loaded. All who wait share one loading.
 - **Somebody comes while a world goes:** before the unload touches the world it asks once more whether anybody needs it, and stops. After that the world goes, saved, and is opened again.
 - **One world goes at a time;** one that had to stay is tried again after 1 minute, doubled up to 16.
@@ -343,7 +343,7 @@ Target: **at most 5 ms at a stretch on the server's thread,** SoulWorlds and Sou
 | Clone, delete, restore | 0.1 ms each for the tables, 0.15 ms for a rename **[M3]** | their unloading and loading | as these |
 | Regenerate | 0.3 ms | unload and create, in different ticks | yes, as these |
 | Purge kept ones, sizes, counting | none | none | nothing |
-| Change of inventories | below 0.1 ms per player (T7) | reading and writing 41 slots in one call each | yes, one after the other; a single one with cold caches takes more (16.9) |
+| Change of inventories | below 0.1 ms per player (T7) | reading and writing all 73 slots in one call each | yes, one after the other; a single one with cold caches takes more (16.9) |
 | Arrival | 0.02 ms per player | the server's own step from world to world | |
 | Beings, `purge-*` | at most 2 ms per tick, the rest in the next | removing | |
 
@@ -734,11 +734,10 @@ A target counts as missed only if a quiet machine or counted instructions show i
 | **3** | No consistent state of a loaded world | cloning unloads it; refused with players inside | no |
 | **4** | No call to copy a world, and none to move one in a released server (deleting one: `World::delete`) | the plugin does it, at the moment the documentation names **[M3]** | the WASM package only |
 | **6** | An idle world costs 16 to 26 µs per tick **[M2]**. From beta.40 on, one without players, loaded chunks and waiting work does a whole tick only every 20 ticks **[R]** | `unload-empty-after`; SW19 measures again | no |
-| **7** | The generator of an existing world cannot be changed; no "only if it is new" when creating | the folder is looked at before. Both are welcome as changes of ours to Soulshale | no |
-| **10** | No bonus chest, layers, single biome when creating. Soulshale builds the first, the others would be changes of ours | later | no |
-| **15** | What `/trim` keeps for undoing stays under the name when a plugin moves the folder. In a new world of this name `/trim undo` could put chunks of the old one where none are yet. `World::move_to`, proposed to Soulshale by us, takes it along | said in the documentation; waits for `move_to` in `Run::shift` (4.2) | no |
+| **7** | The generator of an existing world cannot be changed | the folder is looked at before | no |
+| **15** | What `/trim` keeps for undoing stays under the name when a plugin moves the folder. In a new world of this name `/trim undo` could put chunks of the old one where none are yet. `World::move_to` takes it along, but only from one name to another, never to `deleted/<n>` | said in the documentation | no |
 
-The numbers are those of the first plan. **Gone with beta.40:** 21 (an open request for a chunk no longer keeps a world loaded; it ends once the world is gone, on the global owner, and what waited for it only cleans up: `trial_works.py beside-gone`), 22 (`World::all` names loaded worlds only), 1 (1,024 different worlds per run), 5 (joining into a missing world), 9 (converting a format runs beside the tick, so `import` takes such a folder) **[R]**, 8 (`separate-values = true` in `plugin.toml` asks for own values per world, `world_flag::SEPARATE_VALUES` tells whether they are in force), 11 and 13 (`WORLD_LOAD_FAILED` and `WORLD_UNLOAD_FAILED` with the reason), 12 (a name bound to its environment), 14 (`merge_nbt` sets a respawn point) and the missing sentence about moved folders. So are 2 and 17 (unloading that waits for the disk), 18 (`create` in the tick of `unload`) and 19 (copies of worlds whose files name the dimension after them), tried again at `fae5b6ce0` (16.2). A consistent state of a loaded world (3) is promised as `worlds.snapshot` for after beta.40. 16 (the table of block states, put together in the tick for each new world) went with `65939923e`, and 20 (a world begun and not finished, which `World::delete` did not know) with `4b4c54c0b`, both tried at `e7ca334e7` (16.3). **No limit stops us from building.**
+The numbers are those of the first plan. **Gone with the version after beta.40:** 10 (bonus chest, layers, single biome). **Gone with beta.40:** 21 (an open request for a chunk no longer keeps a world loaded; it ends once the world is gone, on the global owner, and what waited for it only cleans up: `trial_works.py beside-gone`), 22 (`World::all` names loaded worlds only), 1 (1,024 different worlds per run), 5 (joining into a missing world), 9 (converting a format runs beside the tick, so `import` takes such a folder) **[R]**, 8 (`separate-values = true` in `plugin.toml` asks for own values per world, `world_flag::SEPARATE_VALUES` tells whether they are in force), 11 and 13 (`WORLD_LOAD_FAILED` and `WORLD_UNLOAD_FAILED` with the reason), 12 (a name bound to its environment), 14 (`merge_nbt` sets a respawn point) and the missing sentence about moved folders. So are 2 and 17 (unloading that waits for the disk), 18 (`create` in the tick of `unload`) and 19 (copies of worlds whose files name the dimension after them), tried again at `fae5b6ce0` (16.2). A consistent state of a loaded world (3) is promised as `worlds.snapshot` for after beta.40. 16 (the table of block states, put together in the tick for each new world) went with `65939923e`, and 20 (a world begun and not finished, which `World::delete` did not know) with `4b4c54c0b`, both tried at `e7ca334e7` (16.3). **No limit stops us from building.**
 
 ---
 
@@ -807,9 +806,8 @@ Each package is finished by one developer, with its tests, texts, suggestions, r
 |---|---|
 | **SW21** Functions, orders and the other extensions of 12 | M3 |
 | **SW22** Sign portals | M3 |
-| **SW23** `dumps` as a file, share of the tick in `usage`, suggestions for generators | M3 |
+| **SW23** `dumps` as a file, suggestions for generators | M3 |
 | **SW24** Cloning a loaded world, back up one world | limit 3 |
-| **SW25** Bonus chest, layers, single biome | limit 10 |
 | **SW26** WASM package | limit 4 |
 
 ### 15.6 Dependencies

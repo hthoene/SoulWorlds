@@ -24,8 +24,6 @@ pub struct Piece {
     pub stack: ItemStack,
     /// How many there are of it in this stack.
     pub count: u32,
-    /// The server's number of its kind if it has nothing more to it.
-    pub plain: Option<u32>,
     form: OnceLock<Noted>,
 }
 
@@ -37,17 +35,7 @@ impl Piece {
         Self {
             stack,
             count,
-            plain: None,
             form: OnceLock::new(),
-        }
-    }
-
-    /// One of a kind without anything special.
-    pub fn plain(stack: ItemStack, count: u32, kind: u32) -> Self {
-        let plain = Some(kind);
-        Self {
-            plain,
-            ..Self::new(stack, count)
         }
     }
 

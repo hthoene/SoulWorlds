@@ -106,6 +106,7 @@ impl Operation for Import {
             self.entry.name = old.name;
             if self.entry.generator.is_empty() {
                 self.entry.generator = old.generator;
+                self.entry.generator_settings = old.generator_settings;
             }
             self.entry.properties = old.properties;
             self.entry.meta = old.meta;

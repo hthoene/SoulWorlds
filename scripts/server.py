@@ -18,6 +18,8 @@ import pathlib
 import platform
 import re
 import shutil
+import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -107,9 +109,10 @@ class Server:
         shutil.copy(ROOT / "dist" / f"{ID}.soul", own.parent)
         for name, text in (files or {}).items():
             (own / name).write_text(text)
-        self.port = 25565 if console else free_port(CACHE)
+        self.port, self.rcon_port = 25565 if console else free_port(CACHE), free_port(CACHE)
+        rcon = "" if console else f"enable-rcon=true\nrcon.port={self.rcon_port}\nrcon.password=trial-trial\n"
         (self.folder / "eula.txt").write_text("eula=true\n")
-        (self.folder / "server.properties").write_text(f"server-port={self.port}\n{SETTINGS}")
+        (self.folder / "server.properties").write_text(f"server-port={self.port}\n{rcon}{SETTINGS}")
         self.start(console)
 
     def start(self, console=False, waits=True):
@@ -152,6 +155,19 @@ class Server:
         start = len(self.lines)
         self.say(command)
         return self.wait_for(pattern, seconds, start)
+
+    def from_afar(self, command):
+        """What an RCON client reads after a command, and after how many seconds."""
+        with socket.create_connection(("127.0.0.1", self.rcon_port), 10) as line, line.makefile("rb") as answers:
+
+            def say(kind, text):
+                body = struct.pack("<ii", 1, kind) + text.encode() + b"\0\0"
+                line.sendall(struct.pack("<i", len(body)) + body)
+                return answers.read(struct.unpack("<i", answers.read(4))[0])[8:-2].decode()
+
+            say(3, "trial-trial")
+            start = time.monotonic()
+            return say(2, command), time.monotonic() - start
 
     def stop(self):
         self.process.stdin.write("stop\n")

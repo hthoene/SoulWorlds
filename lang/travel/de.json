@@ -37,6 +37,7 @@
   "soulworlds.travel.needs-place": "Nur ein Spieler hat einen Standort, von dem aus gezählt wird.",
   "soulworlds.travel.needs-world": "Nenne die Welt, wie in arena:10,64,-3.",
   "soulworlds.travel.no-anchor": "Den Anker %s gibt es nicht.",
+  "soulworlds.travel.no-bed": "Das Bett oder der Seelenanker dort ist weg, oder daneben ist kein Platz.",
   "soulworlds.travel.no-place": "Am Ziel ist kein sicherer Platz. `--unsafe` geht trotzdem dorthin.",
   "soulworlds.travel.no-player": "Es ist kein Spieler %s im Spiel.",
   "soulworlds.travel.no-respawn": "Du hast keinen Wiedereinstiegspunkt.",

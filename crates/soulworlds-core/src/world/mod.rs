@@ -26,6 +26,9 @@ pub struct Entry {
     pub environment: Environment,
     /// Its generator as `create` takes it; empty for the game's own.
     pub generator: Box<str>,
+    /// What the generator was given for it, a JSON object: the layers of a flat world or its single
+    /// biome. Empty for nothing. It counts only when the world is made, also when it is made anew.
+    pub generator_settings: Box<str>,
     /// Its seed; `None` as long as nobody has drawn or seen one.
     pub seed: Option<i64>,
     /// Whether villages, temples and so on are made in it.
@@ -53,6 +56,9 @@ pub enum Environment {
     End,
 }
 
+/// The server's generator for a world of a single biome.
+pub const SINGLE_BIOME: &str = "single_biome_surface";
+
 impl Entry {
     /// A world with the game's own generator and every property at its default.
     pub fn new(name: impl Into<Box<str>>, key: Key, environment: Environment) -> Self {
@@ -63,6 +69,7 @@ impl Entry {
             made: None,
             environment,
             generator: Box::default(),
+            generator_settings: Box::default(),
             seed: None,
             has_structures: true,
             properties: Properties::default(),

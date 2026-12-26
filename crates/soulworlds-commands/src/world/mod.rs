@@ -6,6 +6,7 @@ use soulkit::message::Message;
 use soulworlds_core::view::World;
 use soulworlds_core::work::{Operation, People};
 
+use crate::seen::asker;
 use crate::{Command, SoulWorlds};
 
 mod generator;
@@ -20,7 +21,7 @@ pub(crate) fn begin(
     begun: &'static str,
     name: &str,
 ) -> Result<Outcome<SoulWorlds>, Failure> {
-    call.own().work(Box::new(operation), call.sender())?;
+    call.own().work(Box::new(operation), asker(call.caller()))?;
     Ok(Message::new(begun).arg(name).into())
 }
 

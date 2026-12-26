@@ -15,7 +15,7 @@ use soulkit_server::normal::Normal;
 use soulkit_server::sdk::abi::worlds::{BorderInfo, weather, world_flag};
 use soulkit_server::sdk::{Ctx, Owner, Player, Result, Uuid, World, raw, scheduler};
 use soulkit_server::trouble;
-use soulworlds_commands::AtBorder;
+use soulworlds_commands::{Asker, AtBorder};
 use soulworlds_core::name::Key;
 use soulworlds_core::rule::border::Border;
 use soulworlds_core::rule::{Order, Purge, Wanted, arrival};
@@ -320,7 +320,7 @@ impl Keeper {
         &self,
         key: &Key,
         look: AtBorder,
-        asker: Sender,
+        asker: Asker,
     ) -> std::result::Result<(), Message> {
         let gone = |name: &Key| Message::new("travel.not-loaded").arg(name.short());
         let world = find(key).ok().flatten().ok_or_else(|| gone(key))?.0;
@@ -333,8 +333,8 @@ impl Keeper {
                     .map_err(|why| Message::new("rule.refused").arg(why.to_string()))
             });
             match answer {
-                Ok(lines) => lines.into_iter().for_each(|line| worlds.tell(asker, line)),
-                Err(why) => worlds.tell(asker, why.tone(Tone::Error)),
+                Ok(lines) => lines.into_iter().for_each(|line| worlds.tell(&asker, line)),
+                Err(why) => worlds.tell(&asker, why.tone(Tone::Error)),
             }
             Ok(())
         });
