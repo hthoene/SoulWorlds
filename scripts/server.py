@@ -107,6 +107,7 @@ class Server:
         shutil.copy(ROOT / "dist" / f"{ID}.soul", own.parent)
         for name, text in (files or {}).items():
             (own / name).write_text(text)
+        self.reader = None
         self.port = 25565 if console else free_port(CACHE)
         (self.folder / "eula.txt").write_text("eula=true\n")
         (self.folder / "server.properties").write_text(f"server-port={self.port}\n{SETTINGS}")
@@ -114,11 +115,16 @@ class Server:
 
     def start(self, console=False, waits=True):
         """Starts it with everything as it is, also after `stop`, and `waits` until it is ready."""
+        # One killed right after its start may leave a reader that has not begun yet. It would read
+        # from the new server as well, and two readers of one pipe lose lines.
+        if self.reader:
+            self.reader.join()
         self.lines = []
         self.news = threading.Condition()
         self.process = launched(self.folder, [server_program()], console)
         if not console:
-            threading.Thread(target=self.read, daemon=True).start()
+            self.reader = threading.Thread(target=self.read, daemon=True)
+            self.reader.start()
             if waits:
                 self.wait_for(r"Done \(", START_SECONDS)
 
