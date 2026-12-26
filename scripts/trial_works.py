@@ -219,15 +219,10 @@ def trial_travel():
             report("ok ", server.wait_for(f"(?i){pattern}", 8, start))
 
     def goes(world, journey, line, done, name):
-        """Takes a world away from somebody who is on the way. The server does not let go of one as
-        long as a chunk is made that somebody has asked for, so it may take several times."""
+        """Takes a world away from somebody who is on the way, although chunks are made for them."""
         start = len(server.lines)
         server.say(f"worlds {journey}\nworlds {line}")
         report("ok ", server.wait_for(f"{name}: {world} is not loaded", 8, start))
-        while "waits for its chunks" in server.wait_for(f"{done}|waits for its chunks", 8, start):
-            time.sleep(0.2)
-            start = len(server.lines)
-            server.say(f"worlds {line}")
         report("ok ", server.wait_for(done, 8, start))
 
     def inside(world, names, wanted=True):

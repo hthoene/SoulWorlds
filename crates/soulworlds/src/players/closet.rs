@@ -82,12 +82,10 @@ pub struct Closet {
 }
 
 impl Closet {
-    /// The one that is the same as this one, if it is known.
-    pub fn same(&self, stamp: u64, stack: &ItemStack) -> Option<Arc<Piece>> {
-        let piece = self.by_stamp.get(&stamp)?;
-        // Somebody could have made another one with the same stamp.
-        let is_same = piece.stack.same(stack).unwrap_or(false);
-        is_same.then(|| Arc::clone(piece))
+    /// The one with this stamp, if it is known. The server makes stamps with a secret key, so nobody
+    /// can make another item with the same.
+    pub fn stamped(&self, stamp: u64) -> Option<Arc<Piece>> {
+        self.by_stamp.get(&stamp).map(Arc::clone)
     }
 
     /// The one with this stored form.

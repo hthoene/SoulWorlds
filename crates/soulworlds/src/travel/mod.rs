@@ -162,8 +162,8 @@ impl Journeys {
         texts.log(&problems.collect::<Vec<_>>());
     }
 
-    /// Ends the journeys to worlds that are about to go: the server unloads none that somebody waits
-    /// for.
+    /// Ends the journeys to worlds that are about to go, so that nobody waits for one that is not there
+    /// any more.
     fn turn_back(&self, view: &View) {
         let is_going = |to: &Key| {
             let status = view.get(to).map(|world| &world.status);

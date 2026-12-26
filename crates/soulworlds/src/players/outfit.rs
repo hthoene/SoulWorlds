@@ -361,8 +361,7 @@ impl<'a, 'c> Wearer<'a, 'c> {
     /// An item out of a slot that has more to it than kind and number.
     fn whole(&mut self, stack: ItemStack, count: u32, slot: usize) -> Result<Thing> {
         let stamp = self.stamps()?[slot];
-        let piece = self.closet.same(stamp, &stack);
-        let piece = piece.unwrap_or_else(|| {
+        let piece = self.closet.stamped(stamp).unwrap_or_else(|| {
             let piece = Arc::new(Piece::new(stack, count));
             self.closet.stamp(stamp, &piece);
             piece
@@ -378,16 +377,16 @@ impl<'a, 'c> Wearer<'a, 'c> {
         if stamp != 0 && empty.is_some_and(|empty| empty.load(Ordering::Relaxed) == stamp) {
             return Ok(None);
         }
-        let stack = self.ctx.entity(self.player).slot(name)?;
-        if stack.is_empty() {
-            if let Some(empty) = empty {
-                empty.store(stamp, Ordering::Relaxed);
-            }
-            return Ok(None);
-        }
-        let piece = if let Some(piece) = self.closet.same(stamp, &stack) {
+        let piece = if let Some(piece) = self.closet.stamped(stamp) {
             piece
         } else {
+            let stack = self.ctx.entity(self.player).slot(name)?;
+            if stack.is_empty() {
+                if let Some(empty) = empty {
+                    empty.store(stamp, Ordering::Relaxed);
+                }
+                return Ok(None);
+            }
             let (count, kind) = (stack.count()?, stack.kind()?.name()?);
             // So that it can lie with others of its kind.
             let is_plain = ItemStack::of(&kind, 1)?.same(&stack)?;
@@ -634,7 +633,10 @@ impl<'a, 'c> Wearer<'a, 'c> {
                 if let Thing::Whole(piece) = &item.stack {
                     let slot = first + usize::from(item.slot);
                     let stamp = stamps.get(slot).copied().unwrap_or(0);
-                    self.closet.stamp(stamp, piece);
+                    // The stamp also stands for how many there are.
+                    if piece.count == item.count {
+                        self.closet.stamp(stamp, piece);
+                    }
                     used.push(Arc::clone(piece));
                 }
             }

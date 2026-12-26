@@ -8,6 +8,7 @@
 //!   become of a world, and SoulWorlds waits; then `followed <what> <world>` stands in `heard.txt`
 //! - `/neighbour read <player|nobody> <text>` answers the text with its placeholders replaced
 //! - `/neighbour create <world>`: a flat world beside the others
+//! - `/neighbour unload <world>` unloads one, whoever is on the way there
 //! - `/neighbour hold <world>` keeps a chunk of it loaded, `release` lets go of all
 //! - `/neighbour bank <player> <amount>` gives somebody so much money and becomes the economy of the
 //!   server, `money <player>` answers what they have
@@ -162,6 +163,10 @@ impl Neighbour {
             "create" => {
                 World::create(rest, environment::NORMAL, "flat", Some(1))?;
                 Ok(format!("created {rest}"))
+            }
+            "unload" => {
+                World::find(rest)?.unload(false)?;
+                Ok(format!("unloads {rest}"))
             }
             "hold" => {
                 let hold = World::find(rest)?.hold_chunk(40, 40, true, |_| {

@@ -2,7 +2,8 @@
 //! command does: `list`, the state and the identity of each world, `ticks`, the longest one since the
 //! last time this was asked, `took`, how long changes of inventories have taken, `now`, the number of
 //! this tick, `away`, what everybody has who is not in the game, `rules`, what the server has for each loaded world, `fly <player>`, which has somebody
-//! fly, `change <player>`, a hundred changes in one go, `record <player>`, what is kept with them, and
+//! fly, `change <player>`, a hundred changes in one go, `alone <player>`, a hundred and back with one in
+//! each tick, `record <player>`, what is kept with them, and
 //! `skip <seconds>`, after which worlds have been empty for so much longer. Whoever is sent somewhere
 //! is written down with where they shall look, and whoever changes the world with the tick.
 
@@ -102,6 +103,7 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>) -> Result<()> {
                 }
             }
             _ if line.starts_with("change ") => change(plugin, line)?,
+            _ if line.starts_with("alone ") => alone(plugin, line)?,
             _ if line.starts_with("record ") => {
                 for player in Player::online()? {
                     let name = player.name()?;
@@ -171,6 +173,27 @@ fn change(plugin: &SoulWorlds, line: &str) -> Result<()> {
             }
             Ok(())
         })?;
+    }
+    Ok(())
+}
+
+/// The same with one change in each tick, among whatever else the server does.
+fn alone(plugin: &SoulWorlds, line: &str) -> Result<()> {
+    for player in Player::online()? {
+        if !line.ends_with(&player.name()?) {
+            continue;
+        }
+        let own = World(player.position()?.world);
+        let arena = World::find("minecraft:arena")?;
+        for tick in 0..200 {
+            let players = plugin.players.clone();
+            let world = if tick % 2 == 0 { arena } else { own };
+            scheduler::run_on(Owner::of_entity(player.uuid()), tick, move |ctx| {
+                let _timed = Timed::new();
+                players.came(ctx, player.uuid(), world);
+                Ok(())
+            })?;
+        }
     }
     Ok(())
 }

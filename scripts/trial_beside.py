@@ -51,6 +51,44 @@ def chunks(worlds, program):
     server.stop()
 
 
+def gone(worlds, program):
+    """Another plugin unloads a world while its chunks are made for a journey, a spawn, a login and the
+    platform of an End. What waits for them ends, and nothing is written."""
+    trial = Beside(worlds, "-beside-gone", program)
+    server = trial.server
+    trial.create("arena")
+    server.do("create isle the_end", "isle is ready", 30)
+    trial_outside.neighbour(server)
+    server.say("difficulty peaceful")
+    anna = trial.joins("Anna")
+    ends = "is in {0} now|{0} is not loaded|no safe place|could not"
+    seen = {}
+    for number in range(24):
+        world = ("arena", "isle")[number % 2]
+        far = 100_000 + 5_000 * number
+        lines = [f"worlds tp Anna e:{world}:{far},300,{far} --unsafe", f"worlds setspawn {world}:{far},80,{far}"]
+        if number % 4 == 1:
+            lines = [f"worlds tp Anna {world}"]
+        start = len(server.lines)
+        server.say("\n".join(lines))
+        time.sleep((number % 6) * 0.02)
+        server.say(f"neighbour unload minecraft:{world}")
+        line = server.wait_for(f"Anna.*({ends.format(world)})", 25, start)
+        seen[line.split("Anna", 1)[1]] = seen.get(line.split("Anna", 1)[1], 0) + 1
+        server.settled()
+        if server.worlds()[world][0] == "Open":
+            # They were there first.
+            trial.goes("Anna", "overworld", "0 -60 0")
+            server.do(f"unload {world}", f"{world} is unloaded")
+        server.do(f"load {world}", f"{world} is loaded")
+    report("ok ", f"24 worlds went from under a journey: {seen}")
+    server.expect(trial.is_so("in minecraft:overworld if entity @a[name=Anna,distance=0..]"), "Anna is not where she was")
+    wrong = [line for line in server.lines if re.search(r"panick|ERROR", line)]
+    server.expect(not wrong, f"reported: {wrong[:3]}")
+    anna.leave()
+    server.stop()
+
+
 def money(worlds, program):
     """An entry fee and the price of a portal in money: paid once, given back, and not without."""
     trial, anna, ben = trial_portals.begin(worlds, "-beside-money", program, "Anna", "Ben")
@@ -281,6 +319,7 @@ def proxy(worlds, program):
 
 TRIALS = {
     "beside-chunks": chunks,
+    "beside-gone": gone,
     "beside-money": money,
     "beside-rest": rest,
     "beside-crash": crash,

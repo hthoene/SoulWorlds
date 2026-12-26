@@ -452,6 +452,8 @@ impl Journeys {
         let Stake {
             paid, why, from, ..
         } = stake;
+        let is_shut = matches!(Self::door(&self.view(), &target.world), Door::Shut);
+        let not_loaded = || Some(Message::new("travel.not-loaded").arg(name));
         let why = match end {
             End::Arrived(at) => {
                 self.tell_arrival(way, from.as_ref(), (&target.world, at.pos));
@@ -466,9 +468,10 @@ impl Journeys {
                 return self.arrived(way, name, paid);
             }
             End::Stopped if why.is_some() => why,
-            // Turned back, because the world is about to go.
-            End::Stopped if !matches!(Self::door(&self.view(), &target.world), Door::Shut) => None,
-            End::Stopped | End::NoWorld => Some(Message::new("travel.not-loaded").arg(name)),
+            // It went meanwhile, so nothing else is to blame.
+            End::Stopped | End::NoPlace | End::Refused | End::Failed(_) if is_shut => not_loaded(),
+            End::Stopped => None,
+            End::NoWorld => not_loaded(),
             End::NoPlace => Some(Message::new("travel.no-place")),
             End::TooLong => Some(Message::new("travel.too-long").arg(name)),
             End::Refused => Some(Message::new("travel.refused")),
