@@ -12,6 +12,7 @@ use soulkit_server::sdk::{
 use soulkit_server::trouble;
 use soulworlds_core::destination::{Read, Reader};
 use soulworlds_core::name::Key;
+use soulworlds_core::outside::{self, World as Named};
 use soulworlds_core::portal::action::command::Line;
 use soulworlds_core::portal::action::{command, server};
 use soulworlds_core::portal::{ActionType, Portal, told};
@@ -105,7 +106,8 @@ impl Gates {
         let name = name_of(player);
         let text = &portal.rules.action_success_message;
         let greeting = told(text, "portal.used", &name, &portal.name);
-        let me = self.clone();
+        let (me, world, used) = (self.clone(), portal.world.clone(), portal.name.clone());
+        let action = portal.rules.action_type.word();
         let act = move || {
             if let Err(error) = deed.run(player) {
                 trouble::note("what a portal does", &error);
@@ -115,6 +117,11 @@ impl Gates {
             }
             if let Some(greeting) = greeting {
                 me.tell(player, greeting);
+            }
+            let event = me.0.worlds.others().portal;
+            if event.is_heard() {
+                let world = Named::of(&me.view(), &world);
+                event.tell_soon(vec![outside::used(player, &world, &used, action)]);
             }
             true
         };

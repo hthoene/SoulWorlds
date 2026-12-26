@@ -659,7 +659,9 @@ dependencies = [
  "rustix",
  "serde_json",
  "soulkit",
+ "soulkit-api",
  "soulkit-server",
+ "soulworlds-api",
  "soulworlds-commands",
  "soulworlds-core",
 ]
@@ -668,6 +670,7 @@ dependencies = [
 name = "soulworlds-api"
 version = "1.0.0"
 dependencies = [
+ "soulkit",
  "soulkit-api",
 ]
 

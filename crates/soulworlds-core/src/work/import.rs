@@ -10,6 +10,7 @@ use super::{
 };
 use crate::fields::{Fields, NotRead};
 use crate::name::Key;
+use crate::outside::{Deed, What, World};
 use crate::view::View;
 use crate::world::{Entry, Identity};
 
@@ -64,6 +65,10 @@ impl Operation for Import {
 
     fn key(&self) -> &Key {
         &self.entry.key
+    }
+
+    fn deed(&self, _: &View) -> Deed {
+        Deed::new(What::Import, World::from(&self.entry))
     }
 
     fn weight(&self) -> Weight {

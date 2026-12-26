@@ -12,6 +12,7 @@ use super::{
 };
 use crate::fields::{Fields, NotRead};
 use crate::name::Key;
+use crate::outside::{Deed, What, World};
 use crate::view::View;
 use crate::world::Entry;
 use crate::world::property::Properties;
@@ -135,6 +136,13 @@ impl Operation for Clone {
 
     fn spots(&self) -> Vec<Spot> {
         vec![self.part()]
+    }
+
+    fn deed(&self, view: &View) -> Deed {
+        Deed {
+            from: Some(World::of(view, self.unload.key())),
+            ..Deed::new(What::Clone, World::from(&self.entry))
+        }
     }
 
     fn weight(&self) -> Weight {

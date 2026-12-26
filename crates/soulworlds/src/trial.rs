@@ -1,7 +1,7 @@
 //! `/worldstrial`, which tells `scripts/trial_works.py` and `scripts/measure_works.py` what no
 //! command does: `list`, the state and the identity of each world, `ticks`, the longest one since the
 //! last time this was asked, `took`, how long changes of inventories have taken, `now`, the number of
-//! this tick, `rules`, what the server has for each loaded world, `fly <player>`, which has somebody
+//! this tick, `away`, what everybody has who is not in the game, `rules`, what the server has for each loaded world, `fly <player>`, which has somebody
 //! fly, `change <player>`, a hundred changes in one go, `record <player>`, what is kept with them, and
 //! `skip <seconds>`, after which worlds have been empty for so much longer. Whoever is sent somewhere
 //! is written down with where they shall look, and whoever changes the world with the tick.
@@ -78,6 +78,12 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>) -> Result<()> {
                 info!("longest tick {}.{:03} ms", longest / 1000, longest % 1000);
             }
             "took" => info!("{}", took()),
+            "away" => {
+                for line in Players::away()? {
+                    info!("{line}");
+                }
+                info!("that is everybody who is away");
+            }
             "now" => info!("this is tick {}", TICKS.load(Ordering::Relaxed)),
             "list" => list(plugin),
             "rules" => rules()?,

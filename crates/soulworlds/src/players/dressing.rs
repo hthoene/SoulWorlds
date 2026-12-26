@@ -3,13 +3,14 @@
 
 use soulkit::command::Sender;
 use soulkit::message::{Message, Tone};
-use soulkit_server::sdk::{Ctx, Location, Player, Result, Uuid, scheduler};
+use soulkit_server::sdk::{Ctx, Location, OfflinePlayer, Player, Result, Uuid, scheduler};
 use soulkit_server::trouble;
 use soulworlds_core::access;
 use soulworlds_core::carried::{Going, LastPlace, Record, Unread, dress};
 use soulworlds_core::group::{Mode, Owner, Share, Wants};
 use soulworlds_core::name::Key;
 use soulworlds_core::named::Named as _;
+use soulworlds_core::outside;
 use soulworlds_core::view::View;
 
 use super::outfit::{Numbers, Wearer};
@@ -82,7 +83,12 @@ impl Players {
         let noted = wearer.noted.take();
         self.put_closet(player, closet);
         match result {
-            Ok(unread) => self.tell_unread(player, record, unread),
+            Ok(unread) => {
+                self.tell_unread(player, record, unread);
+                if noted.is_some() {
+                    self.tell_dressed(player, view, &here, &wants);
+                }
+            }
             Err(why) => {
                 trouble::note("the inventory of a player", &why);
                 let line = Message::new("players.not-changed").arg(name_of(player));
@@ -91,6 +97,21 @@ impl Players {
             }
         }
         Ok(noted)
+    }
+
+    /// Tells other plugins whose set a player has now.
+    fn tell_dressed(&self, player: Uuid, view: &View, here: &Key, wants: &Wants) {
+        let event = self.0.worlds.others().inventory;
+        if !event.is_heard() {
+            return;
+        }
+        let groups = wants.parts().iter().filter_map(|(owner, _)| match owner {
+            Owner::Group(number) => view.groups().all().iter().find(|one| one.number == *number),
+            Owner::World(_) => None,
+        });
+        let groups = groups.map(|group| group.name());
+        let lines = outside::dressed(player.to_u128(), &outside::World::of(view, here), groups);
+        event.tell_soon(vec![lines]);
     }
 
     /// Makes everything ready that somebody who logs in has put away, on the login's own thread.
@@ -240,6 +261,12 @@ pub(super) fn home(record: &Record, view: &View) -> Wants {
 
 pub(super) fn name_of(player: Uuid) -> Message {
     Message::text(Player::new(player).name().unwrap_or_default())
+}
+
+/// The name of a player who need not be in the game.
+pub(super) fn shown(player: u128) -> Message {
+    let name = OfflinePlayer::of(Uuid::from_u128(player)).name();
+    Message::text(name.ok().flatten().unwrap_or_default())
 }
 
 /// What is left of it for somebody who may keep what they carry here.

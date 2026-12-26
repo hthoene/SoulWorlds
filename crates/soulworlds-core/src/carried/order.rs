@@ -44,6 +44,13 @@ pub struct Owed {
     pub goods: Vec<u8>,
 }
 
+impl Owed {
+    /// The items.
+    pub fn items(&self) -> Vec<value::Stored> {
+        value::stored(&self.goods)
+    }
+}
+
 /// What is to be done.
 #[derive(Clone, Debug)]
 pub enum Order {
@@ -82,11 +89,14 @@ pub enum Order {
     },
 }
 
+/// Slots, each with its item as it is stored.
+pub type Seen = Vec<(Spot, Option<Vec<u8>>)>;
+
 /// How it went.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Told {
     /// The slots that were asked for, each with its item as it is stored.
-    Seen(Vec<(Spot, Option<Vec<u8>>)>),
+    Seen(Seen),
     /// It is done.
     Done,
     /// Something else is there by now.
@@ -150,7 +160,7 @@ fn look<B: Body>(
     (of, mode): (&[(Owner, Shares)], Option<Mode>),
     seat: &Seat<'_>,
     body: &mut B,
-) -> Result<Vec<(Spot, Option<Vec<u8>>)>, B::Error> {
+) -> Result<Seen, B::Error> {
     let worn = seat.worn(record);
     let mut spots = Vec::new();
     for (owner, shares) in of {
@@ -439,14 +449,18 @@ impl Record {
         self.retain(Field::OWED, read_owed, |owed| owed.number != number);
     }
 
+    /// The numbers of the items that have come, as far as they are kept.
+    pub fn got(&self) -> Vec<u64> {
+        self.first(Field::GOT, read_got).unwrap_or_default()
+    }
+
     /// Whether items with this number have come.
     pub fn has_got(&self, number: u64) -> bool {
-        self.first(Field::GOT, read_got)
-            .is_some_and(|all| all.contains(&number))
+        self.got().contains(&number)
     }
 
     fn note_got(&mut self, number: u64) {
-        let mut all = self.first(Field::GOT, read_got).unwrap_or_default();
+        let mut all = self.got();
         all.push(number);
         let first = all.len().saturating_sub(MOST_GOT);
         let bytes = all[first..].iter().flat_map(|number| number.to_le_bytes());

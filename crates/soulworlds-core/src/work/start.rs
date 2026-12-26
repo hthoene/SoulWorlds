@@ -6,7 +6,6 @@ use soulkit::message::Message;
 use super::import::Check;
 use super::{Load, Operation as _, cannot_open};
 use crate::name::{Key, fits};
-use crate::settings::Settings;
 use crate::view::{Status, View, Why, World, WorldNumber};
 use crate::world::property::Visit;
 use crate::world::{Entry, Environment, Identity};
@@ -32,7 +31,7 @@ pub struct Arrival {
 /// settings say so. Answers what an operator has to know.
 pub fn arrive(view: &mut View, world: &Arrival) -> Option<Message> {
     let Some(known) = view.get(&world.key).map(|known| known.entry.clone()) else {
-        if let Some(entry) = newcomer(&view.settings, world) {
+        if let Some(entry) = newcomer(view, world) {
             view.put(entry);
             view.set_status(&world.key, Status::Open(world.number));
         }
@@ -52,9 +51,9 @@ pub fn arrive(view: &mut View, world: &Arrival) -> Option<Message> {
 }
 
 /// What is known about a world from elsewhere, if it shall be known at all.
-fn newcomer(settings: &Settings, world: &Arrival) -> Option<Entry> {
+fn newcomer(view: &View, world: &Arrival) -> Option<Entry> {
     let is_main = world.key.is_main();
-    let settings = &settings.world;
+    let settings = &view.settings.world;
     let is_wanted = if is_main {
         settings.auto_import_default_worlds
     } else {
@@ -65,6 +64,9 @@ fn newcomer(settings: &Settings, world: &Arrival) -> Option<Entry> {
         "minecraft" => world.key.path().into(),
         space => format!("{space}_{}", world.key.path()).into(),
     };
+    if view.claims.of(&name, &world.key).is_some() {
+        return None;
+    }
     let is_ignored = |pattern: &String| fits(pattern, &name) || fits(pattern, world.key.as_str());
     if !is_wanted || !is_main && settings.auto_import_ignore.iter().any(is_ignored) {
         return None;
@@ -82,7 +84,13 @@ pub fn loads(view: &View) -> Vec<Load> {
     }
     let due = view.worlds().iter().filter(|world| {
         let is_loading = world.entry.properties.loading.auto_load;
-        is_loading && world.status == Status::Unloaded(Why::NotYet) && !world.entry.key.is_main()
+        is_loading
+            && world.status == Status::Unloaded(Why::NotYet)
+            && !world.entry.key.is_main()
+            && view
+                .claims
+                .of(&world.entry.name, &world.entry.key)
+                .is_none()
     });
     due.map(|world| Load::new(world.entry.key.clone(), &world.entry.name, Check::Folder))
         .collect()
@@ -122,6 +130,8 @@ pub fn cannot_load(view: &mut View, key: &Key, why: Message) -> Message {
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
+
+    use crate::settings::Settings;
 
     use super::*;
 

@@ -237,9 +237,11 @@ impl Sets {
     }
 
     /// Takes out what belongs to a set. If game modes have had none of their own until now, or have none
-    /// any more, that of the others is taken.
+    /// any more, that of the others is taken. No bytes stand for a share that is as the game begins,
+    /// whatever the others have.
     pub(super) fn take_share(&mut self, whose: Whose, share: Share) -> Option<Vec<u8>> {
-        candidates(whose).find_map(|from| self.take(from, share as u8))
+        let bytes = candidates(whose).find_map(|from| self.take(from, share as u8));
+        bytes.filter(|bytes| !bytes.is_empty())
     }
 
     /// All items without a place that belong to a set.

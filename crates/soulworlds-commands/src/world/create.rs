@@ -10,7 +10,7 @@ use soulworlds_core::world::{Entry, Environment};
 
 use super::generator::{Generator, WORLD_TYPE};
 use super::new::{Begin, ENVIRONMENT, NewName, Seed, Values};
-use crate::{Command, SoulWorlds, WORLDS, look};
+use crate::{Command, SoulWorlds, WORLDS, inventory, look};
 
 arguments! {
     struct Input for SoulWorlds {
@@ -37,6 +37,7 @@ pub const COMMAND: Command = Command::new(&["create"], "soulworlds.core.create",
         return Err(Message::new("world.create.only-normal").into());
     }
     let naming = look::naming(&call.own().view, &key);
+    let own = inventory::of_its_own(&call.own().view, &name, &key);
     let mut entry = Entry::new(&*name, key, given.environment);
     entry.seed = given.seed;
     let terrain = given.generator.or_else(|| given.world_type.map(Into::into));
@@ -51,7 +52,8 @@ pub const COMMAND: Command = Command::new(&["create"], "soulworlds.core.create",
     let create = Create::new(entry, call.own().server.draw_seed()).spawn(given.spawn);
     call.own().server.work(Box::new(create), call.sender())?;
     let begun = Message::new("world.create.begun").arg(&*name);
-    Ok(std::iter::once(begun).chain(naming).collect::<Vec<_>>().into())
+    let lines = std::iter::once(begun).chain(naming).chain(own);
+    Ok(lines.collect::<Vec<_>>().into())
 })
 .within(&WORLDS)
 .text("world.create")
@@ -71,14 +73,16 @@ mod tests {
         let town = Town::new("create", &["lobby"]);
         let anna = Somebody::player(town.seen());
         let typed = |line: &str| type_line(COMMANDS, line, &anna, &english()).lines;
-        assert_eq!(typed("/worlds create Arena normal"), ["Arena is being made."]);
+        let told = typed("/worlds create Arena normal");
+        assert_eq!(told[0], "Arena is being made.");
+        assert!(told[1].ends_with(": /worlds inventories add-worlds default arena"), "{told:?}");
         let (name, key) = new_world("Arena").unwrap();
         let plain = Entry::new(name, key, Environment::Normal);
         assert_eq!(town.asked(), [format!("{:?}", Create::new(plain, SEED))]);
 
         let line = "/worlds create sky:deep the_end --seed x --generator void --no-structures \
             --no-adjust-spawn -f 1,70,2:30:90 --properties pvp=no,world-blacklist=lobby,mine,scale=3";
-        assert_eq!(typed(line), ["sky_deep is being made."]);
+        assert_eq!(typed(line)[0], "sky_deep is being made.");
         let (name, key) = new_world("sky:deep").unwrap();
         let mut entry = Entry::new(name, key, Environment::End);
         entry.seed = Some(120);

@@ -77,7 +77,7 @@ fn a_cleared_set_comes_back_beside_what_was_found_since() {
     let start = count(&doll);
     let mut all = vec![change(1, clear(group()))];
     get(&mut doll, &view, "overworld", &all).unwrap();
-    assert!(doll.items(HERE).is_empty());
+    assert_eq!(*doll.items(HERE), []);
     doll.items(HERE).push(item(3, 2, 5));
     // Once is enough.
     get(&mut doll, &view, "overworld", &all).unwrap();
@@ -90,7 +90,7 @@ fn a_cleared_set_comes_back_beside_what_was_found_since() {
     let mut both = start;
     both.insert(2, 5);
     assert_eq!(count(&doll), both);
-    assert!(doll.record().undoable().is_empty());
+    assert_eq!(doll.record().undoable(), Vec::<u64>::new());
 
     // Whoever comes later gets neither of them.
     let mut late = Doll::default();
@@ -401,4 +401,29 @@ fn new_items_fill_a_set_as_far_as_there_is_room() {
         assert_eq!(told, Ok(Told::Done));
     }
     assert_eq!(count(&doll)[&2], 264);
+}
+
+#[test]
+fn a_game_mode_that_is_cleared_does_not_get_what_all_had_before() {
+    let view = view(|_| {});
+    let mut doll = Doll::default();
+    doll.items(HERE).push(item(3, 1, 20));
+    // Put away while game modes had none of their own.
+    go(&mut doll, &view, ("overworld", "a"), None).unwrap();
+    let all = [change(
+        1,
+        What::Clear {
+            of: Some(vec![group()]),
+            shares: Shares::ALL,
+            modes: vec![Mode(1)],
+        },
+    )];
+    get(&mut doll, &view, "a", &all).unwrap();
+    let modes = Some((1, 1));
+    go(&mut doll, &view, ("a", "overworld"), modes).unwrap();
+    assert_eq!(*doll.items(HERE), []);
+    go(&mut doll, &view, ("overworld", "a"), modes).unwrap();
+    let modes = Some((0, 0));
+    go(&mut doll, &view, ("a", "overworld"), modes).unwrap();
+    assert_eq!(doll.items(HERE).len(), 1);
 }

@@ -63,26 +63,26 @@ impl Wants {
 }
 
 /// Finds out what belongs into a world. `identity` is that of the world; without one nobody could say
-/// later whose the set was, so nothing is touched.
+/// later whose the set was, so nothing is touched. `claimed` is the name of the group another plugin
+/// wants for it: that one counts alone, if it is there.
 pub fn wants(
     groups: &Groups,
     set: &Inventories,
-    name: &str,
-    key: &Key,
-    identity: Option<Identity>,
+    (name, key, identity): (&str, &Key, Option<Identity>),
+    claimed: Option<&str>,
 ) -> Wants {
     let Some(identity) = identity.filter(|_| !is_unsure(groups)) else {
         return Wants::default();
     };
     let optional = set.share_handling.active();
-    let mut own: Vec<&Group> = Vec::new();
-    own.extend(
-        groups
-            .all()
-            .iter()
-            .filter(|one| one.has(name, key))
-            .map(|one| &**one),
-    );
+    let mut own: Vec<&Group> = claimed
+        .and_then(|name| groups.find(name))
+        .into_iter()
+        .collect();
+    if own.is_empty() {
+        let all = groups.all().iter().map(|one| &**one);
+        own.extend(all.filter(|one| one.has(name, key)));
+    }
     if own.is_empty() && set.share_handling.default_ungrouped_worlds {
         own.extend(groups.find(DEFAULT));
     }
@@ -173,9 +173,8 @@ mod tests {
         let found = wants(
             groups,
             set,
-            name,
-            &Key::parse(name).unwrap(),
-            Some(Identity(7)),
+            (name, &Key::parse(name).unwrap(), Some(Identity(7))),
+            None,
         );
         found
             .parts()
@@ -200,6 +199,15 @@ mod tests {
             asked(&groups, &set, "world1"),
             [(of("group3"), rest.clone())]
         );
+        // Whoever looks after a world says which group counts.
+        let key = Key::parse("world1").unwrap();
+        let world = ("world1", &key, Some(Identity(7)));
+        let claimed = wants(&groups, &set, world, Some("GROUP2"));
+        assert_eq!(claimed.owner(Share::Xp), Some(Owner::World(Identity(7))));
+        assert_eq!(
+            wants(&groups, &set, world, Some("none")).owner(Share::Xp),
+            Some(of("group3"))
+        );
         set.share_handling.active_optional_shares = vec![Share::LastLocation];
         let both = |name| [(of(name), last.clone()), (of("group3"), rest.clone())];
         assert_eq!(asked(&groups, &set, "world1"), both("group1"));
@@ -222,9 +230,8 @@ mod tests {
         let has = wants(
             &more,
             &set,
-            "world1",
-            &Key::parse("world1").unwrap(),
-            Some(Identity(7)),
+            ("world1", &Key::parse("world1").unwrap(), Some(Identity(7))),
+            None,
         );
         assert_eq!(has.owner(Share::Xp), Some(of("a")));
         assert_eq!(has.owner(Share::Lvl), Some(of("group3")));
@@ -239,7 +246,8 @@ mod tests {
         let mut set = Settings::default().inventories;
         let has = |groups: &Groups, set: &Inventories, name: &str, share| {
             let identity = Some(Identity(7));
-            wants(groups, set, name, &Key::parse(name).unwrap(), identity).owner(share)
+            let world = (name, &Key::parse(name).unwrap(), identity);
+            wants(groups, set, world, None).owner(share)
         };
         let world = Some(Owner::World(Identity(7)));
         let main = Some(Owner::Group(Group::new(DEFAULT).number));
@@ -266,6 +274,7 @@ mod tests {
         unsure.is_closed = true;
         assert_eq!(has(&unsure, &set, "overworld", Share::Xp), None);
         let nobody = Key::parse("odd").unwrap();
-        assert_eq!(wants(&groups, &set, "odd", &nobody, None), Wants::default());
+        let odd = wants(&groups, &set, ("odd", &nobody, None), None);
+        assert_eq!(odd, Wants::default());
     }
 }

@@ -21,6 +21,7 @@ use crate::group::{self, Groups, Share, Wants};
 use crate::kept::AllKept;
 use crate::link::{self, Links};
 use crate::name::{Key, without_colors};
+use crate::outside::Claims;
 use crate::portal::{Filling, Portal, Portals, Table};
 use crate::settings::Settings;
 use crate::world::property::Visit;
@@ -63,6 +64,8 @@ pub struct View {
     groups: Groups,
     /// Whether the part of the plugin that changes it runs.
     pub has_inventories: bool,
+    /// Worlds other plugins look after themselves.
+    pub claims: Claims,
     /// The settings of the whole server.
     pub settings: Arc<Settings>,
     /// Whether `worlds.toml` cannot be read. As long as it is so, no world is loaded, unloaded,
@@ -242,9 +245,8 @@ impl View {
         group::wants(
             &self.groups,
             &self.settings.inventories,
-            name,
-            key,
-            identity,
+            (name, key, identity),
+            self.claimed_group(name, key),
         )
     }
 
@@ -258,6 +260,11 @@ impl View {
     pub fn leads_to_last(&self) -> bool {
         let set = &self.settings.inventories.sharables;
         self.remembers_places() && set.apply_last_location_for_all_teleports
+    }
+
+    /// The group whose inventories count in a world, if the plugin that looks after it names one.
+    pub fn claimed_group(&self, name: &str, key: &Key) -> Option<&str> {
+        self.claims.of(name, key)?.group.as_deref()
     }
 
     /// Puts other settings in force.

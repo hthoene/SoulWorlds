@@ -15,6 +15,7 @@ use crate::belongings::Belongings;
 use crate::fields::{Fields, NotRead};
 use crate::kept::{Kept, Reason};
 use crate::name::Key;
+use crate::outside::{Deed, What, World};
 use crate::view::View;
 use crate::world::{Entry, Identity};
 
@@ -150,6 +151,21 @@ impl Operation for Restore {
 
     fn keeps(&self) -> Option<&Kept> {
         self.leaves.as_ref().map(|leaves| &leaves.kept)
+    }
+
+    fn deed(&self, _: &View) -> Deed {
+        let what = if self.leaves.is_some() {
+            What::Exchange
+        } else {
+            What::Restore
+        };
+        Deed {
+            from: Some(World::from(&self.kept.entry)),
+            left: self.keeps().map(|kept| World::from(&kept.entry)),
+            kept: self.keeps().map(|kept| kept.number),
+            back: Some((self.kept.number, self.kept.reason)),
+            ..Deed::new(what, World::from(&self.entry))
+        }
     }
 
     fn weight(&self) -> Weight {

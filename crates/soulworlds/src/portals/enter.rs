@@ -12,6 +12,7 @@ use soulkit_server::travel::Land;
 use soulkit_server::{trouble, worlds};
 use soulworlds_commands::portal_does;
 use soulworlds_core::access::node;
+use soulworlds_core::outside::{self, World as Named};
 use soulworlds_core::portal::{ACCESS, Portal, told};
 
 use super::Gates;
@@ -136,7 +137,11 @@ impl Gates {
         if !is_time {
             return;
         }
-        if let Err(why) = self.lets_in(ctx, guest) {
+        let may = self.lets_in(ctx, guest).and_then(|()| {
+            let refused = self.refused_by_others(ctx, guest);
+            refused.map_or(Ok(()), |why| Err(Some(why)))
+        });
+        if let Err(why) = may {
             if let Some(why) = why {
                 self.tell(player, why.tone(Tone::Error));
             }
@@ -170,6 +175,17 @@ impl Gates {
             }
         }
         Ok(())
+    }
+
+    /// Why another plugin keeps somebody from using the portal, if one does.
+    fn refused_by_others(&self, ctx: &Ctx<'_>, guest: &Guest<'_>) -> Option<Message> {
+        let (view, portal) = (self.view(), guest.portal);
+        self.0.worlds.others().refuse(ctx, |number| {
+            let world = Named::of(&view, &portal.world);
+            let lines = outside::ask(number, "portal", Some(guest.player), &world);
+            let lines = lines.with("portal", &portal.name);
+            lines.with("action", portal.rules.action_type.word())
+        })
     }
 
     /// Nether portals do nothing in a portal that has a use of its own, or none that shall be one.

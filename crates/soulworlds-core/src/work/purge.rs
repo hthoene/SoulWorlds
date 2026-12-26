@@ -6,6 +6,7 @@ use super::delete::size;
 use super::{Did, Ending, Found, Kind, Operation, Place, Spot, Step, Weight};
 use crate::kept::Kept;
 use crate::name::Key;
+use crate::outside::{Deed, What, World};
 use crate::view::View;
 
 pub(super) const KIND: Kind = Kind {
@@ -53,6 +54,16 @@ impl Operation for Purge {
 
     fn spots(&self) -> Vec<Spot> {
         vec![Spot::Record(self.number)]
+    }
+
+    fn deed(&self, view: &View) -> Deed {
+        let kept = view.kept.find(self.number);
+        let world = kept.map(|kept| World::from(&kept.entry));
+        let world = world.unwrap_or_else(|| World::of(view, &self.key));
+        Deed {
+            back: kept.map(|kept| (kept.number, kept.reason)),
+            ..Deed::new(What::Purge, world)
+        }
     }
 
     fn weight(&self) -> Weight {

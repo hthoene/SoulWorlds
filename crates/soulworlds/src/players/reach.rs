@@ -48,13 +48,11 @@ pub enum Ask {
     /// All changes that are noted for them.
     CatchUp,
     /// A copy of sets, for somebody else.
-    Gather(Vec<group::Owner>, Vec<Mode>),
+    Gather(Option<Vec<group::Owner>>, Vec<Mode>),
     /// Something with single items.
     Do(Order),
     /// What they owe others.
     Owed,
-    /// Whether these items have come.
-    Got(u64),
 }
 
 /// What comes of it.
@@ -64,7 +62,6 @@ pub enum Reply {
     Sets(Sets),
     Told(Told),
     Owed(Vec<Owed>),
-    Got(bool),
 }
 
 /// Why nothing comes of it.
@@ -182,10 +179,9 @@ fn perform<B: Body>(
     let unread = catch_up(record, when, moment.changes, &seat, body)?;
     let reply = match ask {
         Ask::CatchUp => Reply::Done,
-        Ask::Gather(of, modes) => Reply::Sets(gather(record, Some(of), modes, &seat, body)?),
+        Ask::Gather(of, modes) => Reply::Sets(gather(record, of.as_deref(), modes, &seat, body)?),
         Ask::Do(order) => Reply::Told(run(order, record, &seat, body)?),
         Ask::Owed => Reply::Owed(record.owed()),
-        Ask::Got(number) => Reply::Got(record.has_got(*number)),
     };
     Ok((reply, unread.unwrap_or_default()))
 }

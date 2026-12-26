@@ -62,9 +62,13 @@ impl Noted {
         self.newest.store(newest, Ordering::Release);
     }
 
-    fn add(&self, who: Who, what: What) -> io::Result<Arc<Change>> {
+    fn add(&self, who: Who, what: What, is_fixed: bool) -> io::Result<Arc<Change>> {
         let mut file = lock(&self.file);
-        let change = file.add(who, what, works::now())?;
+        let change = if is_fixed {
+            file.add_fixed(what, works::now())?
+        } else {
+            file.add(who, what, works::now())?
+        };
         self.follow(&file);
         Ok(change)
     }
@@ -88,7 +92,8 @@ struct Round {
     number: u64,
     /// Whether these are all it concerns.
     is_all: bool,
-    asker: Sender,
+    /// Who is told of it, if anybody.
+    asker: Option<Sender>,
     began: Instant,
     whole: usize,
     state: Mutex<State>,
@@ -108,14 +113,31 @@ struct State {
 impl Players {
     /// Notes a change and does it. When this returns, it will be done, whatever happens. Touches files,
     /// so only beside the tick.
-    pub fn change_all(&self, who: Who, what: What, asker: Sender) -> Result<usize, Message> {
-        let change = self.note_change(who, what)?;
-        Ok(self.begin_round(&change, asker))
+    pub fn change_all(&self, who: Who, what: What, asker: Sender) -> Result<(), Message> {
+        let change = self.note(who, what, false)?;
+        self.begin_round(&change, Some(asker));
+        Ok(())
     }
 
-    /// Only notes it.
-    pub fn note_change(&self, who: Who, what: What) -> Result<Arc<Change>, Message> {
-        self.0.noted.add(who, what).map_err(|why| {
+    /// Notes a copy that belongs to a change of groups, for everybody. It is not done yet.
+    pub fn note_copy(&self, what: What) -> Result<(), Message> {
+        self.note(Who::All, what, true).map(drop)
+    }
+
+    /// Has everybody in the game have what is noted, without a word.
+    pub fn catch_all_up(&self) {
+        if let Some(newest) = self.0.changes().last().filter(|one| one.is_fixed) {
+            self.begin_round(newest, None);
+        }
+    }
+
+    /// The newest change that can be taken back. Beside the tick only.
+    pub fn last_change(&self) -> Option<Arc<Change>> {
+        self.0.noted.last()
+    }
+
+    fn note(&self, who: Who, what: What, is_fixed: bool) -> Result<Arc<Change>, Message> {
+        self.0.noted.add(who, what, is_fixed).map_err(|why| {
             if why.kind() == io::ErrorKind::InvalidData {
                 Message::new("inventory.changes.is-closed")
             } else {
@@ -128,13 +150,13 @@ impl Players {
     pub fn go_on_changing(&self) {
         for change in self.0.changes().iter() {
             if change.who != Who::All && !change.is_done {
-                self.begin_round(change, Sender::Console);
+                self.begin_round(change, Some(Sender::Console));
             }
         }
     }
 
-    /// Does it for everybody who can be reached, and answers how many that are.
-    fn begin_round(&self, change: &Arc<Change>, asker: Sender) -> usize {
+    /// Does it for everybody who can be reached.
+    fn begin_round(&self, change: &Arc<Change>, asker: Option<Sender>) {
         let (mut left, is_all) = match &change.who {
             Who::These(players) => (players.clone(), true),
             Who::All => {
@@ -163,11 +185,10 @@ impl Players {
             }),
         });
         round.go_on();
-        whole
     }
 
     /// Gives everybody in these worlds what belongs there now, some in each tick.
-    pub fn dress_again(&self, worlds: Vec<World>) {
+    pub fn dress_again(&self, worlds: &[World]) {
         let here = Player::positions().unwrap_or_default().into_iter();
         let here = here.filter(|at| worlds.iter().any(|world| world.0 == at.world));
         for (at, player) in here.enumerate() {
@@ -204,13 +225,14 @@ impl Round {
             state.running += 1;
             drop(state);
             let me = Arc::clone(self);
-            self.players
-                .reach(player, Ask::CatchUp, move |_, result| me.one(result.err()));
+            self.players.reach(player, Ask::CatchUp, move |_, result| {
+                me.one(result.as_ref().err());
+            });
         }
     }
 
     /// Somebody has it, or not.
-    fn one(self: &Arc<Self>, failed: Option<Failed>) {
+    fn one(self: &Arc<Self>, failed: Option<&Failed>) {
         let mut state = lock(&self.state);
         state.running -= 1;
         match failed {
@@ -234,9 +256,15 @@ impl Round {
         if is_time {
             let line = Message::new("inventory.changes.progress");
             let line = line.arg(done).arg(self.whole);
-            self.players.0.worlds.tell(self.asker, line);
+            self.tell(line);
         }
         self.go_on();
+    }
+
+    fn tell(&self, line: Message) {
+        if let Some(asker) = self.asker {
+            self.players.0.worlds.tell(asker, line);
+        }
     }
 
     fn end(self: &Arc<Self>) {
@@ -251,12 +279,12 @@ impl Round {
                 "inventory.changes.done-here"
             });
             let line = line.arg(done).arg(format!("{took:.1}"));
-            self.players.0.worlds.tell(self.asker, line);
+            self.tell(line);
         }
         if later + failed > 0 {
             let line = Message::new("inventory.changes.later").arg(later + failed);
             let tone = if failed > 0 { Tone::Error } else { Tone::Plain };
-            self.players.0.worlds.tell(self.asker, line.tone(tone));
+            self.tell(line.tone(tone));
             return;
         }
         if !self.is_all {

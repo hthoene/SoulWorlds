@@ -14,6 +14,7 @@ use crate::belongings::Belongings;
 use crate::fields::{Fields, NotRead};
 use crate::kept::{Kept, Reason};
 use crate::name::Key;
+use crate::outside::{Deed, What, World};
 use crate::view::View;
 use crate::world::Entry;
 use crate::world::property::Properties;
@@ -112,6 +113,13 @@ impl Operation for Regenerate {
 
     fn keeps(&self) -> Option<&Kept> {
         self.plan.as_ref().map(|plan| &plan.displace.kept)
+    }
+
+    fn deed(&self, view: &View) -> Deed {
+        Deed {
+            kept: self.keeps().map(|kept| kept.number),
+            ..Deed::new(What::Regenerate, World::of(view, self.key()))
+        }
     }
 
     fn weight(&self) -> Weight {

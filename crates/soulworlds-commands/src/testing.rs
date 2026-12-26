@@ -10,9 +10,12 @@ use soulkit::message::Message;
 use soulkit::pos::BlockBox;
 use soulkit::testing::{English, folder};
 use soulworlds_core::belongings::Belongings;
+use soulworlds_core::carried::changes::{Change, What, Who};
 use soulworlds_core::destination::{Place, Read};
+use soulworlds_core::group::{Owner, Shares};
 use soulworlds_core::kept::{AllKept, Kept, Reason};
 use soulworlds_core::name::{Key, new_world};
+use soulworlds_core::outside::{Claim, Questions};
 use soulworlds_core::portal::{Portal, Selected};
 use soulworlds_core::rule::Purge;
 use soulworlds_core::rule::border::Border;
@@ -23,7 +26,8 @@ use soulworlds_core::work::{Operation, check};
 use soulworlds_core::world::{Entry, Environment};
 
 use crate::{
-    AtBorder, Counted, Person, Portals, Seen, Server, ShowUsage, Travel, Trip, Usage, Use, Weighed,
+    AtBorder, BeforeAndAfter, Counted, Edit, Gift, Inventories, Person, Portals, Seen, Server,
+    Show, ShowUsage, Travel, Trip, Usage, Use, Weighed,
 };
 
 /// The seed that is drawn.
@@ -43,6 +47,8 @@ pub struct Town {
     rules: Arc<Mutex<BTreeMap<String, String>>>,
     selected: Arc<Mutex<Option<Selected>>>,
     chosen: Arc<Mutex<Option<String>>>,
+    changes: Arc<Mutex<Vec<Arc<Change>>>>,
+    questions: Arc<Mutex<Questions>>,
     pub folder: PathBuf,
 }
 
@@ -80,6 +86,8 @@ impl Town {
             rules: Arc::default(),
             selected: Arc::default(),
             chosen: Arc::default(),
+            changes: Arc::default(),
+            questions: Arc::default(),
             folder,
         }
     }
@@ -92,6 +100,7 @@ impl Town {
             server: Arc::new(self.clone()),
             travel: Arc::new(self.clone()),
             portals: Arc::new(self.clone()),
+            inventories: Arc::new(self.clone()),
         }
     }
 
@@ -127,6 +136,16 @@ impl Town {
     /// As if the file of the worlds could not be read.
     pub fn close(&self) {
         self.known.change(|view| view.is_closed = true);
+    }
+
+    /// Another plugin looks after the worlds with such names.
+    pub fn claim(&self, plugin: &str, worlds: &str) {
+        let claim = Claim {
+            plugin: plugin.into(),
+            worlds: worlds.into(),
+            group: None,
+        };
+        self.known.change(|view| view.claims.set(plugin, [claim]));
     }
 
     /// Keeps a world with this number and name, deleted so many hours ago.
@@ -236,6 +255,17 @@ impl Server for Town {
 
     fn change(&self, _: Sender, edit: &mut dyn FnMut(&mut View)) {
         self.known.change(|view| edit(view));
+    }
+
+    fn open_question(&self) -> Option<u64> {
+        Some(self.questions.lock().unwrap().open())
+    }
+
+    /// Whoever refuses here is always the arena.
+    fn close_question(&self, number: u64) -> Message {
+        let mut questions = self.questions.lock().unwrap();
+        assert!(questions.explain(number, "arena", "A match is on."));
+        questions.close(number)
     }
 
     fn work(&self, operation: Box<dyn Operation>, _: Sender) -> Result<(), Message> {
@@ -366,6 +396,92 @@ impl Portals for Town {
             .unwrap()
             .push(format!("clear {}", portal.name));
     }
+}
+
+impl Inventories for Town {
+    fn show(&self, viewer: u128, show: Show) {
+        let asked = format!(
+            "show {viewer} {} {} {} {:?} chest {} change {}",
+            show.player,
+            show.place,
+            owners(&show.of),
+            show.mode.map(|mode| mode.0),
+            show.is_ender_chest,
+            show.can_change,
+        );
+        self.asked.lock().unwrap().push(asked);
+    }
+
+    fn give(&self, gift: Gift, _: Sender) -> Result<(), Message> {
+        if gift.item == "moon" {
+            return Err(Message::text("No such item."));
+        }
+        let asked = format!(
+            "give {} {} {:?} {} {}",
+            gift.player,
+            gift.place,
+            gift.mode.map(|mode| mode.0),
+            gift.item,
+            gift.amount,
+        );
+        self.asked.lock().unwrap().push(asked);
+        Ok(())
+    }
+
+    fn change_all(&self, who: Who, edit: Edit, _: Sender) -> Result<(), Message> {
+        let asked = format!("{who:?} {edit:?}");
+        self.asked.lock().unwrap().push(asked);
+        let what = match edit {
+            Edit::Change(what) => what,
+            Edit::Copy { .. } => return Ok(()),
+        };
+        let mut changes = self.changes.lock().unwrap();
+        let number = changes.len() as u64 + 1;
+        if let What::Undo(undone) = what {
+            changes.retain(|own| own.number != undone);
+            return Ok(());
+        }
+        changes.push(Arc::new(Change {
+            number,
+            made: NOW - 120,
+            who,
+            what,
+            is_done: false,
+            is_fixed: false,
+        }));
+        Ok(())
+    }
+
+    fn last_change(&self) -> Option<Arc<Change>> {
+        self.changes.lock().unwrap().last().cloned()
+    }
+
+    fn count(&self) -> usize {
+        12
+    }
+
+    fn change_groups(
+        &self,
+        _: Sender,
+        edit: &dyn Fn(&mut View) -> Result<(), Message>,
+    ) -> Result<BeforeAndAfter, Message> {
+        let before = self.known.view();
+        let mut after = View::clone(&before);
+        edit(&mut after)?;
+        self.known.change(|view| edit(view))?;
+        Ok((before, self.known.view()))
+    }
+}
+
+fn owners(of: &[(Owner, Shares)]) -> String {
+    let names = of.iter().map(|(owner, shares)| {
+        let kind = match owner {
+            Owner::World(identity) => format!("world-{}", identity.0),
+            Owner::Group(_) => "group".to_owned(),
+        };
+        format!("{kind}:{}", shares.names().join("+"))
+    });
+    names.collect::<Vec<_>>().join(" ")
 }
 
 /// What commands see of a new folder, which is there as well.

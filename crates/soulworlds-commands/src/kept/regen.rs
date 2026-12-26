@@ -9,7 +9,7 @@ use soulworlds_core::work::{NewSeed, Regenerate, Resets, Unload};
 use super::{Sure, lasting};
 use crate::kind::{KnownWorld, world_of};
 use crate::world::{new::Seed, people};
-use crate::{Command, SoulWorlds, WORLDS};
+use crate::{Command, SoulWorlds, WORLDS, inventory};
 
 arguments! {
     struct Input for SoulWorlds {
@@ -38,9 +38,14 @@ pub const COMMAND: Command = Command::new(&["regen"], "soulworlds.core.regen", |
     };
     let unload = Unload::new(world.entry.key.clone(), name, people(given.remove_players));
     let why = lasting(call, "kept.regen.sure", "kept.regen.sure-now").arg(&**name);
+    let begun = Message::new("kept.regen.begun").arg(&**name);
+    let begun = match inventory::stays(&call.own().view, &world) {
+        Some(stays) => Message::join([begun, Message::text(" "), stays]),
+        None => begun,
+    };
     let sure = Sure {
         why,
-        begun: Message::new("kept.regen.begun").arg(&**name),
+        begun,
         operation: Regenerate::new(unload, seed, resets),
         sends_away: given.remove_players,
         world,

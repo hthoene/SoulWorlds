@@ -628,12 +628,18 @@ API `soulworlds`, version 1.0.
 
 | Event | When | Can be refused |
 |---|---|---|
-| `soulworlds:ask` | before any work on a world, a property, a journey, a portal, a change of inventories; `what` names it | yes, with a text for the player |
-| `soulworlds:world` | created, loaded, unloaded, cloned, regenerated, removed, deleted, restored, purged; with name, key, identity, number of the kept world, and for a clone or exchange the other one | no |
+| `soulworlds:ask` | before any work on a world, a property, a journey, a portal; `what` names it | yes; `ask.refuse` with the number of the question gives the reason |
+| `soulworlds:world` | created, imported, loaded, unloaded, cloned, regenerated, removed, deleted, restored, exchanged, purged; with name, key, identity, number of the kept world, and for a clone, a restored one or an exchange the other one | no |
 | `soulworlds:property`, `:travel`, `:portal`, `:inventory` | afterwards | no |
-| `soulworlds:done` | an order has ended | no |
+| `soulworlds:done` | an order has ended (SW19) | no |
+
+All but the last have a second name with `-fields` and the same as fields, as in our other interfaces. Only SoulWorlds can publish them.
 
 Each has its own subscription; without a listener it is not built.
+
+- **A question about work** (`plugin/offer`) runs as a task in the background, with a timer of five seconds beside it: whichever comes first carries on, the other finds nothing left to do. So neither the tick nor the queue waits for a listener. `core/outside/question` keeps the reasons of open questions by their number.
+- **An operation describes itself** (`Operation::deed`): which world, which other one, which number. `outside::ask` and `Deed::told` make the lines of both events of it, so a new operation is asked about and told without a line in `offer`.
+- **After the intent has gone** the event is told, once per operation. A crash in between tells it at the next start; one right after it tells it twice.
 
 ### 12.4 Extensions
 
@@ -716,9 +722,9 @@ Each package is finished by one developer, with its tests, texts, suggestions, r
 | **K6** Travel | chunks, safe place over a trait, the step, waiting, giving up; SoulPlots goes over to it in a second change | `soulkit/src/place.rs`, `soulkit-server/src/travel.rs` | – |
 | **K7** Folders | copy, rename, flush, size, delete, same disk?; the tree in memory with a cut | `soulkit/src/folders/`, `soulkit/src/testing/` | – |
 | **K8** Price | items and money, ledger from SoulPlots | `soulkit/src/price.rs`, `soulkit-server/src/price.rs` | – |
-| **G19** SoulGuard: regions follow the identity | the identity beside the regions; at `WORLD_LOAD` with another one they are put aside and those of this identity taken; `soulworlds:world` copies them for a clone | `soulguard-core/src/store`, `soulguard/src/worlds` | –; the last part SW18 |
-| **PL28** SoulPlots: plots follow the identity | the same for areas; refuses `soulworlds:ask` for its worlds; claims worlds of plots | `soulplots-core/src/store`, `soulplots/src/{areas,contract}` | –; the last two SW18 |
-| **E3** SoulEdit: history follows the identity | identity in the head of the history; another one counts as deleted | history in `souledit-core`, `souledit` | – |
+| **G19** SoulGuard: regions follow the identity | the identity beside the regions; at `WORLD_LOAD` with another one they are put aside and those of this identity taken; `soulworlds:world` copies them for a clone | `soulguard-core/src/store`, `soulguard/src/worlds` | –; the last part SW18, **done** |
+| **PL28** SoulPlots: plots follow the identity | the same for areas; refuses `soulworlds:ask` for its worlds; claims worlds of plots | `soulplots-core/src/store`, `soulplots/src/{areas,contract}` | –; the last two SW18, **done** but for claiming, which waits for worlds to claim (its OW3) |
+| **E3** SoulEdit: history follows the identity | a key per identity in `worlds.json`; new ground under the same identity gets another one | `souledit-commands/src/identities.rs`, `souledit/src/renewed.rs` | –; the last part SW18, **done** |
 
 **G19, PL28 and E3 help without SoulWorlds as well:** today a world deleted by hand and made again under the same name has the regions of the old one.
 
@@ -757,7 +763,7 @@ Each package is finished by one developer, with its tests, texts, suggestions, r
 | **SW15** Worlds that come and go | `unload-empty-after`, `load-on-visit`, `most-loaded`, waiting while joining, `usage`. **Done on 2026-12-25**, section 16.10 | `plugin/rest`, `commands/admin` | SW7, SW10 |
 | **SW16** Moving over 1 | worlds, anchors, settings, portals, links, groups, report, `--dry-run` | `core/import` | SW4, SW11, SW12; types of SW13 |
 | **SW17** Moving over 2 | players of the original, `playerdata import` | `core/import/players`, `plugin/players/import` | SW13, SW16 |
-| **SW18** Other plugins 1 | placeholders, events of 12.3, the extension `worlds` | `core/outside`, `plugin/offer`, `api` | SW8, SW7 |
+| **SW18** Other plugins 1 | placeholders, events of 12.3, the extension `worlds`. **Done on 2026-12-25**, section 16.11 | `core/outside`, `plugin/offer`, `api` | SW8, SW7 |
 | **SW19** Measurements and server tests | T1 to T12, the loop of T12 over all operations, several of our plugins on one server | `scripts/` | M1; grows with each package |
 | **SW20** Documentation and release | README, reference, moving over, for operators, `scripts/release.sh` | `docs/`, `package/` | all |
 
@@ -1112,7 +1118,22 @@ On `e7ca334e7`, with players of our own who move, die and click (`scripts/trial_
 - **After a way through a portal the server holds the chunks there for 15 seconds.** A world can go only after that.
 - Not tried: worlds of SoulPlots beside it, a chunk held by a plugin instead of an operator, a rider on a vehicle on the way to a resting world, a backup that begins during an unload.
 
-### 16.11 Still open
+### 16.11 SW18: other plugins
+
+`scripts/trial_works.py outside outside-visitor family` tries, on 2026-12-25 with Soulshale `dev` at `e7ca334e7`:
+
+| Tried | Result |
+|---|---|
+| Each operation with a plugin that uses `soulworlds-api` alone (`examples/neighbour.rs`) | it is asked before and hears of it afterwards, with both worlds and the number of the kept one |
+| A refusal of a deletion, a property and a journey | the reason is shown, nothing has changed |
+| A plugin that thinks for seven seconds | the work begins after five, the console says so, no tick waits |
+| Placeholders, also with the original's names; switched off | as the specification says |
+| A world of another plugin's own | is not taken in, and work on it is refused |
+| SoulGuard, SoulPlots and SoulEdit: `clone`, `delete`, a new world under the name, `restore ... as` after a restart, `restore ... exchange` there and back, `regen` | regions and plots are where they belong each time, `regen` is refused while a plot has an owner, `//undo` does not write into new ground and does again in the former one |
+
+- Not tried: killing the server between the end of an operation and its event. The event is told at the next start, perhaps twice, and the tests of SoulGuard and SoulPlots do each step twice.
+
+### 16.12 Still open
 
 | Assumption | Matters for | Confirmed by |
 |---|---|---|

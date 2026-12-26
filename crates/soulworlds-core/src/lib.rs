@@ -13,6 +13,7 @@ pub mod kept;
 pub mod link;
 pub mod name;
 pub mod named;
+pub mod outside;
 pub mod portal;
 pub mod respawn;
 pub mod rest;

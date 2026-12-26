@@ -8,6 +8,7 @@
 
 mod admin;
 mod being;
+mod inventory;
 mod kept;
 mod kind;
 mod link;
@@ -33,7 +34,8 @@ use soulworlds_core::settings::Parts;
 pub use admin::question;
 pub use portal::does as portal_does;
 pub use seen::{
-    AtBorder, Counted, Person, Portals, Seen, Server, ShowUsage, Travel, Trip, Usage, Use, Weighed,
+    AtBorder, BeforeAndAfter, Counted, Edit, Gift, Inventories, Person, Portals, Seen, Server,
+    Show, ShowUsage, Travel, Trip, Usage, Use, Weighed,
 };
 pub use travel::{NODES, coordinates};
 
@@ -70,6 +72,7 @@ pub const COMMANDS: command::Commands<SoulWorlds> = &[
     modify::COMMANDS,
     link::COMMANDS,
     portal::COMMANDS,
+    inventory::COMMANDS,
     being::COMMANDS,
     rule::COMMANDS,
     admin::COMMANDS,
@@ -81,6 +84,7 @@ type Part = (&'static [&'static Command], fn(&Parts) -> bool);
 const PARTS: &[Part] = &[
     (link::COMMANDS, |on| on.netherportals),
     (portal::COMMANDS, |on| on.portals),
+    (inventory::COMMANDS, |on| on.inventories),
 ];
 
 /// Those that are not switched off.
@@ -133,8 +137,10 @@ mod tests {
         assert_eq!(commands(&on).concat().len(), all);
         on.netherportals = false;
         on.portals = false;
+        on.inventories = false;
         let without = commands(&on).concat();
-        let off = link::COMMANDS.len() + portal::COMMANDS.len();
+        let off = [link::COMMANDS, portal::COMMANDS, inventory::COMMANDS];
+        let off: usize = off.iter().map(|area| area.len()).sum();
         assert_eq!(without.len(), all - off);
         assert_eq!(in_use().concat().len(), without.len());
         commands(&Parts::default());
@@ -230,6 +236,32 @@ mod tests {
             "@selected-region",
             "action",
             "portal-usage.portal-cooldown",
+            "inventories",
+            "inv",
+            "create-group",
+            "add-worlds",
+            "remove-shares",
+            "add-disabled-shares",
+            "r=a|b,c",
+            "all,-xp",
+            "default",
+            "check-group-conflicts",
+            "toggle",
+            "last_location",
+            "view",
+            "give",
+            "creative",
+            "stone",
+            "-e",
+            "bulkedit",
+            "playerprofile",
+            "clear",
+            "clone-world-group",
+            "clone-player",
+            "@all",
+            "world=arena;group=default",
+            "group=",
+            "undo",
         ];
         let town = Town::new("random", &["arena", "overworld"]);
         town.keep(3, "arena", 1);

@@ -12,8 +12,14 @@ use crate::{Command, SoulWorlds, WORLDS};
 /// How many worlds that have changed are named.
 const MOST: usize = 20;
 
-pub const COMMAND: Command = Command::new(&["reload"], "soulworlds.core.reload", |_, _| {
-    Ok(Outcome::later(|caller: &dyn Caller<SoulWorlds>| {
+pub const COMMAND: Command =
+    Command::new(&["reload"], "soulworlds.core.reload", |_, _| Ok(reload()))
+        .within(&WORLDS)
+        .text("admin.reload");
+
+/// Reads all of it again and says what has changed.
+pub fn reload() -> Outcome<SoulWorlds> {
+    Outcome::later(|caller: &dyn Caller<SoulWorlds>| {
         let renewed = caller.own().files.reload();
         let texts = if renewed.settings.iter().all(Problem::is_notice) {
             caller.reload_texts()
@@ -31,10 +37,8 @@ pub const COMMAND: Command = Command::new(&["reload"], "soulworlds.core.reload",
             lines.push(after_restart(&renewed.at_start));
         }
         Ok(lines.into())
-    }))
-})
-.within(&WORLDS)
-.text("admin.reload");
+    })
+}
 
 fn told(change: &Change) -> Message {
     let line = |key| Message::new(key).arg(&*change.name);

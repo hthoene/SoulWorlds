@@ -9,11 +9,12 @@ use soulworlds_core::world::property::{self, Property, Spawn};
 
 use crate::testing::english;
 use crate::{
-    COMMANDS, Command, admin, being, kept, link, list, modify, portal, rule, travel, world,
+    COMMANDS, Command, admin, being, inventory, kept, link, list, modify, portal, rule, travel,
+    world,
 };
 
 /// The areas of [`COMMANDS`] in the order of the page.
-const AREAS: [(&str, &str, &[&Command]); 10] = [
+const AREAS: [(&str, &str, &[&Command]); 11] = [
     ("Worlds", "", world::COMMANDS),
     ("Copying, making anew, deleting", KEPT, kept::COMMANDS),
     ("Travel", TRAVEL, travel::COMMANDS),
@@ -21,6 +22,7 @@ const AREAS: [(&str, &str, &[&Command]); 10] = [
     ("Properties", PROPERTIES, modify::COMMANDS),
     ("Portals between worlds", LINKS, link::COMMANDS),
     ("Portals", PORTALS, portal::COMMANDS),
+    ("Inventories", INVENTORIES, inventory::COMMANDS),
     ("Beings", BEINGS, being::COMMANDS),
     ("Rules of the game and border", RULES, rule::COMMANDS),
     ("Administration", "", admin::COMMANDS),
@@ -45,6 +47,12 @@ exist. Portals are in `plugins/soulworlds/portals.toml`.";
 
 const BEINGS: &str = "Kinds are `monster`, `animal`, `water_animal`, `water_ambient`, \
 `water_underground_creature`, `ambient`, `axolotl` and `misc`, each with the properties [below](#properties-of-kinds-of-beings).";
+
+const INVENTORIES: &str = "\
+What a group shares is the same in all its worlds; everything else each world has for itself.
+`bulkedit` asks first. It reaches players who are away as well, at their next visit, and
+`bulkedit undo` takes it back for 24 hours, also after a restart. `modify` takes items out and puts
+some in while the player goes on playing, and no item is there twice or lost.";
 
 const RULES: &str = "\
 The server keeps both itself, so they are not in `worlds.toml`. Rules of the game may be typed by the

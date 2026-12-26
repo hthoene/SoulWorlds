@@ -6,17 +6,19 @@ usage: trial_works.py [<trial>...]       build | start | people | travel | rules
                                          links-lava | links-lava-waiting |
                                          links-lava-things | portals | portals-worlds |
                                          portals-things | portals-fill | kept | kept-people |
-                                         kept-refused | players-join |
+                                         kept-refused | outside | outside-visitor | family |
+                                         carried-menu | carried-play | carried-many |
+                                         carried-regroup | players-join |
                                          players-gone | players-beds | players-kept |
                                          players-crash | players-respawn | rest | rest-clock |
                                          rest-ways | rest-join | rest-most | rest-crowd |
-                                         beside | editor |
-                                         cut-<operation>; all but beside and editor without
+                                         beside | editor | cut-<operation>; all but beside,
+                                         editor and family without
 
 Servers run side by side. Builds the package with `/worldstrial` first, which tells what no
 command does; SKIP_BUILD=1 takes the one in dist/, and SERVER names the program of the server.
 `beside` has SoulGuard on the server as well, whose package SOULGUARD=<path> names, and
-`editor` has SoulEdit, SOULEDIT=<path>.
+`editor` has SoulEdit, SOULEDIT=<path>. `family` needs both and SOULPLOTS.
 ROUNDS=<n> kills each operation so often, 8 times without.
 """
 
@@ -31,8 +33,10 @@ import time
 
 import tester
 import trial_groups
+import trial_inventories
 import trial_kept
 import trial_links
+import trial_outside
 import trial_players
 import trial_portals
 import trial_rest
@@ -340,7 +344,7 @@ def main():
     trials = {"build": trial_build, "start": trial_start, "people": trial_people, "travel": trial_travel}
     trials["rules"] = lambda: trial_rules.rules(Worlds, PLAYER)
     others = trial_links.TRIALS | trial_portals.TRIALS | trial_kept.TRIALS | trial_players.TRIALS
-    others |= trial_groups.TRIALS | trial_rest.TRIALS
+    others |= trial_groups.TRIALS | trial_inventories.TRIALS | trial_rest.TRIALS | trial_outside.TRIALS
     for name, trial in others.items():
         trials[name] = lambda trial=trial: trial(Worlds, PLAYER)
     trials["beside"] = lambda: trial_rules.beside(Worlds, PLAYER, os.environ["SOULGUARD"])
@@ -349,7 +353,7 @@ def main():
         trials[f"cut-{operation}"] = lambda operation=operation: cut(operation)
     for operation in trial_kept.CUTS:
         trials[f"cut-{operation}"] = lambda operation=operation: trial_kept.cut(Worlds, operation, ROUNDS)
-    wanted = sys.argv[1:] or [name for name in trials if name not in ("beside", "editor")]
+    wanted = sys.argv[1:] or [name for name in trials if name not in ("beside", "editor", "family")]
     if set(wanted) - set(trials):
         sys.exit(__doc__)
     server_program()

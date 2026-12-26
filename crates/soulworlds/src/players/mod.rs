@@ -14,6 +14,7 @@
 mod closet;
 mod data;
 mod dressing;
+mod inventories;
 mod joining;
 mod lasts;
 pub mod menu;
@@ -25,6 +26,8 @@ pub mod reach;
 mod respawning;
 mod saved;
 mod seek;
+#[cfg(feature = "trial")]
+mod shown;
 
 use std::collections::HashMap;
 use std::fmt;
@@ -47,6 +50,7 @@ use soulworlds_core::world::Identity;
 
 use self::closet::Closet;
 use self::dressing::{Came, home};
+pub use self::inventories::Carried;
 use self::joining::Plan;
 pub use self::lasts::Lasts;
 use self::menu::Looking;
@@ -338,64 +342,6 @@ impl Players {
         if last.is_none_or(|(last, _)| last != what) {
             self.0.worlds.tell(Sender::Console, what);
         }
-    }
-
-    /// What the record of a player in the game says, for a trial.
-    #[cfg(feature = "trial")]
-    pub fn describe(ctx: &Ctx<'_>, player: Uuid) -> Result<String> {
-        use soulworlds_core::carried::Form;
-        use soulworlds_core::group::{Owner, Whose};
-
-        let (record, _) = data::record(ctx, player)?;
-        let world = |world: soulworlds_core::carried::Then| {
-            let identity = world.identity.map_or(0, |identity| identity.0);
-            format!("{}={identity:032x}", world.key.short())
-        };
-        let beds: Vec<_> = record.kept_beds().map(|bed| world(bed.world)).collect();
-        let places = record.places().map(|place| {
-            let [x, y, z] = place.at;
-            format!("{}@{x:.1},{y:.1},{z:.1}", world(place.world))
-        });
-        let places: Vec<_> = places.collect();
-        let whose = |whose: &Whose| {
-            let owner = match whose.owner {
-                Owner::World(identity) => format!("{:032x}", identity.0),
-                Owner::Group(number) => format!("group-{number:016x}"),
-            };
-            whose
-                .mode
-                .map_or(owner.clone(), |mode| format!("{owner}/{}", mode.0))
-        };
-        let wears = record.wears();
-        let wears = wears
-            .iter()
-            .map(|(own, shares)| format!("{}:{}", whose(own), shares.names().join("+")));
-        let wears: Vec<_> = wears.collect();
-        let sets = record
-            .sets()
-            .map(|set| format!("{}:{}", whose(&set.whose), set.shares().names().join("+")));
-        let sets: Vec<_> = sets.collect();
-        let mut stored = std::collections::BTreeMap::new();
-        for item in record.stored_items() {
-            let name = match &item.form {
-                Form::Plain(name) => name.to_string(),
-                Form::Whole(form) => {
-                    let form = Compound::from_bytes(form)?;
-                    let id = form.get("id").and_then(|id| id.as_str());
-                    id.unwrap_or_default().to_owned()
-                }
-            };
-            *stored.entry(name).or_insert(0) += item.count;
-        }
-        Ok(format!(
-            "at {} bed {} beds {beds:?} places {places:?} wears {wears:?} sets {sets:?} stored {stored:?} \
-             bytes {}",
-            record.at().map_or_else(|| "none".into(), world),
-            record
-                .bed()
-                .map_or_else(|| "none".into(), |bed| world(bed.world)),
-            record.to_bytes().len(),
-        ))
     }
 }
 

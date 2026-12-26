@@ -86,10 +86,12 @@ impl Passing {
     }
 
     fn write(&self, noted: &BTreeSet<u128>) -> io::Result<()> {
-        let lines: String = noted
-            .iter()
-            .map(|player| format!("{player:032x}\n"))
-            .collect();
+        let lines = noted.iter().map(|player| format!("{player:032x}"));
+        let mut lines = lines.collect::<Vec<_>>().join(
+            "
+",
+        );
+        lines.push('\n');
         files::write(&self.file, lines.as_bytes())
     }
 }

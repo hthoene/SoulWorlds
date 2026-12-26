@@ -206,10 +206,23 @@ impl Drawers<'_> {
     }
 
     fn lay_one(&mut self, whose: Whose, shares: Shares, new: Vec<Part>, pieces: &mut Vec<Piece>) {
-        let new: Vec<_> = new
+        let mut new: Vec<_> = new
             .into_iter()
             .filter(|(code, _)| is_of(shares, *code))
             .collect();
+        if whose.mode.is_some() {
+            // Or that from before game modes had sets of their own would be taken for it.
+            let common = Whose {
+                mode: None,
+                ..whose
+            };
+            let is_missing = |code: u8| {
+                code < LEFT && is_of(shares, code) && !new.iter().any(|(own, _)| *own == code)
+            };
+            let missing = self.sets.parts(common, is_missing).into_iter();
+            let missing: Vec<Part> = missing.map(|(code, _)| (code, Box::default())).collect();
+            new.extend(missing);
+        }
         let old = self.swap(whose, shares, &new);
         if old != new {
             pieces.push(Piece {
@@ -226,7 +239,19 @@ impl Drawers<'_> {
         match &change.what {
             What::Clear { of, shares, modes } => {
                 let is_own = |owner: Owner| of.as_ref().is_none_or(|all| all.contains(&owner));
-                for whose in self.whose() {
+                let mut all = self.whose();
+                for common in all.clone().iter().filter(|whose| whose.mode.is_none()) {
+                    for mode in modes {
+                        let own = Whose {
+                            mode: Some(*mode),
+                            ..*common
+                        };
+                        if !all.contains(&own) {
+                            all.push(own);
+                        }
+                    }
+                }
+                for whose in all {
                     if is_own(whose.owner) && is_mode(modes, whose) {
                         self.lay_one(whose, *shares - LAST_ONLY, Vec::new(), &mut pieces);
                     }
@@ -301,7 +326,9 @@ fn items(parts: &[Part]) -> Vec<&[u8]> {
     let is_items = |code: u8| {
         code == LEFT || Share::numbered(code).is_some_and(|share| value::slots(share).is_some())
     };
-    let own = parts.iter().filter(|(code, _)| is_items(*code));
+    let own = parts
+        .iter()
+        .filter(|(code, bytes)| is_items(*code) && !bytes.is_empty());
     own.map(|(_, bytes)| &**bytes).collect()
 }
 

@@ -178,6 +178,7 @@ struct Fake {
     clock: Cell<u32>,
     room: Cell<u64>,
     is_sweeping: Cell<bool>,
+    told: RefCell<Vec<Deed>>,
 }
 
 impl Fake {
@@ -206,6 +207,7 @@ impl Fake {
             clock: Cell::new(0),
             room: Cell::new(1_000_000),
             is_sweeping: Cell::new(false),
+            told: RefCell::default(),
         };
         let (kept, problems) = fake.around(&places).kept(&left);
         assert!(problems.is_empty(), "{problems:?}");
@@ -357,6 +359,7 @@ impl Fake {
             }
             match turn {
                 Turn::Again => {}
+                Turn::Tell(deed) => self.told.borrow_mut().push(*deed),
                 Turn::OnTick => {
                     run.shift(&self.around(&places));
                     if self.tree.is_cut() {
@@ -562,6 +565,9 @@ fn a_cut_leaves_what_was_or_what_was_asked_for() {
         let whole = Fake::running(tree(), Refusal::Nothing, tables);
         let (ending, _) = whole.run((case.operation)()).unwrap();
         assert_eq!(ending, Ending::Done, "{}", case.name);
+        // Those that are loaded again afterwards are told as well.
+        let told = whole.told.take();
+        assert!(!told.is_empty(), "{} is not told", case.name);
         let before = Fake::start(tree(), Refusal::Nothing, tables).outcome().0;
         let after = whole.outcome().0;
         for steps in 0.. {
@@ -893,4 +899,73 @@ fn a_world_on_another_disk_stays_where_it_is() {
     let (ending, _) = fake.run(Box::new(Delete::new(unload))).unwrap();
     assert_eq!(ending, Ending::Failed(Message::new("work.shift.disks")));
     assert_eq!(fake.outcome(), before);
+}
+
+#[test]
+fn others_are_told_what_has_become_of_which_world() {
+    use crate::outside::Deed;
+
+    let told = |operation: Box<dyn Operation>| {
+        let fake = Fake::running(tree(), Refusal::Nothing, Tables::AtTheEnd);
+        let (ending, _) = fake.run(operation).unwrap();
+        assert_eq!(ending, Ending::Done);
+        let deed: Deed = fake.told.borrow()[0].clone();
+        deed.news(None, &fake.view()).as_str().to_owned()
+    };
+    let lobby = || Unload::new(key("lobby"), "lobby", People::Leave);
+    let named = |before: &str, name: &str, identity: u128| {
+        let identity = Identity(identity);
+        format!(
+            "{before}name={name}\n{before}world=minecraft:{name}\n{before}identity={identity}\n"
+        )
+    };
+    let is_new = |news: &str| news.lines().any(|line| line.starts_with("identity="));
+
+    let news = told(Box::new(Delete::new(lobby())));
+    let lines = named("", "lobby", 1) + "kept=8\nloaded=false\n";
+    assert_eq!(news, format!("change=deleted\n{lines}"));
+    let news = told(Box::new(Delete::new(lobby()).for_good()));
+    let gone = named("", "lobby", 1) + "loaded=false\nlast=";
+    assert!(
+        news.starts_with(&format!("change=deleted\n{gone}")),
+        "{news}"
+    );
+    let news = told(Box::new(Regenerate::new(
+        lobby(),
+        NewSeed::Same,
+        Resets::default(),
+    )));
+    let lines = named("", "lobby", 1) + "kept=8\nloaded=true\n";
+    assert_eq!(news, format!("change=regenerated\n{lines}"));
+
+    let news = told(Box::new(
+        Restore::new(&kept(5))
+            .unwrap()
+            .called("Other", key("other")),
+    ));
+    assert!(
+        news.contains(&named("from-", "old", entry("old").identity.unwrap().0)),
+        "{news}"
+    );
+    assert!(news.ends_with("back=5\nwas=deleted\nloaded=true\n") && news.contains("name=Other\n"));
+    let news = told(Box::new(
+        Restore::new(&kept(6)).unwrap().instead_of(lobby()),
+    ));
+    assert!(news.starts_with("change=exchanged\n") && news.contains(&named("left-", "lobby", 1)));
+    assert!(news.contains("kept=8\nback=6\n"), "{news}");
+    let news = told(Box::new(Purge::new(&kept(7)).unwrap()));
+    assert!(news.starts_with("change=purged\nname=former\n"), "{news}");
+    // Another world has its identity.
+    assert!(
+        news.ends_with("back=7\nwas=deleted\nloaded=false\nlast=false\n"),
+        "{news}"
+    );
+
+    let copy = CloneWorld::new(lobby(), "Twin", key("twin"), Resets::default());
+    let news = told(Box::new(copy));
+    assert!(
+        news.starts_with("change=cloned\nname=Twin\n") && is_new(&news),
+        "{news}"
+    );
+    assert!(news.contains(&named("from-", "lobby", 1)), "{news}");
 }

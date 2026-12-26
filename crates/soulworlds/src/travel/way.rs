@@ -10,12 +10,13 @@ use soulkit::place::{Footing, Search};
 use soulkit::price::Price;
 use soulkit_server::sdk::abi::entities::effect_flag;
 use soulkit_server::sdk::abi::game_mode;
-use soulkit_server::sdk::{Key as Id, Owner, Player, Uuid, Vec3, World, scheduler};
+use soulkit_server::sdk::{Ctx, Key as Id, Owner, Player, Uuid, Vec3, World, scheduler};
 use soulkit_server::travel::{End, Go, Goal, Journey};
 use soulkit_server::{Paid, Till, trouble};
 use soulworlds_core::access::{self, Number};
 use soulworlds_core::destination::{Spot, Target};
 use soulworlds_core::name::Key;
+use soulworlds_core::outside::{self, World as Named};
 use soulworlds_core::settings::{PassengerMode, Teleport};
 use soulworlds_core::view::{Status, View};
 
@@ -75,6 +76,8 @@ struct Stake {
     why: Option<Message>,
     /// Whether a vehicle or riders come along.
     carries: bool,
+    /// The world they came from.
+    from: Option<Key>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -105,6 +108,13 @@ pub fn search(set: &Teleport, is_exact: bool, is_floating: bool) -> Search {
         } else {
             Footing::Safe
         },
+    }
+}
+
+impl Toll {
+    /// The portal of a world they go through.
+    fn portal(&self) -> Option<&str> {
+        (!self.name.is_empty()).then_some(&*self.name)
     }
 }
 
@@ -199,15 +209,21 @@ impl Journeys {
             Err(why) => return self.refuse(&way, why),
         };
         let prices: Vec<_> = fee.into_iter().chain(way.toll.price.clone()).collect();
-        let till = self.0.till.get().filter(|_| !prices.is_empty());
-        let Some(till) = till.cloned() else {
+        let till = self.0.till.get().filter(|_| !prices.is_empty()).cloned();
+        if till.is_none() && !self.0.worlds.others().are_asked() {
             return self.begin(way, target, is_unsafe);
-        };
+        }
         let me = self.clone();
         let asked = scheduler::run_on(Owner::of_entity(way.uuid()), 0, move |ctx| {
+            if let Some(why) = me.refused_by_others(ctx, &way, &target.world) {
+                me.refuse(&way, why);
+                return Ok(());
+            }
             for price in &prices {
-                if let Err(why) = till.check(ctx, way.player.id, price) {
-                    me.refuse(&way, unpaid(&till, why, price));
+                if let Some(till) = &till
+                    && let Err(why) = till.check(ctx, way.player.id, price)
+                {
+                    me.refuse(&way, unpaid(till, why, price));
                     return Ok(());
                 }
             }
@@ -216,6 +232,34 @@ impl Journeys {
         });
         if let Err(error) = asked {
             trouble::note("looking at what a player has", &error);
+        }
+    }
+
+    /// Why another plugin keeps somebody from going to a world, if one does.
+    fn refused_by_others(&self, ctx: &Ctx<'_>, way: &Way, to: &Key) -> Option<Message> {
+        let view = self.view();
+        let from = here(&view, way.player.id)?.world;
+        self.0.worlds.others().refuse(ctx, |number| {
+            let to = Named::of(&view, to);
+            let lines = outside::ask(number, "travel", Some(way.player.id), &to);
+            let lines = lines.with_world("from-", &Named::of(&view, &from));
+            lines.with_some("portal", way.toll.portal())
+        })
+    }
+
+    /// Tells other plugins that somebody has arrived.
+    fn tell_arrival(&self, way: &Way, from: Option<&Key>, to: (&Key, Vec3)) {
+        let (view, others) = (self.view(), self.0.worlds.others());
+        let (player, portal, (to, at)) = (way.player.id, way.toll.portal(), to);
+        let from = Named::of(&view, from.unwrap_or(to));
+        if others.travel.is_heard() {
+            let at = (&Named::of(&view, to), [at.x, at.y, at.z]);
+            let lines = outside::travelled(player, &from, at, portal);
+            others.travel.tell_soon(vec![lines]);
+        }
+        if let Some(portal) = portal.filter(|_| others.portal.is_heard()) {
+            let lines = outside::used(player, &from, portal, "destination");
+            others.portal.tell_soon(vec![lines]);
         }
     }
 
@@ -358,6 +402,7 @@ impl Journeys {
             Ok(terms) => terms,
             Err(why) => return stake.stop(why.message(), go),
         };
+        stake.lock().from = Some(from.clone());
         let is_together = way.toll.is_together;
         let mode = if is_together {
             PassengerMode::RetainAll
@@ -404,9 +449,12 @@ impl Journeys {
     }
 
     fn ended(&self, way: &Way, target: &Target, name: &str, end: End, stake: Stake) {
-        let Stake { paid, why, .. } = stake;
+        let Stake {
+            paid, why, from, ..
+        } = stake;
         let why = match end {
-            End::Arrived(_) => {
+            End::Arrived(at) => {
+                self.tell_arrival(way, from.as_ref(), (&target.world, at.pos));
                 let paid = paid.into_iter().map(|(paid, what)| {
                     paid.done();
                     what

@@ -6,7 +6,9 @@ use std::time::Duration;
 
 use soulkit::command::{OnlinePlayer, Sender};
 use soulkit::message::Message;
+use soulworlds_core::carried::changes::{Change, What, Who};
 use soulworlds_core::destination::{Place, Read};
+use soulworlds_core::group::{Mode, Owner, Shares};
 use soulworlds_core::name::Key;
 use soulworlds_core::portal::{Portal, Selected};
 use soulworlds_core::rule::Purge;
@@ -29,6 +31,8 @@ pub struct Seen {
     pub travel: Arc<dyn Travel>,
     /// What players do with portals.
     pub portals: Arc<dyn Portals>,
+    /// What players carry, wherever they are.
+    pub inventories: Arc<dyn Inventories>,
 }
 
 /// The worlds in force and the server around them. Nothing here waits for a file or a world.
@@ -36,6 +40,12 @@ pub trait Server: Send + Sync {
     /// Changes the worlds at once; the file follows. `edit` gets the newest ones, runs once and must
     /// not ask the server for anything. `by` is who has asked for it.
     fn change(&self, by: Sender, edit: &mut dyn FnMut(&mut View));
+
+    /// The number of a question to other plugins, if one wants to be asked.
+    fn open_question(&self) -> Option<u64>;
+
+    /// The question is over. Answers why it was refused, if it was.
+    fn close_question(&self, number: u64) -> Message;
 
     /// Takes an operation on a world, or says why it cannot be done. It is done beside the tick, and
     /// the asker is told how it has ended.
@@ -164,6 +174,90 @@ pub trait Portals: Send + Sync {
 
     /// Takes out what a portal that is gone was filled with, if its world is loaded.
     fn clear(&self, portal: &Portal);
+}
+
+/// The worlds before a change of groups, and after it.
+pub type BeforeAndAfter = (Arc<View>, Arc<View>);
+
+/// What players carry in each world and group, also of those who are away.
+pub trait Inventories: Send + Sync {
+    /// Opens a menu of a set for a player. It comes a moment later, or they are told why not.
+    fn show(&self, viewer: u128, show: Show);
+
+    /// Puts new items into a set. The asker is told how it went. Fails if there is no such item.
+    fn give(&self, gift: Gift, asker: Sender) -> Result<(), Message>;
+
+    /// Changes sets of many players. When this returns, the change is noted and will be done, whatever
+    /// happens; the asker is told how far it is. Touches files, so only beside the tick.
+    fn change_all(&self, who: Who, edit: Edit, asker: Sender) -> Result<(), Message>;
+
+    /// The newest change that can be taken back. Only beside the tick.
+    fn last_change(&self) -> Option<Arc<Change>>;
+
+    /// How many players the server knows. Reads a folder, so only beside the tick.
+    fn count(&self) -> usize;
+
+    /// Changes groups, and gives worlds that have something for themselves from now on a copy of what
+    /// players had in the group. `edit` may run several times. Touches files, so only beside the tick.
+    fn change_groups(
+        &self,
+        by: Sender,
+        edit: &dyn Fn(&mut View) -> Result<(), Message>,
+    ) -> Result<BeforeAndAfter, Message>;
+}
+
+/// Which set somebody wants to see.
+#[derive(Clone, Debug)]
+pub struct Show {
+    /// Whose it is.
+    pub player: u128,
+    /// The name of that player.
+    pub name: Message,
+    /// The world or group, by name.
+    pub place: String,
+    /// Which sets belong there.
+    pub of: Vec<(Owner, Shares)>,
+    /// The game mode; `None` for the one that would be worn.
+    pub mode: Option<Mode>,
+    /// Whether it is the ender chest and not the inventory.
+    pub is_ender_chest: bool,
+    /// Whether items can be taken out and put in.
+    pub can_change: bool,
+}
+
+/// New items for a player.
+#[derive(Clone, Debug)]
+pub struct Gift {
+    /// Who gets them.
+    pub player: u128,
+    /// The name of that player.
+    pub name: Message,
+    /// The world or group, by name.
+    pub place: String,
+    /// Whose inventory it is there.
+    pub owner: Owner,
+    /// The game mode; `None` for the one that would be worn.
+    pub mode: Option<Mode>,
+    /// The item, by its id or as SNBT.
+    pub item: String,
+    /// How many of it.
+    pub amount: u32,
+}
+
+/// What shall become of sets.
+#[derive(Clone, Debug)]
+pub enum Edit {
+    /// The change as it is.
+    Change(What),
+    /// They get what this player has now.
+    Copy {
+        /// Whose sets are copied.
+        from: u128,
+        /// Of which worlds and groups; `None` for all.
+        of: Option<Vec<Owner>>,
+        /// In which game modes; none for all.
+        modes: Vec<Mode>,
+    },
 }
 
 /// Who shall go where.
