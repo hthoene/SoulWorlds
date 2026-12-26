@@ -21,6 +21,8 @@ const PAPER: &str = "moving.setting.paper";
 const ALWAYS: &str = "moving.setting.always";
 /// How it stores things.
 const STORING: &str = "moving.setting.storing";
+/// One setting for those of all parts.
+const PLACEHOLDERS: &str = "moving.setting.placeholders";
 /// It may come.
 const LATER: &str = "moving.setting.later";
 
@@ -35,6 +37,7 @@ const CORE: Names = Names {
             concat!("portal", ".custom-portal-search-radius"),
             "netherportals.portal.custom-portal-search-radius",
         ),
+        ("messaging.register-papi-hook", "api.placeholders"),
     ],
     others: &[
         (
@@ -50,7 +53,6 @@ const CORE: Names = Names {
         (concat!("world", ".warn-alias-conflicts"), "true", ALWAYS),
         ("messaging.enable-chat-prefix", "false", LATER),
         ("messaging.chat-prefix-format", "[%world%]%chat%", LATER),
-        ("messaging.register-papi-hook", "true", LATER),
         ("messaging.warn-invalid-papi-format", "true", LATER),
         (
             "messaging.invalid-papi-format-returns-blank",
@@ -111,7 +113,7 @@ const INVENTORIES: Names = Names {
             "true",
             ALWAYS,
         ),
-        ("misc.register-papi-hook", "true", LATER),
+        ("misc.register-papi-hook", "true", PLACEHOLDERS),
         ("misc.max-items-size.inventory", "36", ALWAYS),
         ("misc.max-items-size.ender-chest", "27", ALWAYS),
         ("misc.max-items-size.armor", "4", ALWAYS),

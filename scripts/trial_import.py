@@ -286,6 +286,7 @@ def files(worlds, program):
     line = "inventories playerdata import arena"
     trial.do(line, "There are no files of players")
     # Noted for whoever is away, and meant for what they had until now.
+    trial.do("config command.confirm-mode disable", "is now")
     trial.do("inventories bulkedit playerprofile clear @all world=arena", "players in the game are done")
     trial.expect(trial.moves(f"{line} other") == (1, 7), "Anna has another set")
     trial.expect(trial.moves(f"{line} other --replace") == (1, 7), "and can have it anew")

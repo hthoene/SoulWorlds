@@ -70,5 +70,6 @@
   "soulworlds.moving.setting.names": "Which worlds belong together by their names stands in `netherportals.portal-auto-link-when`.",
   "soulworlds.moving.setting.order": "The order of plugins cannot be chosen here.",
   "soulworlds.moving.setting.paper": "This is about files of a Paper server.",
+  "soulworlds.moving.setting.placeholders": "`api.placeholders` switches off the placeholders of all parts at once.",
   "soulworlds.moving.setting.storing": "SoulWorlds keeps inventories with the player and has nothing to choose there."
 }
