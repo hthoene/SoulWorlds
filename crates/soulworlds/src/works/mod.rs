@@ -3,6 +3,7 @@
 
 mod away;
 mod clean;
+mod ground;
 mod resting;
 mod server;
 
@@ -523,6 +524,9 @@ impl Works {
                     lock(&self.0.queue).over(&key);
                     self.end(job.run.order().cloned(), ending.clone());
                     self.tell(job.asker, answer, ending != Ending::Done);
+                    if after.has_new_spawn {
+                        ground::adjust(&self.0.worlds.view(), &key);
+                    }
                     let keys = job.run.operation().keys();
                     self.come_after(after, &keys);
                     self.has_ended(

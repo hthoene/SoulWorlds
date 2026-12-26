@@ -174,6 +174,10 @@ impl Operation for Regenerate {
         Back::Spawn
     }
 
+    fn has_new_spawn(&self) -> bool {
+        true
+    }
+
     fn next(&self, found: &Found) -> Step {
         let (Some(plan), Some(there)) = (&self.plan, found.spots.first()) else {
             return Step::End(Ending::Failed(unknown(self.unload.name())));

@@ -25,6 +25,9 @@ from project import ROOT
 from server import CACHE
 from trial_travel import Player
 
+# Not by chance: a spawn in deep powder snow has no safe place, and nobody would arrive.
+SEEDS = 1
+
 
 class Many:
     """Players who walk up and down."""
@@ -103,7 +106,7 @@ def main():
             ticks_until.clear()
         name = f"w{number}"
         one("nothing", None, None)
-        one("create", f"create {name} normal", f"{name} is ready")
+        one("create", f"create {name} normal --seed {SEEDS + number}", f"{name} is ready")
         one("unload", f"unload {name}", f"{name} is unloaded")
         one("load", f"load {name}", f"{name} is loaded")
         one("unload", f"unload {name}", f"{name} is unloaded")
@@ -117,7 +120,7 @@ def main():
         one("remove", f"remove {name}", f"{name} is not known")
         one("import", f"import {name} normal", f"{name} is known now")
         one("drop", f"unload {name} --no-save", f"{name} is unloaded")
-        arrive(f"create n{number} normal", f"n{number} is ready", f"n{number}")
+        arrive(f"create n{number} normal --seed {SEEDS + number}", f"n{number} is ready", f"n{number}")
         home()
         one(None, f"remove n{number}", f"n{number} is not known")
         one("load", f"load {name}", f"{name} is loaded")

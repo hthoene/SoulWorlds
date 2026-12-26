@@ -1250,7 +1250,16 @@ On 2026-12-26 with Soulshale `dev` at `e7ca334e7`, on a shared machine whose loa
 - **`travel` was red now and then** in earlier packages. Twelve runs in a row at a load of about 55 were green, so the cause was not found.
 - Not tried: a loss of power, a full disk on a server, 50 GB, real players' sets.
 
-**To be repeated on beta.40:** `cut-*`, `crash-*`, `groups-*`, `beside-*` and `family` once, since worlds are opened and saved there by other code, and T2, T3 and T7 on a quiet machine.
+**Repeated on the released beta.40,** on 2026-12-26: `cut-*`, `crash-*`, `groups-*`, `beside-*` and `family` with the released packages of the others are green, as are `/rg takeback`, `/plot takeback` and a portal to another server through the released proxy. Beta.39 refuses the plugin and starts without it. The machine was never quiet:
+
+| | Result at a load of 50 to 80 |
+|---|---|
+| **T2** | Created and arrived after 2.5 s, 7.7 s at most (four rounds): time met. The tick was 39 ms in the median and 62 at most, 10 and 13 when nothing happens: ticks **not shown at this load** |
+| **T3** | 5 GB in 28.6 s: time met. The longest tick of a second is 7.6 ms in the median, 4.0 without; the second in which the copy opens had one of 46 ms, and one of 170 ms came while it was copied, 63 without: **not shown** |
+| **T7** | A single change among other work 0.05 to 0.11 ms, a change alone 0.20 to 0.36 ms with 0.06 to 0.17 at least: as before, a single one with cold caches is missed |
+
+- **What it found, put right:** `adjust-spawn` was a property without effect. A world whose spawn lies in deep powder snow let nobody arrive, and T2 waited in vain. `works/ground.rs` moves it now, the trial is `spawn`. Whoever sets out in the moment between "is ready" and that still reads that there is no safe place.
+- T2, T3 and T7 on a quiet machine are still to be done.
 
 ### 16.15 Pages in a browser
 

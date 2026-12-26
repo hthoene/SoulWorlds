@@ -17,6 +17,7 @@ The first version: many worlds on one server, for Soulshale 0.1.0-beta.40 or new
 - `/worlds clone` copies a world, `regen` gives it new ground, `delete` deletes it, each beside the game.
 - Deleted worlds and the old state of those made anew are kept for 24 hours, at most 20 GB of them (`[deleted-worlds]`), and their name is free at once. `/worlds deleted` lists them, `restore` brings one back, also under another name or in exchange for the present one, `purge-deleted` lets it go.
 - A new world under the name of an old one is another world: nobody appears in it because they left the old one, and beds and inventories of the old one do not count there.
+- A spawn where nobody can stand is moved to the nearest safe place when a world is made or imported (`adjust-spawn`).
 - Work a crash has cut off is finished at the next start.
 - Worlds go by themselves after `unload-empty-after` minutes without players and open again for the next visitor. `world.most-loaded` limits how many are loaded.
 - Worlds of the server's own settings and of other plugins become known by themselves.
