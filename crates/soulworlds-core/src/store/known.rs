@@ -183,6 +183,19 @@ impl<F: Follow<View>> Known<F> {
         }
     }
 
+    /// The view with all changes, also one that does not count yet because another thread is still busy
+    /// with what happens around it.
+    fn newest(&self) -> View {
+        // An error changes nothing.
+        let kept = self.state.change(&self.follow, |now| {
+            Err::<(View, Infallible), _>(now.clone())
+        });
+        match kept {
+            Err(view) => view,
+            Ok(never) => match never {},
+        }
+    }
+
     /// What happens around a change.
     pub const fn follow(&self) -> &F {
         &self.follow
@@ -192,18 +205,26 @@ impl<F: Follow<View>> Known<F> {
     /// this returns, it is on the disk. A damaged file stays as it is, which is an error if there
     /// was something to write. Touches files.
     pub fn save(&self) -> io::Result<()> {
-        let worlds = self.file().save(&self.view());
+        let mut file = self.file();
+        let worlds = file.save(&self.newest());
+        drop(file);
         self.save_names()?;
         worlds
     }
 
     /// The same without `worlds.toml`, as long as that is damaged. Touches files.
     pub fn save_names(&self) -> io::Result<()> {
-        let view = self.view();
-        let anchors = lock(&self.anchors).save(&view.anchors);
-        let links = lock(&self.links).save(&view.links);
-        let portals = lock(&self.portals).save(view.portals());
-        lock(&self.groups).save(view.groups())?;
+        // Each under the lock of its file, so that nobody writes an older state after a newer one.
+        let mut file = lock(&self.anchors);
+        let anchors = file.save(&self.newest().anchors);
+        drop(file);
+        let mut file = lock(&self.links);
+        let links = file.save(&self.newest().links);
+        drop(file);
+        let mut file = lock(&self.portals);
+        let portals = file.save(self.newest().portals());
+        drop(file);
+        lock(&self.groups).save(self.newest().groups())?;
         links.and(anchors).and(portals)
     }
 
@@ -217,7 +238,7 @@ impl<F: Follow<View>> Known<F> {
     ) {
         let mut file = lock(file);
         // As for the worlds: what the file does not know yet is not taken back.
-        if let Err(error) = file.save(now(&self.view()))
+        if let Err(error) = file.save(now(&self.newest()))
             && error.kind() != ErrorKind::InvalidData
         {
             renewed.worlds.push(Problem::failed(T::FILE, &error));
@@ -235,7 +256,7 @@ impl<F: Follow<View>> Known<F> {
         let mut file = self.file();
         // Otherwise the file would seem to take back what it does not know yet. A file that is
         // damaged by now is named below.
-        if let Err(error) = file.save(&self.view())
+        if let Err(error) = file.save(&self.newest())
             && error.kind() != ErrorKind::InvalidData
         {
             renewed.worlds.push(Problem::failed(FILE, &error));
@@ -412,6 +433,8 @@ pub(super) fn put(path: &Path, old: Option<&str>, new: &str) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::mpsc;
+
     use soulkit::testing::folder;
 
     use super::super::worlds::What;
@@ -435,6 +458,38 @@ mod tests {
         let changed =
             known.change(|view| view.edit(&key(name), |entry| entry.properties.play.pvp = pvp));
         assert_eq!(changed, Some(()));
+    }
+
+    /// Says when it is busy with a change, and goes on when it may.
+    struct Busy(mpsc::SyncSender<()>, Mutex<mpsc::Receiver<()>>);
+
+    impl Follow<View> for Busy {
+        fn before(&self, _: &View) {
+            self.0.send(()).unwrap();
+            lock(&self.1).recv().unwrap();
+        }
+
+        fn after(&self, _: &View) {}
+    }
+
+    #[test]
+    fn what_is_saved_has_a_change_that_does_not_count_yet() {
+        let folder = folder("known-newest");
+        let (says, hears) = mpsc::sync_channel(0);
+        let (lets, may) = mpsc::channel();
+        let (known, _) = Known::open(folder.clone(), Busy(says, Mutex::new(may)));
+        std::thread::scope(|scope| {
+            scope.spawn(|| known.change(|view| view.put(entry("first"))));
+            hears.recv().unwrap();
+            known.change(|view| view.put(entry("second")));
+            assert!(known.view().worlds().is_empty());
+            known.save().unwrap();
+            let file = fs::read_to_string(folder.join(FILE)).unwrap();
+            assert!(file.contains("[worlds.second]"), "{file}");
+            lets.send(()).unwrap();
+            hears.recv().unwrap();
+            lets.send(()).unwrap();
+        });
     }
 
     #[test]

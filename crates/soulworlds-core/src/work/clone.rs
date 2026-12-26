@@ -184,8 +184,8 @@ impl Operation for Clone {
         entry.made = Some(around.server.now());
         entry.key.clone_from(&self.entry.key);
         entry.name.clone_from(&self.entry.name);
-        // The server gives it one of its own.
-        entry.identity = None;
+        // The server would make one from its name, the same for each copy that ever has this name.
+        entry.identity = Some(around.server.draw());
         if self.resets.config {
             entry.properties = Properties::default();
         }
@@ -227,6 +227,14 @@ impl Operation for Clone {
         }
         if let Some(step) = emptied(&self.unload, found) {
             return step;
+        }
+        if found.past.has(Did::Copy) && !found.past.has(Did::Equip) {
+            return Step::Equip {
+                identity: self.entry.identity,
+                from: None,
+                files: Vec::new(),
+                to: self.part(),
+            };
         }
         if found.past.has(Did::Copy) {
             return Step::Shift {

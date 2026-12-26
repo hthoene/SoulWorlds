@@ -280,12 +280,19 @@ class Storm(trial_inventories.Inventories):
         return line, gone - {None}
 
 
+def peaceful(server):
+    """A slime that kills somebody between two questions looks like a loss."""
+    server.say("difficulty peaceful")
+    server.say("kill @e[type=slime]")
+
+
 def storm(seed):
     def trial_of(worlds, program):
         trial = Storm(worlds, f"-crash-storm-{seed}", program)
         server, draw = trial.server, random.Random(seed)
         for name in NAMES[:3]:
             trial.create(name)
+        peaceful(server)
         players = {name: trial.joins(name) for name in ("Anna", "Ben")}
         for name in players:
             trial.goes(name, "overworld", "0 -60 0")
@@ -324,6 +331,7 @@ def storm(seed):
             server.kill()
             left = server.intents()
             server.start()
+            peaceful(server)
             now = server.settled()
             what = f"seed {seed}, {number + 1} times, after {lines}, left {left}"
             marks, listed = trial.kept.marks(), trial.kept.deleted()

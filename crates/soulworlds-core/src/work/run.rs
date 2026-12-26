@@ -20,6 +20,7 @@ use super::{
 use crate::name::Key;
 use crate::outside::Deed;
 use crate::view::{Status, View, Why, WorldNumber};
+use crate::world::Identity;
 
 /// How long players have to leave a world that is to go: loading screens end sooner.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -74,6 +75,8 @@ pub trait Server {
     fn now(&self) -> u64;
     /// The bytes that still fit where this folder is, if the system tells.
     fn room(&self, folder: &Path) -> Option<u64>;
+    /// An identity nobody has.
+    fn draw(&self) -> Identity;
     /// A clock for how long something takes.
     fn clock(&self) -> Duration;
     /// The worlds.

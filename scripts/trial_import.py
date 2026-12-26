@@ -229,10 +229,15 @@ def cut(worlds, program):
         start = time.monotonic()
         server.start()
         report("ok ", f"killed, and back after {time.monotonic() - start:.1f} s")
-    if (trial.plugins / ID / "import/unfinished.toml").exists():
-        server.wait_for(OVER, 30)
-    else:
+    unfinished = trial.plugins / ID / "import/unfinished.toml"
+    if not unfinished.exists():
         trial.moves(seconds=30)
+    # It says how it has ended before a busy disk has everything; the file is there until then.
+    end = time.monotonic() + 120
+    while unfinished.exists():
+        if time.monotonic() > end:
+            raise ValueError("the import does not come to its end")
+        time.sleep(0.1)
     trial.expect(begun, "it was cut off while players came")
     kinds = set()
     for number in range(MANY):

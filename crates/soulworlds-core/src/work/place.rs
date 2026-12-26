@@ -3,7 +3,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use soulkit::folders::Found;
+use soulkit::folders::{self, Found};
 use soulkit::message::Message;
 
 use super::nbt::Tag;
@@ -176,14 +176,16 @@ impl Around<'_> {
         now.or_else(|| Some(Identity(u128::from_be_bytes(old?.try_into().ok()?))))
     }
 
-    /// Takes the identity out of a world's folder, so that it gets a new one.
+    /// Gives the world in a folder a new identity. Without one the server would make it from the name of the
+    /// world, and then all that ever had this name would be the same one.
     pub(super) fn renumber(&self, folder: &Path) -> io::Result<()> {
-        for name in IDENTITY {
-            let file = folder.join(name);
-            if self.disk.look(&file)?.is_some() {
-                self.disk.remove_file(&file)?;
-                self.disk.flush(file.parent().unwrap_or(folder))?;
-            }
+        let [now, old] = IDENTITY.map(|name| folder.join(name));
+        // As long as the other file is there, that one counts, and this is done again after a crash.
+        let Identity(number) = self.server.draw();
+        folders::write(self.disk, &old, &number.to_be_bytes())?;
+        if self.disk.look(&now)?.is_some() {
+            self.disk.remove_file(&now)?;
+            self.disk.flush(now.parent().unwrap_or(folder))?;
         }
         Ok(())
     }

@@ -176,6 +176,7 @@ struct Fake {
     tables: Tables,
     opened: Cell<u32>,
     clock: Cell<u32>,
+    drawn: Cell<u128>,
     room: Cell<u64>,
     is_sweeping: Cell<bool>,
     told: RefCell<Vec<Deed>>,
@@ -205,6 +206,7 @@ impl Fake {
             tables,
             opened: Cell::new(0),
             clock: Cell::new(0),
+            drawn: Cell::new(0),
             room: Cell::new(1_000_000),
             is_sweeping: Cell::new(false),
             told: RefCell::default(),
@@ -305,6 +307,9 @@ impl Fake {
         let new = if tree.has(&given) {
             let given = tree.content(&given).try_into().unwrap();
             Identity(u128::from_be_bytes(given))
+        } else if how.is_old {
+            // The server makes it from the name.
+            Identity(1000 + key.path().bytes().map(u128::from).sum::<u128>())
         } else {
             Identity(100 + u128::from(seed.cast_unsigned()))
         };
@@ -323,6 +328,7 @@ impl Fake {
             .map(Identity)
             .into_iter()
             .chain([new])
+            .chain((501..520).map(Identity))
             .find(is);
         let identity = known.unwrap();
         // The server refuses two worlds with the same one.
@@ -417,9 +423,10 @@ impl Fake {
                 "world/dimensions/minecraft/copy",
                 "plugins/soulworlds/deleted/7/world",
             ];
+            let files = ["data/paper", "uid.dat"];
             let mut drawn = drawn
-                .map(|world| Path::new(world).join("data/paper"))
-                .into_iter();
+                .iter()
+                .flat_map(|world| files.map(|file| Path::new(world).join(file)));
             let is_drawn = drawn.any(|drawn| path.starts_with(drawn));
             // What nobody needs any more goes later, and a number is never given twice.
             let is_going = path.starts_with("plugins/soulworlds/work")
@@ -510,6 +517,11 @@ impl Server for Fake {
 
     fn room(&self, _folder: &Path) -> Option<u64> {
         Some(self.room.get())
+    }
+
+    fn draw(&self) -> Identity {
+        self.drawn.set(self.drawn.get() + 1);
+        Identity(500 + self.drawn.get())
     }
 
     fn clock(&self) -> Duration {
@@ -792,6 +804,21 @@ fn an_import_gives_back_what_was_known_and_a_copy_gets_a_number_of_its_own() {
     assert_eq!(**known("gone"), entry("gone"));
     assert_ne!(known("copy").identity, known("mine").identity);
     assert!(known("copy").properties.play.pvp);
+}
+
+#[test]
+fn copies_that_have_had_the_same_name_are_not_the_same_world() {
+    let fake = Fake::running(tree(), Refusal::Nothing, Tables::AtTheEnd);
+    let mut seen = Vec::new();
+    for _ in 0..2 {
+        let unload = Unload::new(key("lobby"), "lobby", People::Leave);
+        let copy = CloneWorld::new(unload, "Twin", key("twin"), Resets::default());
+        fake.run(Box::new(copy)).unwrap();
+        seen.push(fake.view().get(&key("twin")).unwrap().entry.identity);
+        let unload = Unload::new(key("twin"), "Twin", People::Leave);
+        fake.run(Box::new(Delete::new(unload))).unwrap();
+    }
+    assert!(seen[0].is_some() && seen[0] != seen[1], "{seen:?}");
 }
 
 #[test]

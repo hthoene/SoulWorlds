@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""How long a big world takes to be copied and deleted, and the longest tick meanwhile.
+"""How long a big world takes to be copied, made anew, brought back and deleted, and the longest tick meanwhile.
 
 usage: measure_files.py [<megabytes> [<rounds>]]       512 megabytes, 3 rounds
 
@@ -45,7 +45,13 @@ def main():
             (region / f"r.{1000 + number}.1000.mca").write_bytes(os.urandom(PIECE))
         for number in range(rounds):
             one("nothing", lambda: time.sleep(3))
-            one("clone", lambda: server.do(f"clone big copy{number}", f"copy{number} is there", 120))
+            one("clone", lambda: server.do(f"clone big copy{number}", f"copy{number} is there", 300))
+            one("regenerate", lambda: server.do(f"regen copy{number}", f"copy{number} is new", 60))
+            one("exchange", lambda: server.do(f"restore copy{number} exchange", f"copy{number} is back", 60))
+            trial.do(f"purge-deleted copy{number}", "is gone for good")
+            trial.swept()
+            one("delete", lambda: server.do(f"delete copy{number}", f"copy{number} is deleted", 60))
+            one("restore", lambda: server.do(f"restore copy{number}", f"copy{number} is back", 60))
             one("delete", lambda: server.do(f"delete copy{number}", f"copy{number} is deleted", 60))
             one("purge", lambda: purge(f"purge-deleted copy{number}", "is gone for good"))
     finally:
@@ -55,7 +61,7 @@ def main():
     print(f"{megabytes} MB, load {os.getloadavg()[0]:.0f} on {os.cpu_count()} processors, {rounds} rounds")
     for what, both in took.items():
         seconds, ticks = zip(*both, strict=True)
-        print(f"{what:8} {statistics.median(seconds):6.2f} s, tick: median {statistics.median(ticks):6.2f} ms, longest {max(ticks):6.2f} ms")
+        print(f"{what:10} {statistics.median(seconds):6.2f} s, tick: median {statistics.median(ticks):6.2f} ms, longest {max(ticks):6.2f} ms")
 
 
 if __name__ == "__main__":

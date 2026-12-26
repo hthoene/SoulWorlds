@@ -1,5 +1,6 @@
 //! What the steps ask of the server. All of it can be called from any thread.
 
+use std::hash::{BuildHasher as _, RandomState};
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
@@ -12,7 +13,7 @@ use soulkit_server::trouble;
 use soulworlds_core::name::Key;
 use soulworlds_core::view::View;
 use soulworlds_core::work::{Loaded, Opening, Server};
-use soulworlds_core::world::Environment;
+use soulworlds_core::world::{Environment, Identity};
 
 use super::{Works, lock};
 use crate::folders::MAIN;
@@ -123,6 +124,13 @@ impl Server for Here<'_> {
     fn room(&self, folder: &Path) -> Option<u64> {
         // It may still have to be made.
         room(folder.ancestors().find(|folder| folder.is_dir())?)
+    }
+
+    fn draw(&self) -> Identity {
+        // The standard library draws its keys from the system. The bits say that it is a random one.
+        let half = || u128::from(RandomState::new().hash_one(()));
+        let bits = half() << 64 | half();
+        Identity(bits & !(0xF000 << 64) & !(0xC000 << 48) | 0x4000 << 64 | 0x8000 << 48)
     }
 
     fn clock(&self) -> Duration {

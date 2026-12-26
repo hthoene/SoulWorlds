@@ -109,9 +109,10 @@ impl Restore {
             if identity.is_some() && identity == self.taken {
                 return Step::Renumber;
             }
-            // An attempt to bring it back has taken it out, and it could not be opened then.
-            let is_lost =
-                identity.is_none() && self.taken.is_none() && self.entry.identity.is_some();
+            // An attempt to bring it back has given it another one, and it could not be opened then.
+            let is_lost = self.taken.is_none()
+                && self.entry.identity.is_some()
+                && identity != self.entry.identity;
             if is_lost && matches!(found.place, Place::World { .. }) && !found.past.has(Did::Equip)
             {
                 return Step::Equip {
@@ -209,7 +210,7 @@ impl Operation for Restore {
         } else {
             around.expect_empty(self.key(), &self.entry.name)?;
         }
-        identity = identity.or(self.kept.entry.identity);
+        identity = self.kept.entry.identity.or(identity);
         let others = view.worlds().iter();
         let mut others = others.filter(|world| world.entry.key != self.entry.key);
         self.taken = identity.filter(|_| others.any(|world| world.entry.identity == identity));
