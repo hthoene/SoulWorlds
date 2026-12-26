@@ -1267,7 +1267,7 @@ On 2026-12-26 with Soulshale `dev` at `e7ca334e7`, on a shared machine whose loa
 - **`travel` was red now and then** in earlier packages. Twelve runs in a row at a load of about 55 were green, so the cause was not found.
 - Not tried: a loss of power, a full disk on a server, 50 GB, real players' sets.
 
-**Repeated on `f9ba0d650`** (after beta.40), where worlds are opened and saved by other code: `cut-*`, `crash-*`, `groups-*`, `carried-*`, `beside-*` and `family` are green. That includes 400 kills in the four series (`ROUNDS=100`), 80 double kills with one of them during the start, and 48 kills around a payment (`beside-paid-*`). T2 and T3 on a quiet machine are still to be measured.
+**Repeated on `f9ba0d650`** (after beta.40), where worlds are opened and saved by other code: `cut-*`, `crash-*`, `groups-*`, `carried-*`, `beside-*` but for `beside-proxy`, which was not run, and `family` are green. That includes 400 kills in the four series (`ROUNDS=100`), 80 double kills with one of them during the start, and 48 kills around a payment (`beside-paid-*`). T2 and T3 on a quiet machine are still to be measured.
 
 ### 16.15 Pages in a browser
 
