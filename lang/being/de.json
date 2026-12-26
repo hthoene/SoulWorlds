@@ -1,0 +1,22 @@
+{
+  "soulworlds.being.kind": "eine Art von Wesen, zum Beispiel monster",
+  "soulworlds.being.kinds": "Arten von Wesen mit Komma dazwischen",
+  "soulworlds.being.no-kind": "Die Art %s gibt es nicht.",
+  "soulworlds.being.purge-all.flag-also-named": "Auch solche mit Namen, gezähmte und solche, die etwas von einem Spieler tragen.",
+  "soulworlds.being.purge-all.help": "Entfernt Wesen einiger Arten oder aller.",
+  "soulworlds.being.purge.begun": "Wesen in %s werden entfernt.",
+  "soulworlds.being.purge.done": "Aus %s entfernte Wesen: %s.",
+  "soulworlds.being.purge.flag-also-named": "Auch solche mit Namen, gezähmte und solche, die etwas von einem Spieler tragen.",
+  "soulworlds.being.purge.help": "Entfernt Wesen, die in einer Welt nicht erscheinen dürfen.",
+  "soulworlds.being.purge.kept": "Verschonte Wesen, weil sie einen Namen haben, gezähmt sind oder etwas tragen: %s. `--also-named` nimmt sie mit.",
+  "soulworlds.being.purge.lets-all": "In %s darf jedes Wesen erscheinen, es gibt also nichts zu entfernen.",
+  "soulworlds.being.purge.running": "Wesen in %s werden schon entfernt.",
+  "soulworlds.being.purge.stopped": "%s ist verschwunden, während ihre Wesen entfernt wurden.",
+  "soulworlds.being.spawn-info.flag-filter": "Nur Zeilen, in denen das vorkommt.",
+  "soulworlds.being.spawn-info.flag-page": "Eine andere Seite der Liste.",
+  "soulworlds.being.spawn-info.help": "Zeigt, welche Wesen in einer Welt erscheinen.",
+  "soulworlds.being.spawn-modify.help": "Ändert, welche Wesen in einer Welt erscheinen.",
+  "soulworlds.being.spawn.done": "%s von %s in %s ist jetzt %s.",
+  "soulworlds.being.spawn.line": "%s · %s: %s",
+  "soulworlds.being.spawn.title": "Wesen in %s"
+}

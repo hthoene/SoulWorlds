@@ -196,6 +196,7 @@ impl Worlds {
         texts.read_markup_as(Markup::Legacy);
         texts.use_palette(settings.colors.palette());
         texts.use_name(&settings.messages.prefix);
+        texts.use_default_language(&settings.messages.default_language);
     }
 
     /// Tells somebody something; what is for no player goes to the log.

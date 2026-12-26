@@ -15,10 +15,6 @@ mod kinds;
 
 soulkit::area! { Command: clone, regen, delete, deleted, restore, purge_deleted }
 
-const MINUTE: u64 = 60;
-const HOUR: u64 = 60 * MINUTE;
-const DAY: u64 = 24 * HOUR;
-
 /// Something that takes a world away, so somebody has to agree first.
 struct Sure<O> {
     operation: O,
@@ -78,21 +74,6 @@ fn counted(count: &Counted, shown: impl Fn(u64) -> Message) -> Message {
     } else {
         Message::new("kept.at-least").arg(number)
     }
-}
-
-/// How long something is, in the largest unit that says enough.
-fn span(seconds: u64) -> Message {
-    if seconds < MINUTE {
-        return Message::new("kept.time.moment");
-    }
-    let (key, unit) = if seconds < HOUR {
-        ("kept.time.minutes", MINUTE)
-    } else if seconds < 2 * DAY {
-        ("kept.time.hours", HOUR)
-    } else {
-        ("kept.time.days", DAY)
-    };
-    Message::new(key).arg(seconds / unit)
 }
 
 /// A question that says how long the world is kept, or the other one if it is not.

@@ -115,10 +115,15 @@ fn in_use() -> command::Commands<SoulWorlds> {
 
 #[cfg(test)]
 mod tests {
-    use soulkit::testing::{Somebody, check_commands, check_random_lines};
+    use soulkit::testing::{Somebody, check_commands, check_languages, check_random_lines};
 
     use super::*;
     use crate::testing::{Town, english, seen};
+
+    #[test]
+    fn languages_fit() {
+        check_languages(concat!(env!("CARGO_MANIFEST_DIR"), "/../../lang"));
+    }
 
     #[test]
     fn descriptions_and_texts_are_complete() {

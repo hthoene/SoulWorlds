@@ -130,7 +130,7 @@ impl<T: Copy + PartialOrd + Display + FromStr> Kind for Whole<T> {
     fn shape(&self) -> Shape {
         let end = |end: &T| end.to_string().parse();
         match (end(&self.0), end(&self.1)) {
-            (Ok(from), Ok(to)) => Shape::Whole { from, to },
+            (Ok(from), Ok(to)) => Shape::whole(from, to),
             _ => Shape::Checked,
         }
     }
@@ -159,7 +159,7 @@ impl Kind for Distance {
     }
 
     fn shape(&self) -> Shape {
-        Shape::Whole { from: 2, to: 32 }
+        Shape::whole(2, 32)
     }
 
     fn none(&self) -> Option<&'static str> {
@@ -190,10 +190,7 @@ impl Kind for Decimal {
     }
 
     fn shape(&self) -> Shape {
-        Shape::Decimal {
-            from: self.0,
-            to: self.1,
-        }
+        Shape::decimal(self.0, self.1)
     }
 }
 
@@ -236,7 +233,7 @@ impl<T: Copy + PartialEq> Kind for OneOf<T> {
     }
 
     fn shape(&self) -> Shape {
-        Shape::Word(self.words().collect())
+        Shape::words(self.words())
     }
 }
 
@@ -260,10 +257,7 @@ impl Kind for Line {
     }
 
     fn shape(&self) -> Shape {
-        Shape::Text {
-            least: 0,
-            most: Some(LONGEST),
-        }
+        Shape::text(0, Some(LONGEST))
     }
 }
 
@@ -406,10 +400,7 @@ impl<K: Kind<Value = Box<str>>> Kind for List<K> {
     }
 
     fn shape(&self) -> Shape {
-        Shape::List {
-            of: Box::new(self.0.shape()),
-            most: self.1,
-        }
+        Shape::list(self.0.shape(), self.1)
     }
 }
 

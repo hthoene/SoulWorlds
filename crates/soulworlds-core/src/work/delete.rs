@@ -226,13 +226,12 @@ impl Operation for Delete {
 pub fn size(bytes: u64) -> Message {
     let units = [("GB", 1_000_000_000), ("MB", 1_000_000), ("KB", 1000)];
     let unit = units.into_iter().find(|&(_, unit)| bytes >= unit);
-    let (word, unit) = unit.unwrap_or(("bytes", 1));
-    let tenths = u128::from(bytes) * 10 / u128::from(unit);
-    Message::text(if unit > 1 && tenths < 100 {
-        format!("{}.{} {word}", tenths / 10, tenths % 10)
-    } else {
-        format!("{} {word}", tenths / 10)
-    })
+    let (word, unit) = unit.unwrap_or(("B", 1));
+    let number = match u8::try_from(bytes / (unit / 10).max(1)) {
+        Ok(tenths) if unit > 1 && tenths < 100 => Message::decimal(f64::from(tenths) / 10.0, 1),
+        _ => Message::count(bytes / unit),
+    };
+    Message::join([number, Message::text(format!(" {word}"))])
 }
 
 #[cfg(test)]
@@ -272,13 +271,14 @@ mod tests {
     #[test]
     fn sizes_are_short() {
         for (bytes, text) in [
-            (0, "0 bytes"),
-            (999, "999 bytes"),
+            (0, "0 B"),
+            (999, "999 B"),
             (1500, "1.5 KB"),
             (12_345_678, "12 MB"),
             (5_000_000_000, "5.0 GB"),
         ] {
-            assert_eq!(size(bytes), Message::text(text));
+            let shown = size(bytes).render(&|_| None);
+            assert_eq!(shown, text);
         }
     }
 }

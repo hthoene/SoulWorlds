@@ -61,9 +61,11 @@ pub fn seconds(ticks: i64) -> f64 {
     ticks / 20.0
 }
 
-/// A number as people read it.
-pub fn number(number: f64) -> String {
-    ((number * 100.0).round() / 100.0).to_string()
+/// A number with at most two digits behind the point.
+pub fn number(number: f64) -> Message {
+    let shown = ((number * 100.0).round() / 100.0).to_string();
+    let digits = shown.split_once('.').map_or(0, |(_, behind)| behind.len());
+    Message::decimal(number, digits)
 }
 
 #[cfg(test)]

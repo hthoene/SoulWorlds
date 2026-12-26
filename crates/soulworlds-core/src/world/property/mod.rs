@@ -280,10 +280,10 @@ mod tests {
     fn a_shape_says_what_is_taken() {
         let one = |shape: &Shape| match shape {
             Shape::Switch => vec!["true".to_owned()],
-            Shape::Whole { from, to } => vec![from.to_string(), to.to_string()],
-            Shape::Decimal { from, to } => vec![from.to_string(), to.to_string()],
+            Shape::Whole { from, to, .. } => vec![from.to_string(), to.to_string()],
+            Shape::Decimal { from, to, .. } => vec![from.to_string(), to.to_string()],
             Shape::Text { most, .. } => vec!["ä".repeat(most.unwrap_or(1))],
-            Shape::Word(words) => words.iter().map(|&word| word.to_owned()).collect(),
+            Shape::Word { words, .. } => words.iter().map(ToString::to_string).collect(),
             Shape::Id => vec!["minecraft:cow".to_owned()],
             _ => Vec::new(),
         };

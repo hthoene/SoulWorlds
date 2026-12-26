@@ -47,10 +47,6 @@
   "soulworlds.kept.restore.several": "Several kept worlds had this name. Choose one:",
   "soulworlds.kept.restore.sure": "Put %2$s in the place of %1$s, which is kept instead?",
   "soulworlds.kept.restore.taken": "There is a world %s now. Type %s for another name, or %s to keep the present one instead.",
-  "soulworlds.kept.time.days": "%s days",
-  "soulworlds.kept.time.hours": "%s h",
-  "soulworlds.kept.time.minutes": "%s min",
-  "soulworlds.kept.time.moment": "a moment",
   "soulworlds.kept.worlds": "a kept world, by its number such as #3 or the name it had",
   "soulworlds.kept.worlds-or-all": "a kept world, by its number such as #3 or the name it had, or * for all"
 }

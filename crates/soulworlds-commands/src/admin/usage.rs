@@ -41,7 +41,7 @@ pub const COMMAND: Command = Command::new(&["usage"], INFO, |given, call| {
             turned.unwrap_or_else(|fault| vec![fault.what.tone(Tone::Error)])
         };
         if let Some((time, what)) = longest {
-            let time = format!("{:.1}", time.as_secs_f64() * 1000.0);
+            let time = Message::decimal(time.as_secs_f64() * 1000.0, 1);
             let what = Message::new(what);
             let line = Message::new("admin.usage.longest").arg(time).arg(what);
             lines.push(line.tone(Tone::Quiet));

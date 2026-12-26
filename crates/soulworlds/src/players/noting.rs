@@ -275,13 +275,13 @@ impl Round {
         let (done, later, failed) = (state.done, state.later, state.failed);
         drop(state);
         if self.whole > 0 || !self.is_all {
-            let took = self.began.elapsed().as_secs_f32();
+            let took = self.began.elapsed().as_secs_f64();
             let line = Message::new(if self.is_all {
                 "inventory.changes.done"
             } else {
                 "inventory.changes.done-here"
             });
-            let line = line.arg(done).arg(format!("{took:.1}"));
+            let line = line.arg(done).arg(Message::decimal(took, 1));
             self.tell(line);
         }
         if later + failed > 0 {

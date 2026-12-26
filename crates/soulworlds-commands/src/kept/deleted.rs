@@ -1,5 +1,7 @@
 //! `/worlds deleted`: the worlds that can still be brought back.
 
+use std::time::Duration;
+
 use soulkit::arguments;
 use soulkit::command::LongSetting;
 use soulkit::command::kind::PAGE;
@@ -8,9 +10,12 @@ use soulworlds_core::kept::{Kept, Reason};
 use soulworlds_core::view::View;
 use soulworlds_core::work::size;
 
-use super::{MINUTE, restoring, span};
+use super::restoring;
 use crate::pages::{Filter, List, OneFilter};
 use crate::{Command, SoulWorlds, WORLDS, look};
+
+const MINUTE: u64 = 60;
+const HOUR: u64 = 60 * MINUTE;
 
 arguments! {
     struct Input for SoulWorlds {
@@ -61,12 +66,19 @@ pub fn line(view: &View, kept: &Kept, now: u64) -> Message {
     let since = since.arg(span(now.saturating_sub(kept.since)));
     let until = kept.until(&view.settings.deleted_worlds);
     let left = until.map(|until| {
-        // A minute after it was deleted there are still 24 hours.
+        // A minute after it was deleted there is still a whole day.
         let left = span(until.saturating_sub(now) + 5 * MINUTE);
         Message::new("kept.deleted.left").arg(left)
     });
     let parts = [Some(name), Some(kind), Some(since), left, Some(size(kept.bytes))];
     Message::dotted(parts.into_iter().flatten())
+}
+
+/// How long something is, without the minutes once it is an hour.
+fn span(seconds: u64) -> Message {
+    let unit = if seconds < HOUR { MINUTE } else { HOUR };
+    let whole = (seconds / unit).max(1) * unit;
+    Message::span(Duration::from_secs(whole))
 }
 
 #[cfg(test)]
@@ -89,7 +101,7 @@ mod tests {
         town.keep(3, "lobby", 1);
         let all = [
             "Worlds that can be brought back",
-            "#4 arena · normal · deleted a moment ago · 24 h left · 1.5 MB",
+            "#4 arena · normal · deleted 1 min ago · 1 d left · 1.5 MB",
             "#3 lobby · normal · deleted 1 h ago · 23 h left · 1.5 MB",
             "#1 Arena · normal · deleted 3 h ago · 21 h left · 1.5 MB",
         ];

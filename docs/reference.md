@@ -1282,6 +1282,7 @@ What other plugins can do with SoulWorlds, as docs/api.md in its repository desc
 | Setting | Default | What it does |
 |---|---|---|
 | `prefix` | `"SoulWorlds"` | The name in front of messages to players; its colours are in the section "colors". Or a whole beginning with colours of its own, such as "\<gold>Name\</gold> \<gray>:". "": none. |
+| `default-language` | `"en_us"` | What players read whose own language has no texts, as its file is called: "de". |
 
 ### `[colors]`
 
