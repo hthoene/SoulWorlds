@@ -15,11 +15,11 @@ soulworlds-core = { path = "crates/soulworlds-core" }
 soulworlds-commands = { path = "crates/soulworlds-commands" }
 soulworlds-api = { path = "crates/soulworlds-api" }
 # What all plugins share. It brings the SDK of Soulshale and the WASM guest along.
-soulkit = { git = "https://github.com/hthoene/SoulKit", rev = "b4e04a3f8947385e0cf3a31b269d30bfe24bebd2", default-features = false }
-soulkit-server = { git = "https://github.com/hthoene/SoulKit", rev = "b4e04a3f8947385e0cf3a31b269d30bfe24bebd2" }
-soulkit-api = { git = "https://github.com/hthoene/SoulKit", rev = "b4e04a3f8947385e0cf3a31b269d30bfe24bebd2" }
+soulkit = { git = "https://github.com/hthoene/SoulKit", rev = "11640706b8bd3e277f075e04df210cc7de9f4c32", default-features = false }
+soulkit-server = { git = "https://github.com/hthoene/SoulKit", rev = "11640706b8bd3e277f075e04df210cc7de9f4c32" }
+soulkit-api = { git = "https://github.com/hthoene/SoulKit", rev = "11640706b8bd3e277f075e04df210cc7de9f4c32" }
 # Counts memory in tests.
-alloc-counter = { git = "https://github.com/hthoene/SoulKit", rev = "b4e04a3f8947385e0cf3a31b269d30bfe24bebd2" }
+alloc-counter = { git = "https://github.com/hthoene/SoulKit", rev = "11640706b8bd3e277f075e04df210cc7de9f4c32" }
 # Changes single values in a file and leaves comments, order and what we do not know as they are.
 # From the makers of the parser SoulKit reads settings with, on the same parts.
 toml_edit = { version = "0.25.22", default-features = false, features = ["parse", "display"] }
@@ -34,6 +34,11 @@ regex-lite = { version = "0.1", default-features = false, features = ["std", "st
 # How much room is left on a disk, which the standard library does not tell. SoulKit has it already.
 rustix = { version = "1.1", default-features = false, features = ["fs", "std"] }
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
+
+# Only on a branch ahead of Soulshale: the SDK is newer than any WASM layer, so nothing is built or
+# checked for WASM. `scripts/lint.py` asks for this line to go once the guest fits again.
+[workspace.metadata.soulshale]
+wasm-waits = true
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
