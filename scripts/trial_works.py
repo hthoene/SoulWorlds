@@ -12,13 +12,19 @@ usage: trial_works.py [<trial>...]       build | start | people | travel | rules
                                          players-gone | players-beds | players-kept |
                                          players-crash | players-respawn | rest | rest-clock |
                                          rest-ways | rest-join | rest-most | rest-crowd |
-                                         beside | editor | cut-<operation>; all but beside,
-                                         editor and family without
+                                         beside | editor | cut-<operation> | crash-steps |
+                                         crash-start | crash-backup | crash-storm-<0 to 3> |
+                                         crowd-logins | crowd-tick | crowd-bulk |
+                                         crowd-foreign | crowd-anchor | crowd-riders |
+                                         beside-chunks | beside-money | beside-rest |
+                                         beside-crash | beside-proxy; without, all that
+                                         need no other program
 
 Servers run side by side. Builds the package with `/worldstrial` first, which tells what no
 command does; SKIP_BUILD=1 takes the one in dist/, and SERVER names the program of the server.
 `beside` has SoulGuard on the server as well, whose package SOULGUARD=<path> names, and
-`editor` has SoulEdit, SOULEDIT=<path>. `family` needs both and SOULPLOTS.
+`editor` has SoulEdit, SOULEDIT=<path>. `family`, `beside-rest` and `beside-crash`
+need both and SOULPLOTS, `beside-proxy` the program PROXY.
 ROUNDS=<n> kills each operation so often, 8 times without.
 """
 
@@ -32,6 +38,9 @@ import threading
 import time
 
 import tester
+import trial_beside
+import trial_crash
+import trial_crowd
 import trial_groups
 import trial_inventories
 import trial_kept
@@ -47,6 +56,8 @@ from side_by_side import share_out
 from trial_travel import Player
 
 ROUNDS = int(os.environ.get("ROUNDS", 8))
+# These need packages or programs that variables name.
+NEED_MORE = ("beside", "editor", "family", "beside-rest", "beside-crash", "beside-proxy")
 DIMENSIONS = "world/dimensions/minecraft"
 
 
@@ -345,6 +356,7 @@ def main():
     trials["rules"] = lambda: trial_rules.rules(Worlds, PLAYER)
     others = trial_links.TRIALS | trial_portals.TRIALS | trial_kept.TRIALS | trial_players.TRIALS
     others |= trial_groups.TRIALS | trial_inventories.TRIALS | trial_rest.TRIALS | trial_outside.TRIALS
+    others |= trial_crash.TRIALS | trial_crowd.TRIALS | trial_beside.TRIALS
     for name, trial in others.items():
         trials[name] = lambda trial=trial: trial(Worlds, PLAYER)
     trials["beside"] = lambda: trial_rules.beside(Worlds, PLAYER, os.environ["SOULGUARD"])
@@ -353,7 +365,7 @@ def main():
         trials[f"cut-{operation}"] = lambda operation=operation: cut(operation)
     for operation in trial_kept.CUTS:
         trials[f"cut-{operation}"] = lambda operation=operation: trial_kept.cut(Worlds, operation, ROUNDS)
-    wanted = sys.argv[1:] or [name for name in trials if name not in ("beside", "editor", "family")]
+    wanted = sys.argv[1:] or [name for name in trials if name not in NEED_MORE]
     if set(wanted) - set(trials):
         sys.exit(__doc__)
     server_program()

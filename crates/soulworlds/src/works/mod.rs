@@ -403,11 +403,8 @@ impl Works {
                     let is_heard = self.0.worlds.others().world.is_heard();
                     // What SoulWorlds opens by itself is no news.
                     if is_heard && matches!(job.asker, Asker::Sender(_)) {
-                        if ctx.is_none() {
-                            return self.tell_others(job, &deed);
-                        }
-                        let news = deed.news(job.asker.player(), &self.0.worlds.view());
-                        self.0.worlds.others().world.tell_soon(vec![news]);
+                        // At the start too: the intent stays until they have heard it.
+                        return self.tell_others(job, &deed);
                     }
                 }
                 // This is the server's thread already.

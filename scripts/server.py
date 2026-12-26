@@ -112,14 +112,15 @@ class Server:
         (self.folder / "server.properties").write_text(f"server-port={self.port}\n{SETTINGS}")
         self.start(console)
 
-    def start(self, console=False):
-        """Starts it with everything as it is, also after `stop`."""
+    def start(self, console=False, waits=True):
+        """Starts it with everything as it is, also after `stop`, and `waits` until it is ready."""
         self.lines = []
         self.news = threading.Condition()
         self.process = launched(self.folder, [server_program()], console)
         if not console:
             threading.Thread(target=self.read, daemon=True).start()
-            self.wait_for(r"Done \(", START_SECONDS)
+            if waits:
+                self.wait_for(r"Done \(", START_SECONDS)
 
     def read(self):
         with open(self.folder / "console.log", "w") as log:
