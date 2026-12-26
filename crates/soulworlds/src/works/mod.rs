@@ -35,7 +35,7 @@ use soulworlds_core::work::{
 };
 
 use crate::folders;
-use crate::offer::{PATIENCE, player};
+use crate::offer::{FOLLOWING, PATIENCE, player};
 use crate::opened::{self, About};
 use crate::rest::Link;
 use crate::usage::timed;
@@ -391,16 +391,24 @@ impl Works {
     }
 
     /// Tells other plugins what has been done and then goes on: so they hear it again if the server
-    /// crashes before the end.
+    /// crashes before the end, or before those who follow it are done.
     fn tell_others(&self, job: Job, deed: &Deed) {
-        let event = self.0.worlds.others().world;
+        let others = self.0.worlds.others().clone();
         let news = deed.news(job.asker.player(), &self.0.worlds.view());
+        let about = Message::text(&*deed.world.name);
         let (key, works) = (job.run.operation().key().clone(), self.clone());
         self.later(Owner::Global, &key.clone(), 0, move |ctx| {
-            event.tell(ctx, news.as_str());
-            works.clone().beside(&key, 0, move || {
-                works.carry_on(job, None);
-                works.go_on(None);
+            let worlds = works.0.worlds.clone();
+            let late = move |who: String| {
+                let line = Message::new("work.not-followed").arg(FOLLOWING.as_secs());
+                let line = line.arg(about).arg(Message::text(who));
+                worlds.tell(Sender::Console, line.tone(Tone::Error));
+            };
+            others.tell_and_wait(ctx, news, late, move || {
+                works.clone().beside(&key, 0, move || {
+                    works.carry_on(job, None);
+                    works.go_on(None);
+                });
             });
         });
     }

@@ -284,8 +284,7 @@ def foreign(worlds, program):
     for slot in range(27, 27 + len(FOREIGN)):
         tell(anna, f"take {slot}")
         time.sleep(0.4)
-    if apart(trial.items("Anna", "Inventory")) != apart(before["Inventory"]):
-        raise ValueError(f"others came to Anna: {trial.items('Anna', 'Inventory')}")
+    carries_all(trial, "Anna", before)
     report("ok ", "out of the menu of somebody who is away")
     for slot in range(trial_inventories.OWN, trial_inventories.OWN + 36):
         tell(anna, f"take {slot}")
@@ -293,12 +292,20 @@ def foreign(worlds, program):
     tell(anna, "close")
     time.sleep(0.5)
     ben = trial.joins("Ben")
-    if apart(trial.items("Ben", "Inventory")) != apart(before["Inventory"]):
-        raise ValueError(f"others came back: {trial.items('Ben', 'Inventory')}")
+    carries_all(trial, "Ben", before)
     report("ok ", "and in again")
     ben.leave()
     trial.quiet()
     server.stop()
+
+
+def carries_all(trial, name, before):
+    """They come a moment after a click, and after somebody has joined."""
+    end = time.monotonic() + 8
+    while apart(now := trial.items(name, "Inventory")) != apart(before["Inventory"]):
+        if time.monotonic() > end:
+            raise ValueError(f"{name} has others: {now}")
+        time.sleep(0.2)
 
 
 def apart(text):

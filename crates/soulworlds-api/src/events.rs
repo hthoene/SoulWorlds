@@ -129,6 +129,9 @@ record! {
         /// With `deleted` and `purged`: whether no world is left with this identity, neither a known nor a
         /// kept one. Only then it is time to delete what belonged to it.
         last: bool = false,
+        /// The number for `news.wait` and `news.done`. Missing where nobody is waited for: with worlds
+        /// others load and unload.
+        news: Option<u64>,
     }
 }
 
@@ -344,6 +347,7 @@ fn changed(lines: &Lines<'_>) -> Result<WorldChanged, Wrong> {
         back: number(lines, "back")?,
         was: was(lines),
         last: number(lines, "last")?.unwrap_or(false),
+        news: number(lines, "news")?,
     })
 }
 

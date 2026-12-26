@@ -288,4 +288,47 @@ def family(worlds, _player):
     server.stop()
 
 
-TRIALS = {"outside": outside, "outside-visitor": visitor, "family": family}
+def follow(worlds, _player):
+    """SoulWorlds waits for a plugin that follows in the background, also over a crash, and not for ever."""
+    server = worlds(trial="-outside-follow", files={"config.toml": QUIET})
+    neighbour(server)
+    heard = Heard(server)
+    file = next((server.folder / "plugins/neighbour").glob("**/heard.txt"), None)
+
+    def noted(what):
+        nonlocal file
+        file = file or next((server.folder / "plugins/neighbour").glob("**/heard.txt"), None)
+        return [line for line in file.read_text().splitlines() if line.startswith(what)] if file else []
+
+    heard.of("create arena normal --generator void", "arena is ready")
+    heard.ask("follow 2000")
+    began = time.monotonic()
+    heard.of("clone arena twin", "twin is there")
+    took = time.monotonic() - began
+    server.expect(took > 1.9, f"it was there after {took:.1f} s")
+    server.expect(len(noted("followed cloned twin")) == 1, "it was there before the plugin had followed")
+
+    # Killed while the plugin follows: it hears the same again.
+    server.settled()
+    server.say("worlds clone arena other")
+    server.wait_for("heard cloned other", 20)
+    server.kill()
+    server.expect(not noted("followed cloned other"), "killed too late")
+    server.start()
+    server.settled()
+    server.expect(len(noted("heard cloned other")) == 2, "it was not told again")
+
+    heard.ask("follow never")
+    began = time.monotonic()
+    server.say("worlds delete twin")
+    server.wait_for("After 30 seconds these plugins have not followed .* twin: neighbour", 40)
+    server.wait_for("twin is deleted", 5)
+    took = time.monotonic() - began
+    server.expect(29 < took < 40, f"it took {took:.1f} s")
+    report("ok ", f"it goes on after {took:.1f} s")
+    longest = heard.ask("ticks")
+    server.expect(float(longest.split()[2]) < 1000, "a tick has waited")
+    server.stop()
+
+
+TRIALS = {"outside-follow": follow, "outside": outside, "outside-visitor": visitor, "family": family}

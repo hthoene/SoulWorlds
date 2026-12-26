@@ -9,6 +9,7 @@
 mod claims;
 mod placeholders;
 
+use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -19,7 +20,7 @@ use soulkit_server::api::{BothForms, Extensions, Gate, offer};
 use soulkit_server::sdk::{Concurrent, Ctx, Load, Owner, Result, scheduler};
 use soulkit_server::trouble;
 use soulworlds_api as api;
-use soulworlds_core::outside::{Lines, Questions, changes};
+use soulworlds_core::outside::{Following, Lines, Questions, changes};
 use soulworlds_core::view::View;
 
 use crate::plugin::SoulWorlds;
@@ -29,6 +30,8 @@ use crate::worlds::Worlds;
 pub const PATIENCE: Duration = Duration::from_secs(5);
 /// The same in ticks.
 const PATIENCE_TICKS: u64 = PATIENCE.as_secs() * 20;
+/// How long work on a world stays open for plugins that follow it.
+pub const FOLLOWING: Duration = Duration::from_secs(30);
 /// So many events are told in one tick.
 const TOLD: usize = 200;
 
@@ -46,10 +49,20 @@ pub struct Others {
     /// Who has other things now.
     pub inventory: BothForms<api::Dressed>,
     questions: Arc<Mutex<Questions>>,
+    following: Arc<Mutex<Following<Next>>>,
 }
 
 /// What is done after a question: with why it was refused, if it was.
 type Then = Box<dyn FnOnce(Option<Message>) + Send>;
+
+/// What goes on once everybody has followed.
+struct Next(Box<dyn FnOnce() + Send>);
+
+impl fmt::Debug for Next {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Next")
+    }
+}
 
 /// The player somebody is.
 pub const fn player(sender: Sender) -> Option<u128> {
@@ -70,6 +83,7 @@ impl Others {
             portal: BothForms::new(&api::PORTAL)?,
             inventory: BothForms::new(&api::INVENTORY)?,
             questions: Arc::default(),
+            following: Arc::default(),
         })
     }
 
@@ -77,6 +91,42 @@ impl Others {
         self.questions
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn following(&self) -> MutexGuard<'_, Following<Next>> {
+        self.following
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Tells what has become of a world and goes on once all who asked for time are done with it, or
+    /// after [`FOLLOWING`]: then `late` gets the names of those who are not.
+    pub fn tell_and_wait(
+        &self,
+        ctx: &Ctx<'_>,
+        news: Lines,
+        late: impl FnOnce(String) + Send + 'static,
+        then: impl FnOnce() + Send + 'static,
+    ) {
+        let number = self.following().open();
+        self.world.tell(ctx, news.with("news", number).as_str());
+        let next = self.following().told(number, Next(Box::new(then)));
+        if let Some(Next(then)) = next {
+            return then();
+        }
+        let me = self.clone();
+        let waits = scheduler::run_on(Owner::Background, FOLLOWING.as_secs() * 20, move |_| {
+            let left = me.following().give_up(number);
+            if let Some((Next(then), who)) = left {
+                late(who);
+                then();
+            }
+            Ok(())
+        });
+        if let Err(error) = waits {
+            // The server is stopping. The next start tells it again.
+            trouble::note("waiting for other plugins", &error);
+        }
     }
 
     /// The question, for commands, which ask it themselves.
@@ -189,6 +239,11 @@ pub fn register(
         |settings| &settings.api,
     );
     let others = worlds.others().clone();
+    let (waits, done) = (others.clone(), others.clone());
+    let over = |news| {
+        let what = format!("news {news} to follow");
+        Err(Refused::new(Reason::NotFound, format!("there are no {what}")).into())
+    };
     offer(load, "soulworlds", api::VERSION, &gate)
         .function(&api::REFUSE, move |_, _, call, why| {
             let plugin = call.caller();
@@ -199,6 +254,17 @@ pub fn register(
                 let what = format!("open question {}", why.ask);
                 Err(Refused::new(Reason::NotFound, format!("there is no {what}")).into())
             }
+        })
+        .function(&api::WAIT, move |_, _, call, news| {
+            let is_open = waits.following().wait(news.news, call.caller());
+            if is_open { Ok(()) } else { over(news.news) }
+        })
+        .function(&api::DONE, move |_, _, call, news| {
+            let (was_there, next) = done.following().done(news.news, call.caller());
+            if let Some(Next(then)) = next {
+                then();
+            }
+            if was_there { Ok(()) } else { over(news.news) }
         })
         .register()?;
     claims::listen(load, worlds, &gate)

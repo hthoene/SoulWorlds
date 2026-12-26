@@ -4,6 +4,8 @@
 //!
 //! - `/neighbour refuse <what> <world>` refuses that from now on, with a reason; without words, nothing
 //! - `/neighbour sleep <milliseconds>`: so long it thinks about each question
+//! - `/neighbour follow <milliseconds|never|nothing>`: so long it follows in the background what has
+//!   become of a world, and SoulWorlds waits; then `followed <what> <world>` stands in `heard.txt`
 //! - `/neighbour read <player|nobody> <text>` answers the text with its placeholders replaced
 //! - `/neighbour create <world>`: a flat world beside the others
 //! - `/neighbour hold <world>` keeps a chunk of it loaded, `release` lets go of all
@@ -26,10 +28,12 @@ use soulkit_api::sdk::abi::worlds::environment;
 use soulkit_api::sdk::prelude::*;
 use soulkit_api::sdk::services::{EconomyProvider, Outcome, Refusal, ServicePriority};
 use soulkit_api::sdk::{
-    ChunkHold, Concurrent, ConcurrentPlugin, Error, data_dir, export_plugin, info, services,
+    ChunkHold, Concurrent, ConcurrentPlugin, Error, data_dir, export_plugin, info, scheduler,
+    services,
 };
 use soulworlds_api::{
-    ASK, Claim, INVENTORY, PORTAL, PROPERTY, TRAVEL, WORLD, World as Named, claim_worlds, refuse,
+    ASK, Claim, INVENTORY, PORTAL, PROPERTY, TRAVEL, WORLD, World as Named, claim_worlds, follow,
+    refuse,
 };
 
 /// The plugin.
@@ -39,6 +43,8 @@ struct Neighbour {
     refused: Mutex<String>,
     /// How long it thinks, in milliseconds.
     sleeps: AtomicU64,
+    /// How long it follows, in milliseconds.
+    follows: Mutex<Option<u64>>,
     /// The chunks it keeps loaded.
     holds: Mutex<Vec<ChunkHold>>,
     bank: Bank,
@@ -136,6 +142,15 @@ impl Neighbour {
                     .store(rest.parse().unwrap_or_default(), Ordering::Relaxed);
                 Ok(format!("sleeps {rest}"))
             }
+            "follow" => {
+                // Never is longer than anybody waits.
+                *lock(&self.follows) = match rest {
+                    "nothing" => None,
+                    "never" => Some(40_000),
+                    rest => rest.parse().ok(),
+                };
+                Ok(format!("follows {rest}"))
+            }
             "read" => {
                 let (name, text) = rest.split_once(' ').unwrap_or((rest, ""));
                 let player = match name {
@@ -200,7 +215,7 @@ impl ConcurrentPlugin for Neighbour {
         })?;
         // With fields, as a plugin in another language hears it.
         let world = WORLD.with_fields().ok_or(Error::msg("it has no fields"))?;
-        world.listen(load, |_, _, world| {
+        world.listen(load, |this: &Self, ctx, world| {
             let line = format!(
                 "heard {} {} {:?} loaded {} from {} left {} kept {:?} back {:?} last {}",
                 world.change.word(),
@@ -214,7 +229,19 @@ impl ConcurrentPlugin for Neighbour {
                 world.last
             );
             info!("{line}");
-            note(&line)
+            note(&line)?;
+            let follows = *lock(&this.follows);
+            if let Some(follows) = follows {
+                let following = follow(ctx, world);
+                let line = format!("followed {} {}", world.change.word(), world.name);
+                scheduler::run_async(move || {
+                    std::thread::sleep(Duration::from_millis(follows));
+                    // It is on the disk before SoulWorlds hears of it.
+                    let _ = note(&line);
+                    drop(following);
+                })?;
+            }
+            Ok(())
         })?;
         load.on::<event::TickStart>().handle(|this: &Self, _, _| {
             *lock(&this.began) = Some(Instant::now());

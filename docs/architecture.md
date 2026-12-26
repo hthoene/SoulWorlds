@@ -637,6 +637,7 @@ API `soulworlds`, version 1.0.
 | `links.list`, `groups.list` | | as the files hold them |
 | `kept.list` | | number, former name, identity, time |
 | `player.sets` | `player` | which set they carry, which others there are; not their contents |
+| `news.wait`, `news.done` (open) | `news`: the number in `soulworlds:world` | nothing |
 | **`world.change`** | `world`, properties | what has changed |
 | **`portal.change`**, **`link.change`** | | the same |
 | **`world.work`** (order) | `id`, `work`: `create`, `load`, `unload`, `clone`, `regen`, `delete`, `restore`, and what the command takes | `taken`, or the refusal the command would give |
@@ -662,7 +663,7 @@ Each has its own subscription; without a listener it is not built.
 
 - **A question about work** (`plugin/offer`) runs as a task in the background, with a timer of five seconds beside it: whichever comes first carries on, the other finds nothing left to do. So neither the tick nor the queue waits for a listener. `core/outside/question` keeps the reasons of open questions by their number.
 - **An operation describes itself** (`Operation::deed`): which world, which other one, which number. `outside::ask` and `Deed::told` make the lines of both events of it, so a new operation is asked about and told without a line in `offer`.
-- **After the intent has gone** the event is told, once per operation. A crash in between tells it at the next start; one right after it tells it twice.
+- **The event is told while the intent still stands,** once per operation, so a crash right after it tells it again. A listener that writes in the background calls `news.wait` in its handler and `news.done` once its data are on the disk; `core/outside/following` keeps who is not done, the intent stays as long, for 30 seconds at most. Without that a crash between the two would leave a clone without its plots, for the event would not come again.
 
 ### 12.4 Extensions
 

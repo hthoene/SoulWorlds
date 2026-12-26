@@ -33,6 +33,7 @@
 //! |---|---|
 //! | [`ASK`], [`refuse`] | what is about to happen, and how to say no |
 //! | [`WORLD`] | what has become of a world: a copy, new ground, deleted, restored, exchanged |
+//! | [`follow`] | time to follow it in the background, safe from a crash |
 //! | [`PROPERTY`], [`TRAVEL`], [`PORTAL`], [`INVENTORY`] | values of worlds, journeys of players, portals, what players carry |
 //! | [`claim_worlds`], [`Claim`] | worlds your plugin looks after itself |
 //! | [`SOULWORLDS`] | says whether SoulWorlds is there |
@@ -47,6 +48,7 @@
 
 mod claim;
 mod events;
+mod follow;
 
 use soulkit_api::sdk::Ctx;
 use soulkit_api::{Api, Function, Heard, record};
@@ -56,6 +58,7 @@ pub use events::{
     ASK, Asked, Dressed, INVENTORY, PORTAL, PROPERTY, PortalUsed, PropertyChanged, TRAVEL,
     Travelled, WORLD, Was, What, World, WorldChanged,
 };
+pub use follow::{DONE, Follow, News, WAIT, follow};
 pub use soulkit_api::sdk;
 
 /// The version of the interface, not that of the plugin.
@@ -153,6 +156,11 @@ does not allow it: …\".
 
 - **An event can come twice** if the server has crashed right after the first one. Do the same again \
   without harm: do not copy into a world that has data already.
+- **Who writes in the background asks for time:** call `news.wait` with the number in `news` while you \
+  handle the event, and `news.done` once your data are on the disk. Until then SoulWorlds keeps the work \
+  written down, so after a crash you hear the event again, and nobody can begin something else with this \
+  world. After 30 seconds it goes on without you and says so on the console. Who writes within the \
+  handler needs neither.
 - **A new world can be open for some ticks** before you hear of it.
 - **Worlds others load and unload** are told as well, as far as SoulWorlds knows them; those that are \
   loaded at the start, and those that rest while nobody is in them, are not. The server's own events tell \
@@ -181,6 +189,8 @@ starts first and whichever is loaded anew, and asks once each time. In Rust `cla
         page.function(&REFUSE);
         page.section("What becomes of worlds", TELLING);
         page.event(&WORLD);
+        page.function(&WAIT);
+        page.function(&DONE);
         page.section("Other events", "");
         page.event(&PROPERTY);
         page.event(&TRAVEL);

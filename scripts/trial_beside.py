@@ -146,6 +146,11 @@ def rest(worlds, program):
     server = ours.server
     trial = trial_rest.Rest.__new__(trial_rest.Rest)
     trial.server, trial.program = server, program
+    # Nobody can stand in a void.
+    trial.inside("forceload add 0 0", "force loaded")
+    trial.ask("execute in minecraft:arena run fill -2 63 -2 2 63 2 stone", "filled")
+    trial.do("setspawn arena:0.5,64,0.5", "spawn")
+    trial.inside("forceload remove all", "force loaded|Unmarked|no longer")
     trial.goes_after(1, "arena")
     trial.rests("arena", "a world of plots goes")
     server.expect(ours.owners("arena") == ["1"], "the plots are gone while it is not loaded")
@@ -183,7 +188,9 @@ def rest(worlds, program):
     server.say("worldstrial skip 3600")
     time.sleep(1)
     trial.rests("arena", "it goes after SoulPlots has done its work")
+    trial.do("load arena", "arena is loaded")
     ours.has("arena", ["yard"], ["1"])
+    trial.rests("arena", "and once more")
     wrong = [line for line in server.lines if re.search("panicked|/ERROR", line)]
     server.expect(not wrong, f"reported: {wrong[:3]}")
     # From the plot's own command into a world that rests.

@@ -43,6 +43,7 @@
   "soulworlds.work.load.done": "%s is loaded.",
   "soulworlds.work.load.failed": "%s could not be loaded: %s",
   "soulworlds.work.load.loaded": "%s is loaded already.",
+  "soulworlds.work.not-followed": "After %s seconds these plugins have not followed what has become of %s: %s. The work goes on without them, and their data for this world may be missing.",
   "soulworlds.work.purge.done": "%s is gone for good, and with it %s.",
   "soulworlds.work.purge.failed": "%s could not be deleted: %s",
   "soulworlds.work.refused": "%s does not allow it: %s",

@@ -84,6 +84,7 @@ Answer: no fields.
 | `purged`, or `deleted` without `kept` | If `last` is true, no world with this identity is left: its data can go |
 
 - **An event can come twice** if the server has crashed right after the first one. Do the same again without harm: do not copy into a world that has data already.
+- **Who writes in the background asks for time:** call `news.wait` with the number in `news` while you handle the event, and `news.done` once your data are on the disk. Until then SoulWorlds keeps the work written down, so after a crash you hear the event again, and nobody can begin something else with this world. After 30 seconds it goes on without you and says so on the console. Who writes within the handler needs neither.
 - **A new world can be open for some ticks** before you hear of it.
 - **Worlds others load and unload** are told as well, as far as SoulWorlds knows them; those that are loaded at the start, and those that rest while nobody is in them, are not. The server's own events tell of these.
 
@@ -113,6 +114,7 @@ Fields:
 | `back` | a whole number |  | With `restored`, `exchanged` and `purged`: the number the kept world had. |
 | `was` | a word |  | Why that one was kept. |
 | `last` | `true` or `false` | `false` | With `deleted` and `purged`: whether no world is left with this identity, neither a known nor a kept one. Only then it is time to delete what belonged to it. |
+| `news` | a whole number |  | The number for `news.wait` and `news.done`. Missing where nobody is waited for: with worlds others load and unload. |
 
 Words of `change`; later versions may have more:
 
@@ -133,6 +135,30 @@ Words of `was`; later versions may have more:
 - `deleted`: Somebody has deleted it.
 - `regenerated`: It is how a world was before it got new ground, and has its identity.
 - `exchanged`: Another one has taken its place.
+
+### `news.wait`
+
+Asks for time to follow what `soulworlds:world` tells, while the event is handled. The work counts as unfinished until `news.done`, for 30 seconds at most. Open: every plugin may call it.
+
+Request:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `news` | a whole number | not allowed | The number in the event `soulworlds:world`. |
+
+Answer: no fields.
+
+### `news.done`
+
+Says that this plugin has followed and its data are on the disk. Open: every plugin may call it.
+
+Request:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `news` | a whole number | not allowed | The number in the event `soulworlds:world`. |
+
+Answer: no fields.
 
 ## Other events
 
