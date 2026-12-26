@@ -29,17 +29,23 @@ def main():
     time.sleep(5)
     before = server.memory_mb("VmRSS")
     server.reset_peak()
-    server.ask("worldstrial ticks", "longest tick")
-    time.sleep(3)
-    usual = re.search(r"longest tick ([\d.]+) ms", server.ask("worldstrial ticks", "longest tick"))[1]
+
+    def longest():
+        return re.search(r"longest tick ([\d.]+) ms", server.ask("worldstrial ticks", "longest tick"))[1]
+
+    longest()
     began = time.monotonic()
     line = server.ask(f"worlds {MIGRATE}", OVER, 1800)
     took = time.monotonic() - began
-    longest = re.search(r"longest tick ([\d.]+) ms", server.ask("worldstrial ticks", "longest tick"))[1]
+    during = longest()
+    peak = server.memory_mb("VmHWM")
+    # As long as the import, since a longer time has longer ticks on a busy machine.
+    time.sleep(took)
+    after = longest()
     print(re.search(OVER, line)[0])
     print(
-        f"{took:.1f} s, {took / count * 1000:.2f} ms a player; the longest tick {longest} ms, before {usual} ms; "
-        f"{before} MB before, at most {server.memory_mb('VmHWM')} MB; load {os.getloadavg()[0]:.0f}"
+        f"{took:.1f} s, {took / count * 1000:.2f} ms a player; the longest tick {during} ms, and {after} ms in the same time "
+        f"without; {before} MB before, at most {peak} MB; load {os.getloadavg()[0]:.0f}"
     )
     print(server.ask("worlds usage", "(?i)longest|held up", 10))
     server.stop()

@@ -250,7 +250,10 @@ impl Record {
             return nothing(Came::Played);
         }
         // Nobody has touched what the last one has brought, so it can start again.
-        let starts_again = marks.len() == 1 && own.is_some_and(|own| own.has(FRESH));
+        let brings = [Field::WEARS, Field::SET, Field::LAST, Field::IMPORT];
+        let is_untouched = self.fields.iter().all(|(field, _)| brings.contains(field));
+        let starts_again =
+            is_untouched && marks.len() == 1 && own.is_some_and(|own| own.has(FRESH));
         if starts_again {
             *self = Self::default();
         }
