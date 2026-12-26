@@ -132,6 +132,10 @@ def join(worlds, program):
     anna = trial.joins("Anna")
     trial.comes("overworld", "Anna", "who may not be there any more is at the main spawn")
     trial.record("Anna", r"places \[\"arena=\w+@-20.0,-60.0,-20.0", "and the place is kept")
+    # The server keeps no world for somebody who joins in another one.
+    time.sleep(2.5)
+    trial.do("unload arena", "arena is unloaded")
+    trial.do("load arena", "arena is loaded")
     server.ask("worlds config world.enforce-access false", "enforce-access is now false")
     anna.leave()
     server.stop()
@@ -172,7 +176,7 @@ def gone(worlds, program):
     trial.comes("overworld", "Ben", f"neither on a vehicle: {where}")
     x, y, z = trial.place("Ben")
     if abs(x - 20) < 3 and abs(z - 20) < 3:
-        report("NOTE", f"Ben, who left on a vehicle, is at its old coordinates: {x} {y} {z}")
+        raise ValueError(f"Ben, who left on a vehicle, is at its old coordinates: {x} {y} {z}")
     ben.leave()
     anna.leave()
 

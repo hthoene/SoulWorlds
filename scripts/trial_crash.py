@@ -392,12 +392,16 @@ def backup(worlds, _player):
                 server.say(order)
                 time.sleep(abs(wait))
             answer = server.wait_for(done, 30, start)
-            ended = server.wait_for(r"Backup saved to \S+|[Bb]ackup.*(failed|Skipping)", 60, start)
+            ended = server.wait_for(r"Backup saved to \S+|Skipping a backup|[Bb]ackup.*failed", 60, start)
             now, marks = server.settled(), trial.marks()
             trial.swept()
             mine = marks.get("mine", [])
             wanted = 2 if what == "clone" and "twin" in now else 1
             server.expect(len(mine) == wanted, f"{what} {wait}: it is in {marks}")
+            if "Skipping" in ended:
+                # The server makes none while a world opens.
+                report("ok ", f"{what}, backup {wait} s after: {answer.split(': ')[-1]} / skipped")
+                continue
             with zipfile.ZipFile(server.folder / re.search(r"saved to (\S+)", ended)[1]) as file:
                 # The world is in it as a whole, or not at all because it had gone already.
                 parts = {name for name in file.namelist() if "/arena/" in name}

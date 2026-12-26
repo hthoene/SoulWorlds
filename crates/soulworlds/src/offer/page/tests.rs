@@ -236,7 +236,7 @@ fn work_begins_once_is_asked_about_and_known_when_it_is_over() {
     assert_eq!(square.town.asked().len(), 1);
     let far = |id: &str| anna.order(Order::new(id));
     let going = far("3").unwrap();
-    assert_eq!((going.end, going.cancel), (None, Some(false)));
+    assert_eq!((going.end, going.cancel), (None, None));
 
     let delete = |id: &str, asked: bool| {
         let mut press = Press::new(id, worlds::PAGE, "delete");
@@ -281,6 +281,23 @@ fn work_begins_once_is_asked_about_and_known_when_it_is_over() {
     ));
     third.id = "7".to_owned();
     assert!(matches!(anna.press(third), Ok(Outcome::Order(_))));
+}
+
+#[test]
+fn a_new_one_needs_no_more_than_a_panel_asks_for() {
+    let (square, pages) = square("made");
+    let anna = player(&pages, ANNA);
+    let make = |id: &str, page: &str, name: &str, values: Values| {
+        let change = Change::on(page, Some(name)).make(values);
+        let done = anna.apply(Apply::new(id, vec![change]));
+        assert!(matches!(done, Ok(Outcome::Done { .. })), "{done:?}");
+    };
+    let area = "cuboid minecraft:arena 0,60,0 2,63,0".into();
+    let area = Values::from([("area".to_owned(), area)]);
+    make("1", portals::PAGE, "gate", area);
+    make("2", groups::PAGE, "games", Values::new());
+    assert!(square.view().portals().find("gate").is_some());
+    assert!(square.view().groups().find("games").is_some());
 }
 
 #[test]

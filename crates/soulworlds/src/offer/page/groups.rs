@@ -96,7 +96,13 @@ pub fn page<G: Ground>(ground: &Arc<G>) -> Table<Groups<G>> {
             all.take(50).map(Choice::new).collect()
         })
         .can_make(Mark::Careful)
-        .making(Making::new("One word, such as games.").title("Name"))
+        .making(
+            Making::new(
+                "One word, such as games. The group begins with the world of this name and shares \
+                 everything, which can be changed on its page.",
+            )
+            .title("Name"),
+        )
         .can_remove(
             "Each of its worlds gets inventories of its own again, unless another group has them. Players \
              take along what they carry there now.",
@@ -149,7 +155,13 @@ fn lines(
     let Some(after) = after else {
         return Ok((old.map(group_goes).into_iter().collect(), None));
     };
-    let of = |path: &str| after.get(path).map(entries).unwrap_or_default();
+    // A panel may ask for the name alone, and a group cannot be without these.
+    let begins = |path: &str| match path {
+        "worlds" if old.is_none() => vec![name.to_owned()],
+        "shares" if old.is_none() => vec!["all".to_owned()],
+        _ => Vec::new(),
+    };
+    let of = |path: &str| after.get(path).map_or_else(|| begins(path), entries);
     let bad = |path: &'static str| move |why| Bad(path.to_owned(), why);
     let mut new = old.cloned().unwrap_or_else(|| Group::new(name));
     let worlds = of("worlds");

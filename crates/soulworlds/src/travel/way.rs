@@ -470,7 +470,6 @@ impl Journeys {
             End::Stopped if why.is_some() => why,
             // It went meanwhile, so nothing else is to blame.
             End::Stopped | End::NoPlace | End::Refused | End::Failed(_) if is_shut => not_loaded(),
-            End::Stopped => None,
             End::NoWorld => not_loaded(),
             End::NoPlace => Some(Message::new("travel.no-place")),
             End::TooLong => Some(Message::new("travel.too-long").arg(name)),

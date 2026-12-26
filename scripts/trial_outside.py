@@ -223,7 +223,7 @@ def family(worlds, _player):
     ours.has("arena", ["yard"], ["1"])
 
     # What would harm plots is refused, with the reason.
-    do("regen arena", "SoulPlots does not allow it: 1 plots there have owners")
+    do("regen arena", "soulplots does not allow it: 1 plots? there ha(s an owner|ve owners)")
     server.expect(server.settled()["arena"][0] == "Open", "it is gone")
 
     # A copy has the same; SoulPlots knew no area there.

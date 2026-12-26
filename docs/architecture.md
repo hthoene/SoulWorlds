@@ -440,7 +440,7 @@ The server keeps one respawn point per player: world by name, place. We keep who
 
 - Things put into a chest before the change and the chest itself are saved together by the server; that is the reason for 7.1.
 - **Size [M3]:** a set of 41 ordinary stacks has 1.8 KB, 41 items with name, lore and enchantments 13.5 KB; empty sets take nothing. The server compresses the player's file: with 20 sets it grew from 1.7 to 3.0 KB, or from 2.1 to 8.5 KB with decorated items. The sets of the trial were alike, real ones compress less.
-- **Time:** a change takes 0.02 to 0.03 ms for ordinary items and 0.07 to 0.08 ms for 41 decorated ones both ways (16.9), whatever the number of sets. Reading decorated items from their stored form alone takes 0.17 ms and writing them down 0.07 ms **[SW13]**; so `plugin/players/closet` keeps both, the server's handle and the stored form, for as long as somebody is in the game. What is put away is found by the server's stamp of it and compared once more, what is put on by its stored form. Nothing depends on it: what is not there is read or written once more.
+- **Time:** a change takes 0.02 to 0.05 ms for ordinary items and 0.06 to 0.08 ms for 41 decorated ones both ways (16.9), whatever the number of sets. Reading decorated items from their stored form alone takes 0.17 ms and writing them down 0.07 ms **[SW13]**; so `plugin/players/closet` keeps both, the server's handle and the stored form, for as long as somebody is in the game. What is put away is found by the server's stamp of it, which has a secret key that nobody can aim at, what is put on by its stored form. Nothing depends on it: what is not there is read or written once more.
 - **Beside the tick:** the sets of somebody who logs in are unpacked on the login's thread, and what they join with is written down on another one, so that the first change is as fast as the others.
 - **In memory [counted]:** at most 640 entries for a player, and 30,000 for all together, of about a million handles the server gives a plugin. Plain items need none.
 - 20 sets make a save 0.1 ms longer at most **[M3]**. `save_live` waits for the disk, up to 390 ms, so nothing in a tick calls it.
@@ -737,10 +737,8 @@ A target counts as missed only if a quiet machine or counted instructions show i
 | **7** | The generator of an existing world cannot be changed; no "only if it is new" when creating | the folder is looked at before. Both are welcome as changes of ours to Soulshale | no |
 | **10** | No bonus chest, layers, single biome when creating. Soulshale builds the first, the others would be changes of ours | later | no |
 | **15** | What `/trim` keeps for undoing stays under the name when a plugin moves the folder. In a new world of this name `/trim undo` could put chunks of the old one where none are yet. `World::move_to`, proposed to Soulshale by us, takes it along | said in the documentation; waits for `move_to` in `Run::shift` (4.2) | no |
-| **21** | **New:** a request for a chunk cannot be taken back, also when its `ChunkHold` is dropped, and as long as one is open the server refuses to unload the world | journeys to a world that is about to go end at once; the unloading is refused with the server's reason until the chunk is there, mostly for less than a second | no |
-| **22** | **New:** `World::all` also lists worlds that were unloaded, with a handle that nothing answers to | we go by our own table, which knows better | no |
 
-The numbers are those of the first plan. **Gone with beta.40:** 1 (1,024 different worlds per run), 5 (joining into a missing world), 9 (converting a format runs beside the tick, so `import` takes such a folder) **[R]**, 8 (`separate-values = true` in `plugin.toml` asks for own values per world, `world_flag::SEPARATE_VALUES` tells whether they are in force), 11 and 13 (`WORLD_LOAD_FAILED` and `WORLD_UNLOAD_FAILED` with the reason), 12 (a name bound to its environment), 14 (`merge_nbt` sets a respawn point) and the missing sentence about moved folders. So are 2 and 17 (unloading that waits for the disk), 18 (`create` in the tick of `unload`) and 19 (copies of worlds whose files name the dimension after them), tried again at `fae5b6ce0` (16.2). A consistent state of a loaded world (3) is promised as `worlds.snapshot` for after beta.40. 16 (the table of block states, put together in the tick for each new world) went with `65939923e`, and 20 (a world begun and not finished, which `World::delete` did not know) with `4b4c54c0b`, both tried at `e7ca334e7` (16.3). **No limit stops us from building.**
+The numbers are those of the first plan. **Gone with beta.40:** 21 (an open request for a chunk no longer keeps a world loaded; it ends once the world is gone, on the global owner, and what waited for it only cleans up: `trial_works.py beside-gone`), 22 (`World::all` names loaded worlds only), 1 (1,024 different worlds per run), 5 (joining into a missing world), 9 (converting a format runs beside the tick, so `import` takes such a folder) **[R]**, 8 (`separate-values = true` in `plugin.toml` asks for own values per world, `world_flag::SEPARATE_VALUES` tells whether they are in force), 11 and 13 (`WORLD_LOAD_FAILED` and `WORLD_UNLOAD_FAILED` with the reason), 12 (a name bound to its environment), 14 (`merge_nbt` sets a respawn point) and the missing sentence about moved folders. So are 2 and 17 (unloading that waits for the disk), 18 (`create` in the tick of `unload`) and 19 (copies of worlds whose files name the dimension after them), tried again at `fae5b6ce0` (16.2). A consistent state of a loaded world (3) is promised as `worlds.snapshot` for after beta.40. 16 (the table of block states, put together in the tick for each new world) went with `65939923e`, and 20 (a world begun and not finished, which `World::delete` did not know) with `4b4c54c0b`, both tried at `e7ca334e7` (16.3). **No limit stops us from building.**
 
 ---
 
@@ -1089,8 +1087,7 @@ The two longest ticks are not alike: removing takes 2.5 s, the look before it ha
 | Dying: scattered, not scattered, out of a Nether, at a bed, bed gone, `bed-respawn` off, `respawn-world`, that world not loaded | as the specification says |
 | Leaving an End that belongs to no world | one gets out |
 
-- **Whoever left while riding** and is put somewhere else appears at the old coordinates in the new world, because the server moves the player and not the vehicle. Reported to Soulshale; nothing is built around it.
-- **A world somebody has left stays held** by the server while they are in the game, if they were put into another one while joining: until then it can be neither unloaded nor deleted nor exchanged. Reported to Soulshale as well.
+- **Put right in Soulshale since** (`d18f2a9cf`), tried on `9f2a647da`: whoever left while riding arrives at the chosen place, and a world somebody has left can go while they are in the game, if they were put into another one while joining.
 - Respawn anchors and many players joining at once: 16.14.
 
 ### 16.9 SW13: inventories
@@ -1119,7 +1116,16 @@ On `e7ca334e7`, with players of our own who move, die and click (`scripts/trial_
 
 - **The computing is within T7; a single change among other work is not.** The same calls take three to five times as long then, evenly over all of them, because the processor has to fetch code and data again. With 20 players in one tick each took 0.2 to 0.3 ms, beside 6 to 11 ms of the server's own for each arrival.
 - **The ender chest** can only be read and written slot by slot. Empty slots cost nothing, full ones 2 to 3 µs each. Reported to Soulshale.
-- **Tried and left:** the format of the network for items, because it changes with the version; trusting the server's stamp without comparing, because it is a plain hash that a player could aim at.
+- **Tried and left:** the format of the network for items, because it changes with the version.
+- **The server's stamp alone** says since 2026-12-26 that an item is a known one: Soulshale makes stamps with a secret key since `94275b108`. The version of the interface does not tell it, but no release lies between that and the SDK this plugin is built with, and older ones refuse the plugin by its interfaces **[R]**. A known slot of the ender chest is not read at all. `scripts/measure_sets.py 3` on `9f2a647da`, trial packages in turns, in ms, two runs of each at load 10 to 15 (three more at 21 to 63 gave the same picture):
+
+  | 41 slots both ways | one after the other, middle (least): with comparing → without | one in each tick, middle: with → without |
+  |---|---|---|
+  | ordinary items | 0.027 to 0.028 (0.024) → 0.028 to 0.042 (0.024) | 0.17 → 0.17 to 0.18 |
+  | decorated items | 0.058 (0.043) → 0.048 to 0.051 (0.042) | 0.24 → 0.24 to 0.25 |
+  | decorated, and 27 more in the ender chest | 0.095 to 0.096 (0.088) → 0.092 to 0.094 (0.068) | 0.33 → 0.34 |
+
+  So decorated items gain up to an eighth and the full ender chest a fifth at best, when changes follow each other. **A single change among other work gains nothing and still misses the 0.1 ms:** there the time goes into fetching code and data again, not into comparing.
 - **Size (T11):** 0.7 KB for a record with a set of ordinary items, 12.4 KB with decorated ones, 21 KB with 27 more in the ender chest.
 - Not tried: sets of real players. A hundred players in one tick: 16.14.
 
@@ -1259,7 +1265,17 @@ Tried with the trial packages of SoulWorlds and SoulPanel on a server of the sta
 | A player without the permissions for changing, creating, deleting and groups | refused with the name of the permission; the page of the groups is not there |
 | Kill in the middle of a copy of 3 GB (30 MB were written) | nothing of the copy left, the first world whole, the page says why it is over; a second copy succeeds |
 
-Not tried: portals and groups made in the browser, making anew, and many sessions at once.
+On 2026-12-26 at `9f2a647da`, on a branch with the SDK `d18f2a9cf`:
+
+| Tried | Result |
+|---|---|
+| Make a portal, give it a destination after a yes in the game, walk through it, a price below nothing, a box in a world that is not there, delete it | as said on the page; mistakes are refused |
+| Make a group, add a world from the proposals, delete it | in force and in the file |
+| Make a world anew with another seed, with somebody there | refused, then done with "send away first"; the old state is among the deleted ones |
+
+**Found and put right:** nobody but the console could make a portal on the page, because the command also notes whose it is; and a group could not be made, because a panel asks for the name alone. It begins with the world of its name now.
+
+Not tried: many sessions at once.
 
 ### 16.16 Still open
 

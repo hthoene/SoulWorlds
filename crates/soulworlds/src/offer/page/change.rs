@@ -43,8 +43,9 @@ pub fn apply<G: Ground, S: Sort>(
         for ready in step.wanted() {
             let of = |one: &Option<Object<S>>| one.as_ref().map(|one| one.0.clone());
             let (before, mut after) = (of(&ready.before), of(&ready.after));
+            // Whoever makes one says only what is not as usual.
+            let said = after.clone().unwrap_or_default();
             if let (None, Some(after)) = (&before, &mut after) {
-                // Whoever makes one says only what is not as usual.
                 for (path, value) in S::usual() {
                     after.entry(path).or_insert(value);
                 }
@@ -63,8 +64,12 @@ pub fn apply<G: Ground, S: Sort>(
                 done.map_err(|why| stopped(ground, step, ready, line, &why))?;
             }
             // A command may do less than was wanted, or something besides.
-            let is = find(&trial.view(), &ready.name).unwrap_or_default();
-            if let Some((path, is)) = other(&after.unwrap_or_default(), &is) {
+            let mut is = find(&trial.view(), &ready.name).unwrap_or_default();
+            if before.is_none() && !is.is_empty() {
+                // Such as whose it is, which the command knows.
+                is.retain(|path, _| said.contains_key(path));
+            }
+            if let Some((path, is)) = other(&said, &is) {
                 let why = match is {
                     Some(is) => format!("{path} would become {}", typed(&is)),
                     None => "it would be gone".to_owned(),
