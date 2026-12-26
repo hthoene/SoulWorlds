@@ -138,17 +138,17 @@ def walking(worlds, program):
     trial.moves("gate", "price 2")
     trial.moves("gate", "currency emerald")
     trial.moves("gate", "action-success-message Bye, {player}!")
-    trial.refused(ben, "2 emerald", "Ben cannot pay")
+    trial.refused(ben, "2 item.minecraft.emerald", "Ben cannot pay")
     server.ask("give Ben emerald 3", "Gave 3")
     for name, value in (("amount", "1"), ("currency", "diamond"), ("enabled", "true")):
         do(f"modify there set entryfee-{name} {value}", "is now")
-    trial.refused(ben, "1 diamond", "nor the fee of the world")
+    trial.refused(ben, "1 item.minecraft.diamond", "nor the fee of the world")
     server.ask("clear Ben emerald 0", "Found 3 matching")
     server.ask("give Ben diamond 1", "Gave 1")
     start = len(ben.heard)
     trial.walk(ben)
     trial.comes("there", "Ben", "who pays both goes")
-    for text in ("Bye, Ben!", "It has cost you 2 emerald", "It has cost you 1 diamond"):
+    for text in ("Bye, Ben!", "It has cost you 2 item.minecraft.emerald", "It has cost you 1 item.minecraft.diamond"):
         report("ok ", ben.reads(text, start))
     server.ask("clear Ben emerald 0", "Found 1 matching")
     do("modify there reset entryfee-enabled", "is now false")

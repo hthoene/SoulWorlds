@@ -103,7 +103,7 @@ def rules(worlds, program):
     trial.do("gamerule reset doMobSpawning *", "spawn_mobs in .*arena.* is now true")
     trial.do("worldborder set 200 arena", "The border of arena is 200 blocks wide")
     trial.do("worldborder center 8 8 arena", "centre at 8, 8")
-    trial.do("worldborder add 100 1000s arena", "300 blocks wide in 1000 seconds")
+    trial.do("worldborder add 100 1000s arena", "300 blocks wide in 1,000 seconds")
     trial.do("worldborder set 200 arena", "The border of arena is 200 blocks wide")
     trial.do("worldborder warning time 20s arena", "20 seconds before")
     trial.do("worldborder get arena", "Width: 200 blocks")
