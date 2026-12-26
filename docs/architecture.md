@@ -1229,7 +1229,7 @@ On 2026-12-26 with Soulshale `dev` at `e7ca334e7`, on a shared machine whose loa
 | **T11** | 0.6 to 0.7 KB | met |
 | **T12** | above | met; a loss of power was not tried |
 
-- **100 players who change world and inventory in one tick** make that tick about twice as long as on the server alone: 1,148 against 584 ms in the median of six (load 63 to 90), 470 against 273 ms of three (load 97). SoulWorlds' own changes are some 48 ms of it. The rest is probably what the server sends when 41 slots of each change, to the player and to the 99 who see them; that was not taken apart. `scripts/measure_beside.py crowd` repeats it.
+- **100 players who change world and inventory in one tick** make that tick about twice as long as on the server alone: 470 against 273 ms in the median of three with the release package (load 97), 1,148 against 584 ms of six with that of the trials, which also writes two lines for each journey (load 63 to 90). SoulWorlds' own changes were some 48 ms of the latter. The rest is probably what the server sends when 41 slots of each change, to the player and to the 99 who see them; that was not taken apart. `scripts/measure_beside.py crowd` repeats it.
 - **100 who log in at once** are there after 1.2 s with a longest tick of 80 ms; `bulkedit` for 100 takes 0.45 to 0.49 s with one of 39 to 66 ms. There is no figure without SoulWorlds for either.
 - **`travel` was red now and then** in earlier packages. Twelve runs in a row at a load of about 55 were green, so the cause was not found.
 - Not tried: a loss of power, a full disk on a server, 50 GB, real players' sets.
