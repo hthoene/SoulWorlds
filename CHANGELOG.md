@@ -2,11 +2,11 @@
 
 Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises the middle number.
 
-## 0.1.0
+## 0.1.0 (2026-12-27)
 
 The first version: many worlds on one server, for Soulshale 0.1.0-beta.40 or newer, with the subcommands, properties and settings Multiverse's users know. [Installation and first steps](README.md), [for server operators](docs/for-operators.md), [reference](docs/reference.md), [changing over from Multiverse](docs/from-multiverse.md).
 
-- **Very untested,** and its further development is not guaranteed. It moves and deletes whole worlds and changes what players carry: try it on a copy of your server first, and read the [known limits](docs/for-operators.md#known-limits).
+- **Very untested.** It moves and deletes whole worlds and changes what players carry: try it on a copy of your server first, and read the [known limits](docs/for-operators.md#known-limits).
 - **Native only.** Plugins in the sandbox can neither copy nor delete a world, so there is no `soulworlds.wasm`.
 - **Your own languages:** put `<language>.json` into `plugins/soulworlds/lang/`, and players whose game is set to it read SoulWorlds in it, with numbers and plurals as usual there. SoulWorlds itself comes in English. [How to add a language](https://github.com/hthoene/SoulKit/blob/main/docs/translating.md)
 - **[Not there yet](docs/from-multiverse.md#not-there-yet):** portals on signs, sharing of economy, recipes, advancements and statistics, a bonus chest, flat worlds with layers of your own, worlds of a single biome. Java plugins that need Multiverse do not find it with SoulWorlds.

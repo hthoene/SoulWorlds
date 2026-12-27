@@ -88,7 +88,7 @@ impl Plugin for Matches {
 export_plugin!(Matches);
 ```
 
-The crate `soulworlds-api` is in this repository and only on Git, as long as SoulWorlds is not released. It brings the SDK `soulshale-plugin` with it as `soulworlds_api::sdk`, so that both are of the same version:
+The crate `soulworlds-api` is in this repository and only on Git. It brings the SDK `soulshale-plugin` with it as `soulworlds_api::sdk`, so that both are of the same version:
 
 ```toml
 [lib]

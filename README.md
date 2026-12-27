@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/hthoene/SoulWorlds/releases"><img src="https://img.shields.io/github/v/release/hthoene/SoulWorlds?sort=semver&label=release&color=e2ac3f" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Soulshale-0.1.0--beta.40%20or%20newer-e2ac3f" alt="Needs Soulshale 0.1.0-beta.40 or newer">
   <img src="https://img.shields.io/badge/Minecraft-26.4.1-62b47a" alt="Minecraft 26.4.1">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache 2.0"></a>
@@ -31,7 +32,7 @@
 </p>
 
 > [!WARNING]
-> **The first version of SoulWorlds is very untested, and it is not released yet.** No real server has used it so far. It moves and deletes whole worlds and changes what players carry: try it on a copy of your server first.
+> **The first version of SoulWorlds is very untested.** No real server has used it so far. It moves and deletes whole worlds and changes what players carry: try it on a copy of your server first.
 
 > **Built with AI.** SoulWorlds is developed with AI. A person decides what is built and what is released, and every change has to pass the automatic checks first.
 
@@ -64,12 +65,10 @@ SoulWorlds » arena is deleted. For 24 hours /worlds restore #1 brings it back; 
 
 ## Install
 
-There is nothing to download yet. Once there is:
-
 1. Make a backup, and check that the server is [Soulshale](https://github.com/hthoene/soulshale/releases) 0.1.0-beta.40 or newer. An older one says that it lacks a plugin interface and goes on without SoulWorlds.
-2. Copy `soulworlds.soul` into `plugins/` and restart the server.
+2. Download `soulworlds.soul` from the [releases](https://github.com/hthoene/SoulWorlds/releases), copy it into `plugins/` and restart the server.
 
-It is built for Linux and macOS (x86_64 and ARM64) and for Windows (x86_64); so far it has only been tried on Linux with x86_64. Until then you can [build it yourself](docs/building.md).
+It is built for Linux and macOS (x86_64 and ARM64) and for Windows (x86_64); so far it has only been tried on Linux with x86_64. You can also [build it yourself](docs/building.md).
 
 ## First steps
 
