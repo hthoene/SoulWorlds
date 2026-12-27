@@ -409,7 +409,10 @@ impl Fake {
             work.run(&self.tree).unwrap();
         }
         let left = self.tree.below(places.work());
-        let is_left = |path: &PathBuf| path.to_string_lossy().contains("going-");
+        let is_left = |path: &PathBuf| {
+            let path = path.to_string_lossy();
+            path.contains("going-") || path.contains("copy-")
+        };
         assert!(!left.keys().any(is_left), "{:?}", left.keys());
     }
 
