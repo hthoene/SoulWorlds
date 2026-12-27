@@ -9,6 +9,7 @@ import time
 from collections import Counter
 
 import trial_groups
+from project import ID
 from server import report
 from trial_travel import Player
 from trial_groups import ROUNDS, fill, held
@@ -324,6 +325,15 @@ def many(worlds, program):
         while now() != all and time.monotonic() < end:
             time.sleep(0.2)
         trial.settles(here, all, "killed while it is taken back, and everything is there once")
+
+    # What was cut off goes on after each start, and gives whoever it reaches all that is noted by then.
+    end = time.monotonic() + 60
+    noted = server.folder / "plugins" / ID / "inventories" / "changes.toml"
+    while noted.read_text().count("[[changes]]") > noted.read_text().count("\ndone = true\n"):
+        if time.monotonic() > end:
+            raise ValueError("changes that were cut off are never done")
+        server.ask("save-all", "Saved the game")
+        time.sleep(0.5)
 
     # Everybody: those who are away have it as soon as they come.
     trial.inv("bulkedit playerprofile clear @all world=arena;group=default,arenas", "players in the game are done")
