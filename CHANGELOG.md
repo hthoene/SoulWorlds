@@ -2,7 +2,7 @@
 
 Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises the middle number.
 
-## 0.2.0
+## 0.2.0 (2026-12-28)
 
 - **Needs Soulshale 0.1.0-beta.41 or newer.** On beta.40 and older this version does not start.
 - **`/worlds clone` leaves everybody where they are.** A loaded world runs on while it is copied, and the main world, its Nether and its End can be copied too. `--remove-players` is accepted and no longer needed.
