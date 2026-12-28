@@ -36,6 +36,9 @@ const REPORT: Duration = Duration::from_secs(5);
 /// How often a folder is tried again that Windows does not let go, and after how many ticks.
 const TRIES: u32 = 10;
 const NEXT_TRY: u64 = 10;
+/// How often the server is asked again to unload a world it has refused, each time after [`NEXT_TRY`]:
+/// a task of a plugin that waits for the world is over soon.
+const UNLOADS: u32 = 6;
 /// The bytes of a megabyte.
 const MEGABYTE: u64 = 1_000_000;
 /// The server does not copy more slowly than that, in bytes a second.
@@ -149,6 +152,8 @@ pub struct Run {
     has_no_snapshot: bool,
     /// A folder that is to be renamed on the server's thread, or has been.
     shift: Option<Shift>,
+    /// The world the server has been asked to unload last, until the next step.
+    leaving: Option<Leaving>,
     /// The worlds it has unloaded.
     unloaded: Vec<Key>,
     /// Whether a folder waits to be deleted.
@@ -158,6 +163,16 @@ pub struct Run {
     /// Whose order it is, and how that ends, once the tables say so.
     order: Option<Arc<Order>>,
     ending: Option<Ending>,
+}
+
+/// A world that is being unloaded.
+#[derive(Debug)]
+struct Leaving {
+    is_saved: bool,
+    /// How often the server has refused.
+    refusals: u32,
+    /// Whether it is to be asked again.
+    is_due: bool,
 }
 
 /// A copy on its way.
@@ -317,6 +332,7 @@ impl Run {
             snapshot: None,
             has_no_snapshot: false,
             shift: None,
+            leaving: None,
             unloaded: Vec::new(),
             has_going: false,
             deed: None,
@@ -388,6 +404,10 @@ impl Run {
                 Some(Err(why)) => return self.no_snapshot(around, why),
             }
         }
+        let failed = match self.unload_again(around, failed) {
+            Ok(turn) => return turn,
+            Err(failed) => failed,
+        };
         let has_news = failed.is_some();
         self.failed = failed.or(self.failed.take());
         let found = match self.look(around, has_news, now) {
@@ -420,6 +440,30 @@ impl Run {
             }
             step => self.do_step(&step, around, &found, now),
         }
+    }
+
+    /// Asks once more for what the server has refused only for the moment. `Err`: there is nothing to
+    /// ask for, and this is why something has failed.
+    fn unload_again(
+        &mut self,
+        around: &Around<'_>,
+        failed: Option<Message>,
+    ) -> Result<Turn, Option<Message>> {
+        let key = self.focus().clone();
+        let Some(leaving) = &mut self.leaving else {
+            return Err(failed);
+        };
+        if failed.is_some() && leaving.refusals < UNLOADS {
+            leaving.refusals += 1;
+            leaving.is_due = true;
+            return Ok(self.again(NEXT_TRY, None));
+        }
+        if !mem::take(&mut leaving.is_due) || around.server.find(&key) == Loaded::Gone {
+            return Err(failed);
+        }
+        let asked = around.server.unload(&key, leaving.is_saved);
+        asked.map_err(|why| Some(Message::text(why)))?;
+        Ok(self.again(1, None))
     }
 
     fn look(
@@ -476,6 +520,7 @@ impl Run {
 
     fn do_step(&mut self, step: &Step, around: &Around<'_>, found: &Found, now: Duration) -> Turn {
         let work = around.places.work();
+        self.leaving = None;
         let done = match step {
             Step::Settle(_) | Step::Strike => {
                 // It has to come to its end, so this is tried until it works.
@@ -815,6 +860,11 @@ impl Run {
             }
             Step::Unload { is_saved } => {
                 self.unloaded.push(key.clone());
+                self.leaving = Some(Leaving {
+                    is_saved: *is_saved,
+                    refusals: 0,
+                    is_due: false,
+                });
                 return said(server.unload(key, *is_saved));
             }
             Step::Delete => {

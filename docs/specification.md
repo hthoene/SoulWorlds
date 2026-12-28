@@ -912,7 +912,7 @@ After the rules all our plugins share: list and data of worlds, properties, crea
 | **Create** | search of the spawn, first chunks, files | registering the world | 2 ms | preparing runs on threads of its own; the longest tick is about 1 ms longer than without it |
 | **Import, load** | look at the folder, read spawn and settings | registering | 2 ms | 1.5 ms. The server converts formats beside the tick |
 | **Unload** | writing the chunks | taking the world out | 5 ms | 1.4 to 2.8 ms; the world is written while the ticks go on, also on a slow disk |
-| **Clone** | copying | hand-out of a consistent state | 2 ms | the server saves all worlds together between two ticks and copies beside them (after beta.40) |
+| **Clone** | copying | hand-out of a consistent state | 2 ms | the server saves all worlds together between two ticks and copies beside them (since beta.41) |
 | **Regenerate** | the same as unload and create | renaming the folder; registering | as these | |
 | **Delete, restore** | deleting files, hours later | renaming the folder; unload and load | as these | deleting for good is a call of the server; keeping and restoring a plugin does with the files itself. The name is free at once (5.4) |
 | **Back up one world** | copying | consistent state | 2 ms | as clone: the copy of a loaded world |

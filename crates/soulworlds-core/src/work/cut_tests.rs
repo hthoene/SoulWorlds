@@ -153,6 +153,8 @@ enum Refusal {
     OpenLater,
     UnloadAtOnce,
     UnloadLater,
+    /// Only the first time.
+    UnloadOnce,
     CopyAtOnce,
     CopyLater,
     /// It cannot copy a loaded world at all.
@@ -185,6 +187,8 @@ struct Fake {
     is_needed: Cell<bool>,
     is_backing_up: Cell<bool>,
     refusal: Cell<Refusal>,
+    /// How often it has kept a world only for a moment.
+    kept: Cell<usize>,
     tables: Tables,
     opened: Cell<u32>,
     clock: Cell<u32>,
@@ -220,6 +224,7 @@ impl Fake {
             is_needed: Cell::new(false),
             is_backing_up: Cell::new(false),
             refusal: Cell::new(refusal),
+            kept: Cell::new(0),
             tables,
             opened: Cell::new(0),
             clock: Cell::new(0),
@@ -283,6 +288,11 @@ impl Fake {
             }
         }
         if let Some(key) = self.leaving.take() {
+            if self.refusal.get() == Refusal::UnloadOnce {
+                self.refusal.set(Refusal::Nothing);
+                self.kept.set(self.kept.get() + 1);
+                return Some(Message::text("refused"));
+            }
             if self.refusal.get() == Refusal::UnloadLater || !self.people.borrow().is_empty() {
                 return Some(Message::text("refused"));
             }
@@ -767,6 +777,22 @@ fn a_disk_that_fails_once_does_no_harm() {
             );
         }
     });
+}
+
+#[test]
+fn a_world_the_server_keeps_for_a_moment_is_unloaded_all_the_same() {
+    let times = AtomicUsize::new(0);
+    each(|case, tables| {
+        let fake = Fake::running(tree(), Refusal::UnloadOnce, tables);
+        let (ending, _) = fake.run((case.operation)()).unwrap();
+        assert!(
+            !matches!(ending, Ending::Failed(_)),
+            "{}: {ending:?}",
+            case.name
+        );
+        times.fetch_add(fake.kept.get(), Relaxed);
+    });
+    assert!(times.into_inner() > 0);
 }
 
 #[test]
