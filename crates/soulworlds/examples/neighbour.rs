@@ -379,8 +379,9 @@ impl ConcurrentPlugin for Neighbour {
                 world.back,
                 world.last
             );
-            info!("{line}");
+            // Whoever sees it on the console may kill the server at once.
             note(&line)?;
+            info!("{line}");
             let follows = *lock(&this.follows);
             if let Some(follows) = follows {
                 let following = follow(ctx, world);
