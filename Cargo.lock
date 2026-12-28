@@ -20,7 +20,7 @@ dependencies = [
 [[package]]
 name = "alloc-counter"
 version = "0.10.0"
-source = "git+https://github.com/hthoene/SoulKit?rev=7df703cedeb039af7fd6246200983e6a51149533#7df703cedeb039af7fd6246200983e6a51149533"
+source = "git+https://github.com/hthoene/SoulKit?rev=6ab1912d51a919a805e0574f56932befe545a374#6ab1912d51a919a805e0574f56932befe545a374"
 
 [[package]]
 name = "alloca"
@@ -599,7 +599,7 @@ checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 [[package]]
 name = "soulkit"
 version = "0.10.0"
-source = "git+https://github.com/hthoene/SoulKit?rev=7df703cedeb039af7fd6246200983e6a51149533#7df703cedeb039af7fd6246200983e6a51149533"
+source = "git+https://github.com/hthoene/SoulKit?rev=6ab1912d51a919a805e0574f56932befe545a374#6ab1912d51a919a805e0574f56932befe545a374"
 dependencies = [
  "arc-swap",
  "rustix",
@@ -611,7 +611,7 @@ dependencies = [
 [[package]]
 name = "soulkit-api"
 version = "0.10.0"
-source = "git+https://github.com/hthoene/SoulKit?rev=7df703cedeb039af7fd6246200983e6a51149533#7df703cedeb039af7fd6246200983e6a51149533"
+source = "git+https://github.com/hthoene/SoulKit?rev=6ab1912d51a919a805e0574f56932befe545a374#6ab1912d51a919a805e0574f56932befe545a374"
 dependencies = [
  "serde_json",
  "soulkit",
@@ -621,7 +621,7 @@ dependencies = [
 [[package]]
 name = "soulkit-server"
 version = "0.10.0"
-source = "git+https://github.com/hthoene/SoulKit?rev=7df703cedeb039af7fd6246200983e6a51149533#7df703cedeb039af7fd6246200983e6a51149533"
+source = "git+https://github.com/hthoene/SoulKit?rev=6ab1912d51a919a805e0574f56932befe545a374#6ab1912d51a919a805e0574f56932befe545a374"
 dependencies = [
  "serde_json",
  "sha2",
@@ -634,22 +634,22 @@ dependencies = [
 [[package]]
 name = "soulshale-abi"
 version = "0.1.0-beta.40"
-source = "git+https://github.com/hthoene/soulshale?rev=2b49b4b63fed23201784f8d417e56c9f8d2bf973#2b49b4b63fed23201784f8d417e56c9f8d2bf973"
+source = "git+https://github.com/hthoene/soulshale?rev=776c5dbd11422d850350a3874487536181aba28d#776c5dbd11422d850350a3874487536181aba28d"
 
 [[package]]
 name = "soulshale-abi"
 version = "0.1.0-beta.41"
-source = "git+https://github.com/hthoene/soulshale?rev=245261f29fbad43288f3ce3e0544fe4f7996844c#245261f29fbad43288f3ce3e0544fe4f7996844c"
+source = "git+https://github.com/hthoene/soulshale?rev=36f76cca092c0c4fd4e8196841467a23d6d12f23#36f76cca092c0c4fd4e8196841467a23d6d12f23"
 
 [[package]]
 name = "soulshale-keys"
 version = "1.0.0"
-source = "git+https://github.com/hthoene/soulshale?rev=245261f29fbad43288f3ce3e0544fe4f7996844c#245261f29fbad43288f3ce3e0544fe4f7996844c"
+source = "git+https://github.com/hthoene/soulshale?rev=36f76cca092c0c4fd4e8196841467a23d6d12f23#36f76cca092c0c4fd4e8196841467a23d6d12f23"
 
 [[package]]
 name = "soulshale-plugin"
 version = "2.2.0"
-source = "git+https://github.com/hthoene/soulshale?rev=245261f29fbad43288f3ce3e0544fe4f7996844c#245261f29fbad43288f3ce3e0544fe4f7996844c"
+source = "git+https://github.com/hthoene/soulshale?rev=36f76cca092c0c4fd4e8196841467a23d6d12f23#36f76cca092c0c4fd4e8196841467a23d6d12f23"
 dependencies = [
  "soulshale-abi 0.1.0-beta.41",
  "soulshale-keys",
@@ -657,8 +657,8 @@ dependencies = [
 
 [[package]]
 name = "soulshale-wasm-gen"
-version = "0.1.5"
-source = "git+https://github.com/hthoene/soulshale-wasm?rev=af6ab9e8f0044ca28e74ec8b6e9b5d0f2105da6d#af6ab9e8f0044ca28e74ec8b6e9b5d0f2105da6d"
+version = "0.1.6"
+source = "git+https://github.com/hthoene/soulshale-wasm?rev=026afa1a2e3cc240071cc4179eae4f0c8966eb15#026afa1a2e3cc240071cc4179eae4f0c8966eb15"
 dependencies = [
  "soulshale-abi 0.1.0-beta.40",
  "wit-parser 0.263.0",
@@ -666,8 +666,8 @@ dependencies = [
 
 [[package]]
 name = "soulshale-wasm-guest"
-version = "0.1.5"
-source = "git+https://github.com/hthoene/soulshale-wasm?rev=af6ab9e8f0044ca28e74ec8b6e9b5d0f2105da6d#af6ab9e8f0044ca28e74ec8b6e9b5d0f2105da6d"
+version = "0.1.6"
+source = "git+https://github.com/hthoene/soulshale-wasm?rev=026afa1a2e3cc240071cc4179eae4f0c8966eb15#026afa1a2e3cc240071cc4179eae4f0c8966eb15"
 dependencies = [
  "soulshale-abi 0.1.0-beta.40",
  "soulshale-wasm-gen",
