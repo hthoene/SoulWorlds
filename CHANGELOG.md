@@ -11,6 +11,7 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - `/worlds tp` and `spawn` take selectors with conditions, such as `@a[distance=..5]`.
 - `/worlds generators` and the suggestions of `create` and `import` name what plugins have registered.
 - `/worlds unload --no-save` and `remove --no-save` say from when the state is that the world has on the disk.
+- **Deleting, unloading and making a world anew no longer fail because a plugin is busy there for a moment.** If the server keeps the world, SoulWorlds asks again for up to three seconds.
 - Worlds are recognised as before. If you put copies of a map in the place of a world again and again, read [what the original needs](docs/for-operators.md#making-and-importing-worlds) with this Soulshale.
 - New worlds can have a bonus chest, flat ones layers of your own, and a world can consist of a single biome.
 - `/worlds usage` shows how long the ticks of each world take, and what keeps an empty world loaded: a plugin, `/forceload` or somebody on the way there.
