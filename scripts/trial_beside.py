@@ -7,10 +7,12 @@ holds chunks, one with money, SoulGuard, SoulPlots and SoulEdit, and a proxy in 
 
 import os
 import pathlib
+import random
 import re
 import shutil
 import subprocess
 import time
+from collections import Counter
 
 import trial_outside
 import trial_portals
@@ -19,6 +21,9 @@ from server import CACHE, report
 from side_by_side import free_port, launched
 from trial_kept import QUIET
 from trial_travel import Player
+
+
+ROUNDS = int(os.environ.get("ROUNDS", 8))
 
 
 class Beside(trial_rest.Rest):
@@ -39,8 +44,10 @@ def chunks(worlds, program):
     start = len(server.lines)
     for _ in range(3):
         trial.stays_open("arena", "it stays while a plugin holds a chunk")
-    told = [line for line in server.lines[start:] if "holds chunks in it" in line]
+    told = [line for line in server.lines[start:] if "stays loaded although" in line]
     server.expect(len(told) == 1, f"the console was told {told}")
+    server.expect("the plugin neighbour" in told[0], f"it does not say who: {told}")
+    report("ok ", server.ask("worlds usage", "kept loaded by the plugin neighbour"))
     trial.neighbour("release")
     trial.rests("arena", "and goes once it does not")
     trial.do("load arena", "arena is loaded")
@@ -158,6 +165,56 @@ def money(worlds, program):
     for player in (anna, ben):
         player.leave()
     server.stop()
+
+
+def paid(seed):
+    def trial_of(worlds, program):
+        """The server killed between a payment and the arrival, or a moment later. Whoever is there has paid
+        once, and whoever is not has their money. The bank writes its file at once, or later than SoulWorlds."""
+        trial = Beside(worlds, f"-beside-paid-{seed}", program)
+        server = trial.server
+        trial.create("arena")
+        trial.create("there")
+        trial_outside.neighbour(server)
+        for name, value in (("amount", "30"), ("currency", "@economy"), ("enabled", "true")):
+            trial.do(f"modify there set entryfee-{name} {value}", "is now")
+        seen = Counter()
+        draw = random.Random(seed)
+        ben = trial.joins("Ben")
+        for number in range(ROUNDS):
+            trial.goes("Ben", "arena", "0 -60 0")
+            trial.neighbour("books 0")
+            trial.neighbour("bank Ben 100")
+            delay = (0, 0, 60, 400)[number % 4]
+            trial.neighbour(f"books {delay}")
+            server.ask("save-all flush", "Saved the game")
+            start = len(server.lines)
+            server.say("worlds tp Ben there")
+            time.sleep(draw.random() ** 2 * (0.3 if number % 3 else 1.5))
+            server.kill()
+            has_heard = any("Ben is in there now" in line for line in server.lines[start:])
+            books = (server.folder / "plugins/neighbour/bank.txt").read_text()
+            server.start()
+            server.settled()
+            time.sleep(0.5)
+            ben = trial.joins("Ben")
+            is_there = trial.is_so(trial.at("there", "Ben"))
+            wanted = 70 if is_there else 100
+            end = time.monotonic() + 20
+            while (now := float(trial.neighbour("money Ben").split()[-1])) != wanted:
+                if time.monotonic() > end:
+                    raise ValueError(f"round {number}, books {delay} ms later: there {is_there}, but {now} coins; before the start {books}")
+                time.sleep(0.5)
+            before = "paid in the file" if " 70" in books else "not paid in the file"
+            seen[f"{before}, {'there' if is_there else 'not there'}"] += 1
+            open_ones = [line for line in server.lines if re.search("payment|panicked|/ERROR", line)]
+            server.expect(not open_ones, f"reported: {open_ones[:3]}")
+            report("ok ", f"round {number}: {before}, told of the arrival: {has_heard}, there: {is_there}, {now} coins")
+        report("ok ", f"killed {ROUNDS} times: {dict(seen)}")
+        ben.leave()
+        server.stop()
+
+    return trial_of
 
 
 def arena_of_all(worlds, name, *more):
@@ -321,6 +378,7 @@ TRIALS = {
     "beside-chunks": chunks,
     "beside-gone": gone,
     "beside-money": money,
+    **{f"beside-paid-{seed}": paid(seed) for seed in range(4)},
     "beside-rest": rest,
     "beside-crash": crash,
     "beside-proxy": proxy,

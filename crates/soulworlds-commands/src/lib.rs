@@ -38,8 +38,8 @@ pub use admin::question;
 pub use look::is_shown_to;
 pub use portal::does as portal_does;
 pub use seen::{
-    AtBorder, BeforeAndAfter, Counted, Edit, Gift, Inventories, Moving, Person, Portals, Seen,
-    Server, Show, ShowUsage, Travel, Trip, Usage, Use, Weighed,
+    Answers, Asker, AtBorder, BeforeAndAfter, Counted, Edit, Gift, Inventories, Moving, Person,
+    Portals, Registered, Seen, Server, Show, ShowUsage, Travel, Trip, Usage, Use, Weighed,
 };
 pub use travel::{NODES, coordinates};
 

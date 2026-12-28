@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 license = "Apache-2.0"
@@ -15,18 +15,19 @@ soulworlds-core = { path = "crates/soulworlds-core" }
 soulworlds-commands = { path = "crates/soulworlds-commands" }
 soulworlds-api = { path = "crates/soulworlds-api" }
 # What all plugins share. It brings the SDK of Soulshale and the WASM guest along.
-soulkit = { git = "https://github.com/hthoene/SoulKit", rev = "40fe0301f291df848d2aeeb379741420da4f36b0", default-features = false }
-soulkit-server = { git = "https://github.com/hthoene/SoulKit", rev = "40fe0301f291df848d2aeeb379741420da4f36b0" }
-soulkit-api = { git = "https://github.com/hthoene/SoulKit", rev = "40fe0301f291df848d2aeeb379741420da4f36b0" }
+soulkit = { git = "https://github.com/hthoene/SoulKit", rev = "9b789f9674cce4b0287d9eab87a001d5c25fd438", default-features = false }
+soulkit-server = { git = "https://github.com/hthoene/SoulKit", rev = "9b789f9674cce4b0287d9eab87a001d5c25fd438" }
+soulkit-api = { git = "https://github.com/hthoene/SoulKit", rev = "9b789f9674cce4b0287d9eab87a001d5c25fd438" }
 # Counts memory in tests.
-alloc-counter = { git = "https://github.com/hthoene/SoulKit", rev = "40fe0301f291df848d2aeeb379741420da4f36b0" }
+alloc-counter = { git = "https://github.com/hthoene/SoulKit", rev = "9b789f9674cce4b0287d9eab87a001d5c25fd438" }
 # Changes single values in a file and leaves comments, order and what we do not know as they are.
 # From the makers of the parser SoulKit reads settings with, on the same parts.
 toml_edit = { version = "0.25.22", default-features = false, features = ["parse", "display"] }
 # Reads the packed files of a world before it is opened. The implementation in Rust, so it builds for
 # WASM as well.
 flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
-# Reads what the server says about a game rule. SoulKit has it already.
+# Reads what the server says about a game rule and what somebody types about a flat world. SoulKit has
+# it already.
 serde_json = "1.0.157"
 # The filter of lists takes regular expressions, as the original does. This one needs no tables, runs in
 # linear time and is bounded in size, so nobody can hold up a thread with an expression.

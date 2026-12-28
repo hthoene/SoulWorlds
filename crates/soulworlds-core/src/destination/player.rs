@@ -52,6 +52,7 @@ impl Target {
             },
             is_exact: false,
             thrown: None,
+            needs_bed: false,
         }
     }
 }

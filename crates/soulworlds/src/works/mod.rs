@@ -20,10 +20,9 @@ use soulkit::command::Sender;
 use soulkit::files::Problem;
 use soulkit::folders::RealDisk;
 use soulkit::message::{Message, Tone};
-use soulkit_server::sdk::{
-    Ctx, Location, Owner, Player, Result, Uuid, Vec3, World, error, scheduler,
-};
+use soulkit_server::sdk::{Ctx, Owner, Player, Result, Uuid, World, error, scheduler};
 use soulkit_server::trouble;
+use soulworlds_commands::Asker;
 use soulworlds_core::import::{Grounds, Old};
 use soulworlds_core::kept::number_of;
 use soulworlds_core::name::Key;
@@ -34,7 +33,7 @@ use soulworlds_core::view::{Status, View, Why, WorldNumber};
 use soulworlds_core::work::order::{How, Order};
 use soulworlds_core::work::start::{arrive, cannot_load, loads};
 use soulworlds_core::work::{
-    After, Around, Busy, Ending, Operation, Places, Queue, Run, Spawn, Turn, Turns, check, intent,
+    After, Around, Busy, Ending, Operation, Places, Queue, Run, Turn, Turns, check, intent,
 };
 
 use crate::folders;
@@ -65,12 +64,11 @@ struct Shared {
     queue: Mutex<Queue<Waiting>>,
     /// Why the server could not do what an operation has asked for, until its next turn.
     refused: Mutex<HashMap<Key, Message>>,
-    /// The spawns of worlds that are being made, which get their pitch as soon as the world is open:
-    /// the server takes none with a new one.
-    spawns: Mutex<HashMap<Key, Spawn>>,
     /// The worlds the server's own settings name.
     configured: Mutex<Vec<Key>>,
     is_backing_up: AtomicBool,
+    /// The copy of a loaded world the server makes for us. Such operations run one after the other.
+    copy: Mutex<Option<Copied>>,
     /// The number of the next intent.
     next: AtomicU64,
     began: Instant,
@@ -95,11 +93,14 @@ impl fmt::Debug for Works {
     }
 }
 
+/// The new world of a copy, and how that has ended.
+type Copied = (Key, Option<std::result::Result<(), String>>);
+
 /// An operation that waits for its turn.
 #[derive(Debug)]
 struct Waiting {
     operation: Box<dyn Operation>,
-    asker: Asker,
+    asker: Listener,
     /// The number of its intent, if an earlier run of the server has begun it.
     resumed: Option<u64>,
     /// Whose order it is, if a plugin or a page has given it.
@@ -107,12 +108,12 @@ struct Waiting {
 }
 
 /// Who wants to know how it ends.
-#[derive(Clone, Copy, Debug)]
-enum Asker {
+#[derive(Clone, Debug)]
+enum Listener {
     /// Somebody has typed it.
-    Sender(Sender),
+    Somebody(Asker),
     /// Somebody has ordered it through a plugin or a page. They hear of it there.
-    Order(Sender),
+    Order(Asker),
     /// The start loads it, so only what goes wrong is worth a line.
     Start,
     /// A visitor waits for the world, and the same holds.
@@ -121,17 +122,17 @@ enum Asker {
     Rest,
 }
 
-impl Asker {
-    const fn player(self) -> Option<u128> {
+impl Listener {
+    const fn player(&self) -> Option<u128> {
         match self {
-            Self::Sender(sender) | Self::Order(sender) => player(sender),
+            Self::Somebody(asker) | Self::Order(asker) => player(asker.sender),
             Self::Start | Self::Visitor | Self::Rest => None,
         }
     }
 
     /// Whether somebody wants it, and not SoulWorlds by itself.
-    const fn is_somebody(self) -> bool {
-        matches!(self, Self::Sender(_) | Self::Order(_))
+    const fn is_somebody(&self) -> bool {
+        matches!(self, Self::Somebody(_) | Self::Order(_))
     }
 }
 
@@ -139,7 +140,7 @@ impl Asker {
 #[derive(Debug)]
 struct Job {
     run: Run,
-    asker: Asker,
+    asker: Listener,
 }
 
 fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -167,9 +168,9 @@ impl Works {
             places: OnceLock::new(),
             queue: Mutex::default(),
             refused: Mutex::default(),
-            spawns: Mutex::default(),
             configured: Mutex::default(),
             is_backing_up: AtomicBool::new(false),
+            copy: Mutex::default(),
             next: AtomicU64::new(1),
             began: Instant::now(),
             away: Away::default(),
@@ -201,7 +202,7 @@ impl Works {
     pub fn ask(
         &self,
         operation: Box<dyn Operation>,
-        sender: Sender,
+        asker: Asker,
         order: Option<Arc<Order>>,
     ) -> std::result::Result<(), Message> {
         let view = self.0.worlds.view();
@@ -210,9 +211,9 @@ impl Works {
         let what = Waiting {
             operation,
             asker: if order.is_some() {
-                Asker::Order(sender)
+                Listener::Order(asker)
             } else {
-                Asker::Sender(sender)
+                Listener::Somebody(asker)
             },
             resumed: None,
             order,
@@ -288,7 +289,7 @@ impl Works {
             let name = operation.key().short().to_owned();
             let what = Waiting {
                 operation,
-                asker: Asker::Sender(Sender::Console),
+                asker: Listener::Somebody(Sender::Console.into()),
                 resumed: Some(number),
                 order: left.orders.get(&number).cloned(),
             };
@@ -314,7 +315,7 @@ impl Works {
         for load in due {
             let what = Waiting {
                 operation: Box::new(load),
-                asker: Asker::Start,
+                asker: Listener::Start,
                 resumed: None,
                 order: None,
             };
@@ -408,13 +409,13 @@ impl Works {
                 lock(&self.0.queue).over(&key);
                 let refused = why.clone();
                 let why = match asker {
-                    Asker::Sender(_) | Asker::Order(_) | Asker::Rest => why,
-                    Asker::Start | Asker::Visitor => {
+                    Listener::Somebody(_) | Listener::Order(_) | Listener::Rest => why,
+                    Listener::Start | Listener::Visitor => {
                         let worlds = &self.0.worlds;
                         worlds.change(|view| cannot_load(view, &key, why))
                     }
                 };
-                self.tell(asker, why, true);
+                self.tell(&asker, why, true);
                 self.end(order, Ending::Failed(refused.clone()));
                 self.has_ended(&keys, Some(&refused));
             }
@@ -437,7 +438,7 @@ impl Works {
                 if let Some(why) = refused {
                     lock(&me.0.queue).over(job.run.operation().key());
                     me.end(job.run.order().cloned(), Ending::Failed(why.clone()));
-                    me.tell(job.asker, why.tone(Tone::Error), true);
+                    me.tell(&job.asker, why.tone(Tone::Error), true);
                 } else {
                     me.carry_on(job, None);
                 }
@@ -519,7 +520,7 @@ impl Works {
                 }
                 Turn::Later { ticks, why } => {
                     if let Some(why) = why {
-                        self.tell(job.asker, why, true);
+                        self.tell(&job.asker, why, true);
                     }
                     let works = self.clone();
                     self.beside(&key, ticks, move || {
@@ -536,7 +537,7 @@ impl Works {
                     if after.has_new_spawn {
                         ground::adjust(&self.0.looks, &self.0.worlds.view(), &key);
                     }
-                    self.tell(job.asker, answer, ending != Ending::Done);
+                    self.tell(&job.asker, answer, ending != Ending::Done);
                     let keys = job.run.operation().keys();
                     self.come_after(after, &keys);
                     self.has_ended(
@@ -563,7 +564,7 @@ impl Works {
         for load in after.loads {
             let what = Waiting {
                 operation: Box::new(load),
-                asker: Asker::Start,
+                asker: Listener::Start,
                 resumed: None,
                 order: None,
             };
@@ -628,38 +629,26 @@ impl Works {
         })
     }
 
-    fn tell(&self, asker: Asker, what: Message, is_problem: bool) {
+    fn tell(&self, asker: &Listener, what: Message, is_problem: bool) {
         let to = match asker {
-            Asker::Sender(Sender::Player(id))
-                if Player::new(Uuid::from_u128(id)).info().is_err() =>
+            Listener::Somebody(asker)
+                if player(asker.sender)
+                    .is_some_and(|id| Player::new(Uuid::from_u128(id)).info().is_err()) =>
             {
                 // They have left, and somebody has to know.
-                Sender::Console
+                Sender::Console.into()
             }
-            Asker::Sender(sender) => sender,
-            Asker::Order(_) | Asker::Start | Asker::Visitor if is_problem => Sender::Console,
-            Asker::Order(_) | Asker::Start | Asker::Visitor | Asker::Rest => return,
+            Listener::Somebody(asker) => asker.clone(),
+            Listener::Order(_) | Listener::Start | Listener::Visitor if is_problem => {
+                Sender::Console.into()
+            }
+            Listener::Order(_) | Listener::Start | Listener::Visitor | Listener::Rest => return,
         };
         self.0.worlds.tell(to, what);
     }
 
     /// The server has just opened a world, whoever has asked for it.
-    pub fn loaded(&self, ctx: &Ctx<'_>, world: World) {
-        let key = world.dimension().ok().and_then(|id| Key::parse(&id));
-        let spawn = key.and_then(|key| lock(&self.0.spawns).remove(&key));
-        if let Some(spawn) = spawn {
-            let [x, y, z] = spawn.at;
-            let to = Location {
-                world: world.0,
-                pos: Vec3 { x, y, z },
-                yaw: spawn.yaw,
-                pitch: spawn.pitch,
-            };
-            if let Err(why) = ctx.world(world.0).set_spawn_point(&to) {
-                trouble::note("the pitch of a spawn", &why);
-                error!("the spawn of a new world has no pitch: {why}");
-            }
-        }
+    pub fn loaded(&self, world: World) {
         self.opened(world);
         if let Some(key) = world.dimension().ok().and_then(|id| Key::parse(&id)) {
             self.tell_of(What::Load, &key);
@@ -745,7 +734,6 @@ impl Works {
 
     /// A world has not come, for this reason.
     pub fn stays_away(&self, key: &Key, why: Message) {
-        lock(&self.0.spawns).remove(key);
         // Under the lock, so that an operation cannot end between the two.
         if lock(&self.0.queue).has(key) {
             lock(&self.0.refused).insert(key.clone(), why);
@@ -764,6 +752,15 @@ impl Works {
             self.0.worlds.change(|view| {
                 view.set_status(key, Status::Open(number));
             });
+        }
+    }
+
+    /// The server has copied a loaded world to this one, or has not, for this reason.
+    pub fn copied(&self, to: &Key, how: std::result::Result<(), String>) {
+        let mut copy = lock(&self.0.copy);
+        // Other plugins have worlds copied as well.
+        if let Some((_, end)) = copy.as_mut().filter(|(own, _)| own == to) {
+            *end = Some(how);
         }
     }
 

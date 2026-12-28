@@ -2,6 +2,7 @@
 
 use soulkit::arguments;
 use soulkit::command::{LongSwitch, Required};
+use soulkit::message::Message;
 use soulworlds_core::name::Key;
 use soulworlds_core::work::{Remove, Unload};
 
@@ -32,7 +33,9 @@ pub const COMMAND: Command = Command::new(&["remove"], "soulworlds.core.remove",
             unload
         })
     };
-    super::begin(call, remove, "world.remove.begun", name)
+    let is_lost = given.no_save && !given.keep_loaded && !given.no_unload;
+    let state = is_lost.then(|| super::state_on_disk(call, &world)).flatten();
+    super::begin_and_say(call, remove, Message::new("world.remove.begun").arg(&**name), state)
 })
 .within(&WORLDS)
 .text("world.remove")

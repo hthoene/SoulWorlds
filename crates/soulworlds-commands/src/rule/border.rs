@@ -8,6 +8,7 @@ use soulworlds_core::rule::border::{Border, Change};
 
 use crate::SoulWorlds;
 use crate::kind::open_world_of;
+use crate::seen::asker;
 
 /// Who may change a border and look at it.
 pub const NODE: &str = "soulworlds.core.worldborder";
@@ -35,7 +36,7 @@ pub fn look(
     let entry = open_world_of(call, world)?.entry;
     let key = entry.key.clone();
     let look = Box::new(move |border| look(border, &entry.name));
-    call.own().server.border(&key, look, call.sender())?;
+    call.own().server.border(&key, look, asker(call.caller()))?;
     Ok(Outcome::Reply(Vec::new()))
 }
 

@@ -1,14 +1,14 @@
 //! `/worlds usage`: which world makes the server work, and how much it takes.
 
-use std::cmp::Reverse;
-
 use soulkit::arguments;
 use soulkit::command::kind::PAGE;
 use soulkit::command::page::page_turned;
 use soulkit::command::{LongSetting, Outcome, Sender};
 use soulkit::message::{Message, Tone};
+use soulworlds_core::rest::Holder;
 use soulworlds_core::work::size;
 
+use crate::seen::asker;
 use crate::modify::INFO;
 use crate::seen::{Usage, Use};
 use crate::{Command, SoulWorlds, WORLDS, look};
@@ -28,8 +28,12 @@ pub const COMMAND: Command = Command::new(&["usage"], INFO, |given, call| {
     let show = move |usage: Usage| {
         let Usage { mut worlds, longest } = usage;
         worlds.retain(|one| !hidden.contains(&one.world));
-        // Both cost time with every tick.
-        worlds.sort_by_key(|one| (Reverse(one.beings.saturating_add(one.chunks)), one.world.clone()));
+        // What takes the same time goes by what costs some with every tick.
+        let work = |one: &Use| one.beings.saturating_add(one.chunks);
+        worlds.sort_by(|one, other| {
+            let tick = tenths(other).cmp(&tenths(one));
+            tick.then_with(|| work(other).cmp(&work(one))).then_with(|| one.world.cmp(&other.world))
+        });
         let title = Message::new("admin.usage.title");
         let shown = |one: &Use| line(&look::name(&view, &one.world), one);
         let mut lines = if is_whole {
@@ -48,7 +52,7 @@ pub const COMMAND: Command = Command::new(&["usage"], INFO, |given, call| {
         }
         lines
     };
-    seen.server.usage(Box::new(show), call.sender());
+    seen.server.usage(Box::new(show), asker(call.caller()));
     Ok(Outcome::Reply(Vec::new()))
 })
 .within(&WORLDS)
@@ -62,12 +66,28 @@ fn line(name: &str, one: &Use) -> Message {
     } else {
         Message::new("admin.usage.at-least").arg(bytes)
     };
-    Message::new("admin.usage.world")
+    let line = Message::new("admin.usage.world")
         .arg(name)
+        .arg(Message::decimal(one.tick, 1))
         .arg(one.players)
         .arg(one.chunks)
         .arg(one.beings)
-        .arg(bytes)
+        .arg(bytes);
+    if one.holders.is_empty() {
+        return line;
+    }
+    let holders = Message::listed(one.holders.iter().map(Holder::message));
+    Message::dotted([line, Message::new("admin.usage.held").arg(holders)])
+}
+
+/// The time of its ticks as it is shown.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a tick is neither negative nor that long"
+)]
+fn tenths(one: &Use) -> u64 {
+    (one.tick * 10.0).round() as u64
 }
 
 #[cfg(test)]
@@ -95,8 +115,9 @@ mod tests {
             told,
             [
                 "Loaded worlds",
-                "lobby: 2 players, 200 chunks, 20 beings, 12 MB",
-                "arena: 1 players, 100 chunks, 10 beings, at least 12 MB",
+                "lobby: 1.3 ms a tick, 2 players, 200 chunks, 20 beings, 12 MB",
+                "arena: 1.3 ms a tick, 1 players, 100 chunks, 10 beings, at least 12 MB · \
+                 kept loaded by the plugin shop (3 chunks)",
                 "The longest SoulWorlds has held up a tick since the start: 1.3 ms, for removing beings.",
             ]
         );

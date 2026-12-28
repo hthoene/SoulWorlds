@@ -10,9 +10,10 @@ use soulkit::place::{Footing, Search};
 use soulkit::price::Price;
 use soulkit_server::sdk::abi::entities::effect_flag;
 use soulkit_server::sdk::abi::game_mode;
-use soulkit_server::sdk::{Ctx, Key as Id, Owner, Player, Uuid, Vec3, World, scheduler};
+use soulkit_server::sdk::{Ctx, Key as Id, Location, Owner, Player, Uuid, Vec3, World, scheduler};
 use soulkit_server::travel::{End, Go, Goal, Journey};
 use soulkit_server::{Paid, Till, trouble};
+use soulworlds_commands::Asker;
 use soulworlds_core::access::{self, Number};
 use soulworlds_core::destination::{Spot, Target};
 use soulworlds_core::name::Key;
@@ -22,6 +23,7 @@ use soulworlds_core::view::{Status, View};
 
 use super::boxes::place;
 use super::{Door, Journeys, handle, here, may, platform, riders, unpaid};
+use crate::players::seek::seek_bed;
 
 /// The server takes no faster motion, in blocks per tick on each axis.
 const FASTEST: f64 = 10.0;
@@ -32,7 +34,7 @@ const SWAY_TICKS: i32 = 60;
 #[derive(Debug)]
 pub struct Way {
     player: OnlinePlayer,
-    asker: Sender,
+    asker: Asker,
     tally: Arc<Tally>,
     /// Whether they go through a portal, which they see for themselves.
     is_quiet: bool,
@@ -62,7 +64,7 @@ pub struct Toll {
 #[derive(Debug)]
 pub struct Tally {
     journeys: Journeys,
-    asker: Sender,
+    asker: Asker,
     all: usize,
     there: AtomicUsize,
 }
@@ -119,10 +121,10 @@ impl Toll {
 }
 
 impl Way {
-    pub fn new(player: OnlinePlayer, asker: Sender, tally: Arc<Tally>) -> Self {
+    pub fn new(player: OnlinePlayer, asker: impl Into<Asker>, tally: Arc<Tally>) -> Self {
         Self {
             player,
-            asker,
+            asker: asker.into(),
             tally,
             is_quiet: false,
             platform: None,
@@ -154,15 +156,15 @@ impl Way {
 
     /// Whether they have asked for it themselves.
     fn is_own(&self) -> bool {
-        self.asker == Sender::Player(self.player.id)
+        self.asker.sender == Sender::Player(self.player.id)
     }
 }
 
 impl Tally {
-    pub fn new(journeys: &Journeys, asker: Sender, all: usize) -> Self {
+    pub fn new(journeys: &Journeys, asker: impl Into<Asker>, all: usize) -> Self {
         Self {
             journeys: journeys.clone(),
-            asker,
+            asker: asker.into(),
             all,
             there: AtomicUsize::new(0),
         }
@@ -174,7 +176,7 @@ impl Drop for Tally {
         if self.all > 1 {
             let there = self.there.load(Ordering::Relaxed);
             let line = Message::new("travel.arrived.many").arg(there).arg(self.all);
-            self.journeys.tell(self.asker, line);
+            self.journeys.tell(&self.asker, line);
         }
     }
 }
@@ -187,7 +189,7 @@ impl Journeys {
         } else {
             Message::new("travel.other").arg(&*way.player.name).arg(why)
         };
-        self.tell(way.asker, line.tone(Tone::Error));
+        self.tell(&way.asker, line.tone(Tone::Error));
     }
 
     /// Looks at whether somebody may go and can pay, and sends them on their way. Never waits.
@@ -198,11 +200,11 @@ impl Journeys {
         }
         let to = &target.world;
         if !way.is_own()
-            && let Sender::Player(asker) = way.asker
+            && let Sender::Player(asker) = way.asker.sender
             && let Err(why) = access::has_access(&self.view(), to, &|node| may(asker, node))
         {
             // It is about them and not about the one who would go.
-            return self.tell(way.asker, why.message().tone(Tone::Error));
+            return self.tell(&way.asker, why.message().tone(Tone::Error));
         }
         let fee = match self.could_go(way.player.id, to) {
             Ok(fee) => fee,
@@ -293,21 +295,20 @@ impl Journeys {
         let way = Arc::new(way);
         let stake = Shared::default();
         let journey = self.journey(&way, &target, is_unsafe, &view);
-        if matches!(door, Door::Opening) {
+        let is_opening = matches!(door, Door::Opening);
+        if is_opening {
             self.tell_opening(id, &name);
         }
-        let (rests, waits) = (self.0.rests.clone(), stake.clone());
-        let is_opening = matches!(door, Door::Opening);
         let is_spawn = matches!(target.spot, Spot::Spawn { .. });
+        let bed = target.bed().filter(|_| !is_unsafe);
+        let (me, waits) = (self.clone(), stake.clone());
         let journey = journey.first(move |go| {
-            let (looks, key) = (rests.clone(), to.clone());
+            let (rests, key) = (me.0.rests.clone(), to.clone());
             let opened = move |opened| match opened {
-                Ok(()) if is_spawn => looks.await_spawn(&key, || {
+                Ok(()) if is_spawn => me.0.rests.await_spawn(&key, || {
                     go.on();
                 }),
-                Ok(()) => {
-                    go.on();
-                }
+                Ok(()) => me.look_for_bed(&key, bed, waits, go),
                 Err(why) => waits.stop(why, go),
             };
             if is_opening {
@@ -346,6 +347,27 @@ impl Journeys {
             me.ended(&way, &target, &name, end, done);
         });
         self.0.ways.go(journey);
+    }
+
+    /// Goes on if there is nothing to look for, or the bed or anchor is there.
+    fn look_for_bed(&self, world: &Key, bed: Option<[f64; 3]>, stake: Shared, go: Go) {
+        let Some((world, [x, y, z])) = self.open_door(world).zip(bed) else {
+            go.on();
+            return;
+        };
+        let at = Location {
+            world: world.0,
+            pos: Vec3 { x, y, z },
+            yaw: 0.0,
+            pitch: 0.0,
+        };
+        seek_bed(at, move |has_bed| {
+            if has_bed {
+                go.on();
+            } else {
+                stake.stop(Message::new("travel.no-bed"), go);
+            }
+        });
     }
 
     /// A world that is open now.
@@ -500,7 +522,7 @@ impl Journeys {
         let line = if way.is_own() {
             Message::new("travel.arrived").arg(name)
         } else {
-            let by = match way.asker {
+            let by = match way.asker.sender {
                 Sender::Player(id) => match Player::new(Uuid::from_u128(id)).name() {
                     Ok(name) => Message::text(name),
                     Err(_) => Message::new("travel.bring.somebody"),
@@ -521,7 +543,7 @@ impl Journeys {
         }
         if !way.is_own() && way.tally.all == 1 {
             let line = Message::new("travel.arrived.other");
-            self.tell(way.asker, line.arg(&*way.player.name).arg(name));
+            self.tell(&way.asker, line.arg(&*way.player.name).arg(name));
         }
     }
 }

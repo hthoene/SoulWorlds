@@ -4,13 +4,14 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use soulkit::command::{OnlinePlayer, Sender};
+use soulkit::command::{Caller, OnlinePlayer, Sender};
 use soulkit::message::Message;
 use soulworlds_core::carried::changes::{Change, What, Who};
 use soulworlds_core::destination::{Place, Read};
 use soulworlds_core::group::{Mode, Owner, Shares};
 use soulworlds_core::name::Key;
 use soulworlds_core::portal::{Portal, Selected};
+use soulworlds_core::rest::Holder;
 use soulworlds_core::rule::Purge;
 use soulworlds_core::rule::border::Border;
 use soulworlds_core::rule::game::GameRule;
@@ -19,7 +20,36 @@ use soulworlds_core::view::View;
 use soulworlds_core::work::Operation;
 use soulworlds_core::work::order::Order;
 
+use crate::SoulWorlds;
 use crate::foreign::Through;
+
+/// The line somebody has typed. Whoever has typed it hears of it as long as a copy is there.
+pub trait Answers: Send + Sync + fmt::Debug {
+    /// Answers it, from any thread.
+    fn answer(&self, what: Message);
+}
+
+/// Who has asked for something, for answers that come later. An RCON client reads them only through its
+/// line.
+#[derive(Clone, Debug)]
+pub struct Asker {
+    /// Who it is.
+    pub sender: Sender,
+    /// What they have typed, if they have.
+    pub line: Option<Arc<dyn Answers>>,
+}
+
+impl From<Sender> for Asker {
+    fn from(sender: Sender) -> Self {
+        Self { sender, line: None }
+    }
+}
+
+impl From<&Self> for Asker {
+    fn from(asker: &Self) -> Self {
+        asker.clone()
+    }
+}
 
 /// What commands may use.
 #[derive(Clone)]
@@ -38,6 +68,16 @@ pub struct Seen {
     pub inventories: Arc<dyn Inventories>,
     /// What is different because a plugin or a page runs the command.
     pub through: Through,
+    /// What was typed; `None` for what a plugin or a page runs.
+    pub line: Option<Arc<dyn Answers>>,
+}
+
+/// Whoever has typed this command, for answers that come later.
+pub(crate) fn asker(caller: &dyn Caller<SoulWorlds>) -> Asker {
+    Asker {
+        sender: caller.sender(),
+        line: caller.own().line.clone(),
+    }
 }
 
 impl Seen {
@@ -72,7 +112,7 @@ impl Seen {
     }
 
     /// Takes an operation on a world, or says why it cannot be done.
-    pub(crate) fn work(&self, operation: Box<dyn Operation>, asker: Sender) -> Result<(), Message> {
+    pub(crate) fn work(&self, operation: Box<dyn Operation>, asker: Asker) -> Result<(), Message> {
         let order = self.through.order.clone();
         self.server.work(operation, asker, order)
     }
@@ -95,12 +135,18 @@ pub trait Server: Send + Sync {
     fn work(
         &self,
         operation: Box<dyn Operation>,
-        asker: Sender,
+        asker: Asker,
         order: Option<Arc<Order>>,
     ) -> Result<(), Message>;
 
     /// All rules of the game this server has, by name.
     fn game_rules(&self) -> Arc<[GameRule]>;
+
+    /// What plugins have registered that makes terrain.
+    fn generators(&self) -> Vec<Registered>;
+
+    /// When a loaded world was last saved, in seconds since 1970; `None` if not since it was loaded.
+    fn last_save(&self, world: &Key) -> Result<Option<u64>, Message>;
 
     /// The value of a rule in a loaded world.
     fn game_rule(&self, world: &Key, rule: &GameRule) -> Option<String>;
@@ -109,17 +155,17 @@ pub trait Server: Send + Sync {
     fn set_game_rule(&self, world: &Key, rule: &GameRule, value: &str) -> Result<(), Message>;
 
     /// Looks at the border of a loaded world and perhaps changes it. The asker gets the answer.
-    fn border(&self, world: &Key, look: AtBorder, asker: Sender) -> Result<(), Message>;
+    fn border(&self, world: &Key, look: AtBorder, asker: Asker) -> Result<(), Message>;
 
     /// Removes beings of a loaded world, a few in each tick. The asker is told how many it were.
-    fn purge(&self, world: &Key, purge: Purge, asker: Sender) -> Result<(), Message>;
+    fn purge(&self, world: &Key, purge: Purge, asker: Asker) -> Result<(), Message>;
 
     /// What there is to lose with a world. Reads files for up to two seconds, so only beside the tick.
     fn weigh(&self, world: &Key) -> Weighed;
 
     /// Finds out what the loaded worlds take, on the owner of each and then beside the tick. The asker
     /// gets the answer.
-    fn usage(&self, show: ShowUsage, asker: Sender);
+    fn usage(&self, show: ShowUsage, asker: Asker);
 
     /// The seconds since 1970.
     fn now(&self) -> u64;
@@ -132,10 +178,19 @@ pub trait Server: Send + Sync {
 
     /// Takes over what another plugin or server has left in a folder. Reads and writes files, so only
     /// beside the tick. Answers what has come over; the asker is told once the players are done.
-    fn take_over(&self, what: Moving, asker: Sender) -> Result<Vec<Message>, Message>;
+    fn take_over(&self, what: Moving, asker: Asker) -> Result<Vec<Message>, Message>;
 
     /// The topics of the handlers that are awake.
     fn awake(&self) -> Vec<String>;
+}
+
+/// A generator of a plugin.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Registered {
+    /// As it is typed: `plugin:<name>`, to which `:<id>` can be added.
+    pub name: String,
+    /// The plugin.
+    pub plugin: String,
 }
 
 /// What is taken over.
@@ -200,6 +255,10 @@ pub struct Use {
     pub beings: u32,
     /// The bytes of its files.
     pub bytes: Counted,
+    /// How long its ticks take on average, in ms.
+    pub tick: f64,
+    /// What keeps it loaded besides its players.
+    pub holders: Vec<Holder>,
 }
 
 /// Says in words what the loaded worlds take.
@@ -218,13 +277,13 @@ pub trait Travel: Send + Sync {
 
     /// Takes players somewhere. The rights of the asker for the destination have been looked at,
     /// but not whether they and the players may go to its world.
-    fn go(&self, trip: Trip, asker: Sender);
+    fn go(&self, trip: Trip, asker: Asker);
 
     /// Tells a player whether they could go somewhere, and if not, why.
     fn check(&self, player: u128, to: Read);
 
     /// Makes a place the spawn of its world.
-    fn set_spawn(&self, place: Place, asker: Sender);
+    fn set_spawn(&self, place: Place, asker: Asker);
 }
 
 /// What players do with portals, as long as they are in the game.
@@ -258,11 +317,11 @@ pub trait Inventories: Send + Sync {
     fn show(&self, viewer: u128, show: Show);
 
     /// Puts new items into a set. The asker is told how it went. Fails if there is no such item.
-    fn give(&self, gift: Gift, asker: Sender) -> Result<(), Message>;
+    fn give(&self, gift: Gift, asker: Asker) -> Result<(), Message>;
 
     /// Changes sets of many players. When this returns, the change is noted and will be done, whatever
     /// happens; the asker is told how far it is. Touches files, so only beside the tick.
-    fn change_all(&self, who: Who, edit: Edit, asker: Sender) -> Result<(), Message>;
+    fn change_all(&self, who: Who, edit: Edit, asker: Asker) -> Result<(), Message>;
 
     /// The newest change that can be taken back. Only beside the tick.
     fn last_change(&self) -> Option<Arc<Change>>;

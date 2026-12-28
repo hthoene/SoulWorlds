@@ -11,7 +11,7 @@ use soulkit_server::sdk::{Owner, error, scheduler};
 use soulkit_server::trouble;
 use soulworlds_core::work::{Purge, Turns};
 
-use super::{Asker, Waiting, Works, lock};
+use super::{Listener, Waiting, Works, lock};
 use crate::works::now;
 
 /// How long files are deleted at a stretch.
@@ -121,7 +121,7 @@ impl Works {
             };
             let what = Waiting {
                 operation: Box::new(purge),
-                asker: Asker::Sender(Sender::Console),
+                asker: Listener::Somebody(Sender::Console.into()),
                 resumed: None,
                 order: None,
             };

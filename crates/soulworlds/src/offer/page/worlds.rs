@@ -7,7 +7,7 @@ use soulkit::message::Message;
 use soulkit_api::panel::{Block, Choice, Mark, Noun, Options, Press, Shape, When};
 use soulkit_api::{Reason, Refused};
 use soulkit_server::Soon;
-use soulkit_server::panel::{Ask, Asker, Beside, Did, Found, No, Objects, Step, Table};
+use soulkit_server::panel::{Ask, Asker, Beside, Did, Found, No, Objects, Step, Table, told};
 use soulkit_server::sdk::Uuid;
 use soulkit_server::sdk::calls::Data;
 use soulworlds_api::Work;
@@ -22,7 +22,7 @@ use soulworlds_core::world::property::{
 use super::change::{self, Bad, apply};
 use super::object::{self, About, Object, Sort, Values, asked, shown, texts, title, typed};
 use super::press::{is_on, resets, say, text, work};
-use super::{Ground, is_online, may_see};
+use super::{Ground, is_online, may_see, no};
 
 /// What the page is called, for ever.
 pub const PAGE: &str = "worlds";
@@ -194,7 +194,7 @@ fn new_world() -> Block {
 }
 
 fn make<G: Ground>(ground: &G, press: &Press, who: &Asker) -> Result<Did, No> {
-    let name = text(press, "new-name").ok_or_else(|| missing("a new world needs a name"))?;
+    let name = text(press, "new-name").ok_or_else(|| missing("page.new-name"))?;
     let mut create = Work::create(name);
     if let Some(environment) = text(press, "new-environment") {
         create.environment = environment;
@@ -205,8 +205,9 @@ fn make<G: Ground>(ground: &G, press: &Press, who: &Asker) -> Result<Did, No> {
     work(ground, press, who, &create)
 }
 
-fn missing(text: &str) -> Refused {
-    Refused::new(Reason::Invalid, text)
+/// A value is missing or wrong, as the text with this key says.
+fn missing(key: &'static str) -> Refused {
+    no(Reason::Invalid, &Message::new(key))
 }
 
 /// All of them but `new`.
@@ -232,14 +233,13 @@ fn buttons() -> Vec<Block> {
             "clone",
             "Copy",
             Mark::Careful,
-            "Makes a copy with a name of its own. While that goes on the world is not loaded.",
+            "Makes a copy with a name of its own. Players stay where they are.",
         )
         .with(
             "blocks",
             vec![
                 asked("clone-name", "Name of the copy", Shape::text(1, Some(100))),
                 asked("clone-reset", "Not taken over", reset_shape()).optional(),
-                send_away("clone-away"),
             ],
         ),
         button(
@@ -324,14 +324,15 @@ impl<G: Ground> Worlds<G> {
         let name = press.object.as_deref().unwrap_or_default();
         let view = self.0.view();
         let key = find(&view, name).map(|world| world.entry.key.clone());
-        let key = key.ok_or_else(|| Refused::not_found(&format!("world {name}")))?;
+        let key =
+            key.ok_or_else(|| no(Reason::NotFound, &Message::new("page.no-world").arg(name)))?;
         let world = key.as_str();
         let mut wanted = match id {
             "load" => Work::load(world),
             "unload" => Work::unload(world),
             "clone" => {
                 let to = text(press, "clone-name");
-                Work::copy(world, to.ok_or_else(|| missing("the copy needs a name"))?)
+                Work::copy(world, to.ok_or_else(|| missing("page.copy-name"))?)
             }
             "regen" => {
                 let mut regen = Work::regenerate(world);
@@ -353,8 +354,7 @@ impl<G: Ground> Worlds<G> {
                 return Ok(match id {
                     // The world answers later: it looks at the place first.
                     "spawn" => {
-                        let text =
-                            "The spawn is being moved. The console says so if it cannot be there.";
+                        let text = told(&Message::new("page.spawn"));
                         soulkit_api::panel::Pressed::text(text).into()
                     }
                     _ => done,
@@ -409,7 +409,7 @@ fn groups(view: &View, world: &World) -> Data {
 
 /// The line of a button that is over at once.
 fn line(id: &str, press: &Press, world: &str) -> Result<Line, Refused> {
-    let needed = |field: &str| text(press, field).ok_or_else(|| missing("a value is missing"));
+    let needed = |field: &str| text(press, field).ok_or_else(|| missing("page.missing"));
     let line = match id {
         "rules" => Line::new("", "gamerule list", format!("{} --page 1", quoted(world))),
         "rule" => {
@@ -424,7 +424,7 @@ fn line(id: &str, press: &Press, world: &str) -> Result<Line, Refused> {
         _ => return Err(Refused::not_found("such button")),
     };
     if line.behind.contains(char::is_control) {
-        return Err(missing("it has to be one line"));
+        return Err(missing("page.one-line"));
     }
     Ok(line)
 }
@@ -451,10 +451,7 @@ fn lines(
 ) -> Result<change::Lines, Bad> {
     let key = Key::parse(name);
     let (Some(key), Some(before), Some(after)) = (key, before, after) else {
-        return Err(Bad(
-            String::new(),
-            Message::text("a button makes and deletes worlds"),
-        ));
+        return Err(Bad(String::new(), Message::new("page.no-making")));
     };
     let differs = after
         .iter()

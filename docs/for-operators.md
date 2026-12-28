@@ -75,16 +75,18 @@ The game goes on meanwhile. Three worlds called `arena`, `arena_nether` and `are
 
 A world somebody has downloaded, or a copy of one that is here already, is made a world of its own, so nothing mixes them up. For a whole server with Multiverse there is `/worlds migrate multiverse`: [changing over](from-multiverse.md).
 
+**If you put a fresh copy of a map in the place of a world again and again,** take `data/paper/metadata.dat` and `uid.dat` out of the original. Then every copy counts as a new world, and nobody finds there what they had in the last one. If the original was last loaded by Soulshale 0.1.0-beta.40 or older, first let a newer one do that once: `/worlds import`, `/worlds unload`, then take out the two files. Without that every copy with the same name counts as the same world.
+
 | Command | What becomes of the world |
 |---|---|
 | `/worlds unload arena` | It is closed and stays known. `/worlds load arena` opens it |
 | `/worlds remove arena` | SoulWorlds forgets it, its folder stays. `/worlds import arena normal` takes it in again |
-| `/worlds clone arena arena2` | There is a second one with the same ground and rules. **A loaded world is closed for as long as copying takes** |
+| `/worlds clone arena arena2` | There is a second one with the same ground and rules. A loaded world runs on, and players stay in it: the copy has what was there when the copying began |
 | `/worlds regen arena` | It gets new ground. Who may do what, inventories and portals stay |
 | `/worlds delete arena` | It is gone, and [can come back](#deleting-worlds-and-getting-them-back) |
 
-- **If players are in it,** these commands are refused unless you add `--remove-players`. That sends them to the main world.
-- **The main world, its Nether and its End** cannot be deleted, unloaded, copied or made anew.
+- **If players are in it,** these commands but `clone` are refused unless you add `--remove-players`. That sends them to the main world.
+- **The main world, its Nether and its End** can be copied, but not deleted, unloaded or made anew.
 - **Worlds in `[extra-worlds]` of `soulshale.toml`** are loaded by the server at every start. Take them out there before you remove or delete them.
 
 ## Deleting worlds and getting them back
@@ -271,10 +273,13 @@ There is nothing to do. SoulWorlds writes down what it is about to do before it 
 
 **Players have every item once:** what they carry and what is put away are saved in one step. As always after a crash they are where the last save has them. Loss of power has not been tried yet; a server that was only killed has, many times.
 
+**A journey is paid once:** if the server is killed between an entrance fee and the arrival, the player has the money or items back after the start. That is certain if the plugin with the money takes payments with a number, as Soulshale's interface offers it. With others SoulWorlds compares balances, and names what it cannot decide on the console and in `payments-open.log`.
+
 ## Keeping an eye on it
 
 - `/worlds list` shows all worlds and why one could not be loaded, `/worlds info arena` everything about one.
-- `/worlds usage` shows players, chunks, beings and size of each loaded world, and the longest time SoulWorlds itself has held up a tick.
+- `/worlds usage` shows how long the ticks of each loaded world take, its players, chunks, beings and size, what keeps it loaded while nobody is there, and the longest time SoulWorlds itself has held up a tick.
+- Over RCON you read the answers of commands that take a moment too, for up to 5 seconds; what comes later is in the log.
 - `/worlds debug 1` tells the console which worlds change, 2 and 3 tell more, `/worlds debug 0` ends it.
 - `[parts]` switches off portals, links between Nether and End, and inventories. A part that is off has no commands and costs nothing.
 - `[messages]`, `[colors]` and files in `plugins/soulworlds/lang/` change how it talks.
@@ -285,13 +290,12 @@ There is nothing to do. SoulWorlds writes down what it is about to do before it 
 
 | What | How it is |
 |---|---|
-| Copying a loaded world | closes it meanwhile: the server gives no consistent state of a world that is open |
+| Copying a loaded world | goes as fast as the disk allows, whatever `files.copy-speed` says, and keeps 1 GB of the disk free. No world is unloaded meanwhile. If a plugin stores the chunks or the players itself, the world is closed while it is copied, and the main world cannot be copied |
 | Unloading or deleting a world right after somebody set out for it | may be refused once, for mostly less than a second, while the server still makes a chunk there. Do it again |
 | An empty loaded world | costs the server 0.016 to 0.026 ms in every tick. Let worlds [rest](#worlds-that-rest) |
 | Another generator for a world that exists | cannot be set. Make a new world |
-| Generators of other plugins | have to be named with their kind: `plugin:…`, or `bukkit:…` for Java plugins |
+| Generators of Java plugins | `/worlds generators` does not list them one by one. Type the name of the plugin, as in Multiverse |
 | `/trim undo` | must not be used across a [new world under an old name](#a-new-world-under-an-old-name) |
-| Bonus chest, flat worlds with layers of your own, a world of one single biome | not there yet |
 | Portals on signs, world names in the chat, `/worlds dumps` | not there yet |
 | `economy`, `recipes`, `advancements` and `game_statistics` for each world | not there yet: players keep them wherever they go |
 | Java plugins that need Multiverse | do not find it here |

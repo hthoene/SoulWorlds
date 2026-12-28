@@ -5,6 +5,7 @@ use soulkit::command::kind::Word;
 use soulkit::command::{Caller, LongSwitch, Optional, Outcome, Required};
 use soulworlds_core::name::Key;
 
+use crate::seen::asker;
 use crate::kind::KnownWorld;
 use crate::{Command, Moving, SoulWorlds, WORLDS};
 
@@ -25,7 +26,7 @@ pub const COMMAND: Command = Command::new(
             folder,
             replaces,
         } = Input::read(given)?;
-        let asker = call.sender();
+        let asker = asker(call.caller());
         let what = Moving::PlayerData {
             world,
             folder,

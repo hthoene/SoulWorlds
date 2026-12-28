@@ -30,7 +30,7 @@ use soulkit_api::panel::{Asks, News};
 use soulkit_api::{Reason, Refused};
 use soulkit_server::Soon;
 use soulkit_server::api::Gate;
-use soulkit_server::panel::{Asker, Pages, Panel};
+use soulkit_server::panel::{Asker, Pages, Panel, told};
 use soulkit_server::sdk::{Concurrent, Load, Result, Uuid};
 use soulworlds_commands::SoulWorlds as Commands;
 use soulworlds_core::name::Key;
@@ -62,12 +62,16 @@ pub trait Ground: Send + Sync + 'static {
     fn may(&self, player: u128, node: &str) -> bool;
     /// How many players are in a world.
     fn players_in(&self, world: &Key) -> usize;
-    /// A message as English text.
+    /// A message for whoever is answered.
     fn say(&self, message: &Message) -> String;
     /// What was ordered.
     fn orders(&self) -> &Orders;
     /// How many orders of one plugin may be open.
     fn most_orders(&self) -> usize;
+}
+
+fn no(reason: Reason, message: &Message) -> Refused {
+    Refused::new(reason, told(message))
 }
 
 /// The person behind a request: the player, or `None` for who needs no permission here: the console,
@@ -78,15 +82,8 @@ fn person<G: Ground>(ground: &G, who: &Asker) -> std::result::Result<Option<u128
         (Asks::Player, Some(player)) if is_online(ground, player.to_u128()) => {
             Ok(Some(player.to_u128()))
         }
-        (Asks::Player, Some(_)) => {
-            let text = "your permissions are only known while you are in the game: join, and try it \
-                        again";
-            Err(Refused::new(Reason::Offline, text))
-        }
-        _ => {
-            let text = "worlds are changed by players in the game, by agents and by the console";
-            Err(Refused::new(Reason::NotAllowed, text))
-        }
+        (Asks::Player, Some(_)) => Err(no(Reason::Offline, &Message::new("page.offline"))),
+        _ => Err(no(Reason::NotAllowed, &Message::new("page.not-you"))),
     }
 }
 

@@ -3,9 +3,9 @@
 
 use soulkit_server::Wake;
 use soulkit_server::sdk::event::{
-    PlayerChangeWorld, PlayerDeath, PlayerGameModeChange, PlayerJoin, PlayerLeave, PlayerPreLogin,
-    PlayerRespawn, PlayerRespawnLocation, PlayerSpawnChange, PlayerSpawnLocation, PlayerTeleport,
-    SpawnChange,
+    PlayerChangeWorld, PlayerConnectionClose, PlayerDeath, PlayerGameModeChange, PlayerJoin,
+    PlayerLeave, PlayerPreLogin, PlayerRespawn, PlayerRespawnLocation, PlayerSpawnChange,
+    PlayerSpawnLocation, PlayerTeleport, SpawnChange,
 };
 use soulkit_server::sdk::{Concurrent, Load, Priority, Result, World};
 use soulworlds_core::view::Need;
@@ -20,6 +20,13 @@ pub fn register(load: &mut Load<SoulWorlds, Concurrent>, wake: &mut Wake<Need>) 
         .ignore_cancelled()
         .handle(|plugin, _, event| {
             plugin.players.expect(event.player());
+            Ok(())
+        })?;
+    load.on::<PlayerConnectionClose>()
+        .handle(|plugin, _, event| {
+            if !event.joined() {
+                plugin.players.gave_up(event.player());
+            }
             Ok(())
         })?;
     // Early, so that others can still choose another place.

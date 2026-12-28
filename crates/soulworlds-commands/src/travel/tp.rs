@@ -7,6 +7,7 @@ use soulworlds_core::destination::Read;
 
 use super::kinds::{AnyDestination, Travellers};
 use super::{TELEPORT_OTHER, TELEPORT_SELF, has_right, is_sender};
+use crate::seen::asker;
 use crate::{Command, SoulWorlds, Trip, WORLDS};
 
 arguments! {
@@ -44,7 +45,7 @@ pub const COMMAND: Command = Command::new(
             who: who.collect(),
             is_unsafe: r#unsafe,
         };
-        call.own().travel.go(trip, call.sender());
+        call.own().travel.go(trip, asker(call.caller()));
         // Each of them is told once they are there, or why they are not.
         Ok(Outcome::Reply(Vec::<Message>::new()))
     },
@@ -57,6 +58,8 @@ pub const COMMAND: Command = Command::new(
 
 #[cfg(test)]
 mod tests {
+    use soulkit::command::OnlinePlayer;
+    use soulkit::command::caller::NoSelection;
     use soulkit::testing::{Somebody, complete_line, type_line};
 
     use crate::COMMANDS;
@@ -84,7 +87,8 @@ mod tests {
         for (line, who, answer) in [
             ("/wtp arena", &console, "Name the players who shall go."),
             ("/wtp Kim arena", &anna, "This player is not online."),
-            ("/wtp @e arena", &anna, "This stands for nobody here. Names, @a, @s, @p and @r do."),
+            ("/wtp @s arena", &console, "This stands for nobody here."),
+            ("/wtp Ben,@a[tag=x] arena", &anna, "A selector with conditions is only for a command that is typed."),
             ("/wtp moon", &anna, "There is no world moon."),
             ("/wtp e:arena:1,2", &anna, "“1,2” is no place. Type it as x,y,z."),
         ] {
@@ -94,6 +98,33 @@ mod tests {
         town.configure("teleport.concurrent-teleport-limit", "1");
         let anna = Somebody::player(town.seen());
         assert_eq!(typed("/wtp Ben,Anna lobby", &anna)[0], "One command takes at most 1 players.");
+    }
+
+    #[test]
+    fn the_server_reads_selectors_with_conditions() {
+        let town = Town::new("tp-selectors", &["Arena"]);
+        town.enter("Ben", "arena");
+        let mut anna = Somebody::player(town.seen());
+        let one = |id, name: &str| OnlinePlayer { id, name: name.to_owned() };
+        let selectors = [
+            (r#"@a[name="a b",tag=x,nbt={a:1}]"#, Ok(vec![one(2, "Ben"), one(9, "Hidden")])),
+            ("@a[tag=hidden]", Ok(vec![one(9, "Hidden")])),
+            ("@a[tag=no]", Err(NoSelection::Denied)),
+            ("@e", Err(NoSelection::Unreadable("Only players".to_owned()))),
+        ];
+        anna.selectors = selectors.map(|(text, found)| (text.to_owned(), found)).into();
+        let line = r#"/wtp @a[name="a b",tag=x,nbt={a:1}],Anna arena"#;
+        assert_eq!(typed(line, &anna), [""; 0]);
+        assert_eq!(town.asked(), ["Ben w Arena, Anna w Arena"]);
+        assert_eq!(typed("/wtp @p arena", &anna), [""; 0]);
+        assert_eq!(town.asked(), ["Anna w Arena"]);
+        for (selector, answer) in [
+            ("@a[tag=hidden]", "This stands for nobody here."),
+            ("@a[tag=no]", "You may not use selectors with conditions."),
+            ("Ben,@e", "The server cannot read this: Only players"),
+        ] {
+            assert_eq!(typed(&format!("/wtp {selector} arena"), &anna)[0], answer, "{selector}");
+        }
     }
 
     #[test]

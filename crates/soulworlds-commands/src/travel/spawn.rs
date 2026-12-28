@@ -7,6 +7,7 @@ use soulworlds_core::destination::spawn_of;
 
 use super::kinds::Travellers;
 use super::{SPAWN_OTHER, SPAWN_SELF, has_right, is_sender};
+use crate::seen::asker;
 use crate::{Command, SoulWorlds, Trip, WORLDS, look};
 
 arguments! {
@@ -42,7 +43,7 @@ pub const COMMAND: Command = Command::new(&["spawn"], SPAWN_SELF, |given, call| 
         who,
         is_unsafe: r#unsafe,
     };
-    seen.travel.go(trip, call.sender());
+    seen.travel.go(trip, asker(call.caller()));
     Ok(Outcome::Reply(Vec::<Message>::new()))
 })
 .within(&WORLDS)

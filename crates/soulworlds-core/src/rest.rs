@@ -115,6 +115,41 @@ fn gives_way(world: &World) -> bool {
     world.entry.properties.loading.load_on_visit != Visit::No
 }
 
+/// What keeps chunks of a world loaded, besides its players.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Holder {
+    /// What it is.
+    pub kind: HolderKind,
+    /// How many chunks it asks for.
+    pub chunks: u64,
+}
+
+/// A kind of [`Holder`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HolderKind {
+    /// `/forceload`, or a plugin that does the same.
+    Forced,
+    /// The plugin with this id.
+    Plugin(Box<str>),
+    /// Plugins that keep chunks for a while; nobody knows which.
+    Kept,
+    /// Somebody or something on the way there.
+    Travel,
+}
+
+impl Holder {
+    /// What it is and how many chunks it holds.
+    pub fn message(&self) -> Message {
+        let message = match &self.kind {
+            HolderKind::Forced => Message::new("work.rest.by.forced"),
+            HolderKind::Plugin(id) => Message::new("work.rest.by.plugin").arg(Message::text(&**id)),
+            HolderKind::Kept => Message::new("work.rest.by.kept"),
+            HolderKind::Travel => Message::new("work.rest.by.travel"),
+        };
+        message.arg(self.chunks)
+    }
+}
+
 impl<T> Rest<T> {
     /// Notes which worlds are loaded now. New ones are empty since this moment.
     pub fn follow(&mut self, view: &View, now: Duration) {

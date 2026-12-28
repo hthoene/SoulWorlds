@@ -18,6 +18,7 @@ use soulworlds_core::kept::{AllKept, Kept, Reason};
 use soulworlds_core::name::{Key, new_world};
 use soulworlds_core::outside::{Claim, Questions};
 use soulworlds_core::portal::{Portal, Selected};
+use soulworlds_core::rest::{Holder, HolderKind};
 use soulworlds_core::rule::Purge;
 use soulworlds_core::rule::border::Border;
 use soulworlds_core::rule::game::GameRule;
@@ -29,6 +30,7 @@ use soulworlds_core::work::{Operation, check};
 use soulworlds_core::world::{Entry, Environment};
 
 use crate::foreign::Through;
+use crate::seen::{Asker, Registered};
 use crate::{
     AtBorder, BeforeAndAfter, Counted, Edit, Gift, Inventories, Moving, Person, Portals, Seen,
     Server, Show, ShowUsage, Travel, Trip, Usage, Use, Weighed,
@@ -55,6 +57,8 @@ pub struct Town {
     questions: Arc<Mutex<Questions>>,
     /// The orders of the operations that were asked for.
     pub orders: Arc<Mutex<Vec<Arc<Order>>>>,
+    /// When every world was last saved.
+    pub saved: Arc<Mutex<Option<u64>>>,
     /// The folder of the plugin.
     pub folder: PathBuf,
 }
@@ -96,6 +100,7 @@ impl Town {
             changes: Arc::default(),
             questions: Arc::default(),
             orders: Arc::default(),
+            saved: Arc::default(),
             folder,
         }
     }
@@ -110,6 +115,7 @@ impl Town {
             portals: Arc::new(self.clone()),
             inventories: Arc::new(self.clone()),
             through: Through::default(),
+            line: None,
         }
     }
 
@@ -257,6 +263,21 @@ impl Server for Town {
         ])
     }
 
+    fn generators(&self) -> Vec<Registered> {
+        let one = |name: &str, plugin: &str| Registered {
+            name: name.to_owned(),
+            plugin: plugin.to_owned(),
+        };
+        vec![
+            one("plugin:sky", "skylands"),
+            one("plugin:bukkit", "bukkit"),
+        ]
+    }
+
+    fn last_save(&self, _: &Key) -> Result<Option<u64>, Message> {
+        Ok(*self.saved.lock().unwrap())
+    }
+
     fn game_rule(&self, world: &Key, rule: &GameRule) -> Option<String> {
         let set = self.rule(world.short(), &rule.name);
         set.or_else(|| Some(rule.default.to_string()))
@@ -268,7 +289,7 @@ impl Server for Town {
         Ok(())
     }
 
-    fn border(&self, _: &Key, look: AtBorder, _: Sender) -> Result<(), Message> {
+    fn border(&self, _: &Key, look: AtBorder, _: Asker) -> Result<(), Message> {
         let mut border = self.border.lock().unwrap();
         let answer = look(*border).map_or_else(
             |why| vec![why],
@@ -281,7 +302,7 @@ impl Server for Town {
         Ok(())
     }
 
-    fn purge(&self, world: &Key, purge: Purge, _: Sender) -> Result<(), Message> {
+    fn purge(&self, world: &Key, purge: Purge, _: Asker) -> Result<(), Message> {
         let asked = format!("{} {purge:?}", world.short());
         self.asked.lock().unwrap().push(asked);
         Ok(())
@@ -305,7 +326,7 @@ impl Server for Town {
     fn work(
         &self,
         operation: Box<dyn Operation>,
-        _: Sender,
+        _: Asker,
         order: Option<Arc<Order>>,
     ) -> Result<(), Message> {
         check(&*operation, &self.known.view())?;
@@ -327,7 +348,7 @@ impl Server for Town {
         }
     }
 
-    fn usage(&self, show: ShowUsage, _: Sender) {
+    fn usage(&self, show: ShowUsage, _: Asker) {
         let view = self.known.view();
         let open = view.worlds().iter().filter(|world| world.is_open());
         let worlds = (1..).zip(open).map(|(number, world)| Use {
@@ -339,6 +360,14 @@ impl Server for Town {
                 number: 12_000_000,
                 is_all: number != 1,
             },
+            tick: 1.26,
+            holders: (number == 1)
+                .then(|| Holder {
+                    kind: HolderKind::Plugin("shop".into()),
+                    chunks: 3,
+                })
+                .into_iter()
+                .collect(),
         });
         let answer = show(Usage {
             worlds: worlds.collect(),
@@ -359,7 +388,7 @@ impl Server for Town {
         self.people.lock().unwrap().clone()
     }
 
-    fn take_over(&self, what: Moving, _: Sender) -> Result<Vec<Message>, Message> {
+    fn take_over(&self, what: Moving, _: Asker) -> Result<Vec<Message>, Message> {
         self.asked.lock().unwrap().push(format!("{what:?}"));
         Ok(Vec::new())
     }
@@ -384,7 +413,7 @@ impl Travel for Town {
         })
     }
 
-    fn go(&self, trip: Trip, _: Sender) {
+    fn go(&self, trip: Trip, _: Asker) {
         let view = self.known.view();
         let how = if trip.is_unsafe { " unsafe" } else { "" };
         let who = trip.who.iter().map(|(player, to)| {
@@ -400,7 +429,7 @@ impl Travel for Town {
         self.asked.lock().unwrap().push(asked);
     }
 
-    fn set_spawn(&self, place: Place, _: Sender) {
+    fn set_spawn(&self, place: Place, _: Asker) {
         let Place {
             world,
             at,
@@ -457,7 +486,7 @@ impl Inventories for Town {
         self.asked.lock().unwrap().push(asked);
     }
 
-    fn give(&self, gift: Gift, _: Sender) -> Result<(), Message> {
+    fn give(&self, gift: Gift, _: Asker) -> Result<(), Message> {
         if gift.item == "moon" {
             return Err(Message::text("No such item."));
         }
@@ -473,7 +502,7 @@ impl Inventories for Town {
         Ok(())
     }
 
-    fn change_all(&self, who: Who, edit: Edit, _: Sender) -> Result<(), Message> {
+    fn change_all(&self, who: Who, edit: Edit, _: Asker) -> Result<(), Message> {
         let asked = format!("{who:?} {edit:?}");
         self.asked.lock().unwrap().push(asked);
         let what = match edit {

@@ -150,6 +150,13 @@ fn list(names: &[&str]) -> Data {
 
 const ARENA: (&str, &str) = (worlds::PAGE, "minecraft:arena");
 
+/// `UPDATE_PAGES=1` writes what the pages say of themselves into `lang/pages`.
+#[test]
+fn pages_have_their_texts() {
+    let (_, pages) = square("texts");
+    pages.check_texts(concat!(env!("CARGO_MANIFEST_DIR"), "/../../lang/pages"));
+}
+
 #[test]
 fn the_pages_keep_to_the_interface() {
     let (square, pages) = square("trial");

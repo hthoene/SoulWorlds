@@ -28,8 +28,11 @@ impl Around for Kim {
     fn player(&self, name: &str) -> Option<Place> {
         (name == "Lee").then(|| place("arena", [9.0, 70.0, 9.0]))
     }
-    fn respawn(&self, name: Option<&str>) -> Option<Place> {
-        name.is_none().then(|| place("lobby", [0.0, 60.0, 0.0]))
+    fn respawn(&self, name: Option<&str>) -> Option<Respawn> {
+        name.is_none().then(|| Respawn {
+            place: place("lobby", [0.0, 60.0, 0.0]),
+            is_forced: false,
+        })
     }
     fn last(&self, world: &Key) -> Option<Place> {
         (world.short() == "arena").then(|| place("arena", [7.0, 70.0, 7.0]))
@@ -66,6 +69,10 @@ fn go(view: &View, text: &str) -> Result<(&'static str, String, Target), String>
 fn every_form_leads_where_it_says() {
     let view = view();
     let spawn = |world, yaw| Target::spawn(key(world), yaw);
+    let at_bed = |place| Target {
+        needs_bed: true,
+        ..Target::at(place)
+    };
     for (text, kind, name, target) in [
         ("arena", "w", "Arena", spawn("arena", None)),
         ("W:ARENA", "w", "Arena", spawn("arena", None)),
@@ -100,13 +107,13 @@ fn every_form_leads_where_it_says() {
             "r:@self",
             "r",
             "@self",
-            Target::at(place("lobby", [0.0, 60.0, 0.0])),
+            at_bed(place("lobby", [0.0, 60.0, 0.0])),
         ),
         (
             "b:playerbed",
             "r",
             "@self",
-            Target::at(place("lobby", [0.0, 60.0, 0.0])),
+            at_bed(place("lobby", [0.0, 60.0, 0.0])),
         ),
     ] {
         assert_eq!(

@@ -168,16 +168,10 @@ fn lines(
     let worlds = worlds.iter().map(|one| Worlds::read(one));
     new.worlds = worlds.collect::<Result<_, _>>().map_err(bad("worlds"))?;
     if new.worlds.is_empty() {
-        return Err(Bad(
-            "worlds".to_owned(),
-            Message::text("a group needs at least one world"),
-        ));
+        return Err(Bad("worlds".to_owned(), Message::new("page.group-worlds")));
     }
     if of("shares").is_empty() {
-        return Err(Bad(
-            "shares".to_owned(),
-            Message::text("a group shares at least one thing"),
-        ));
+        return Err(Bad("shares".to_owned(), Message::new("page.group-shares")));
     }
     new.shares = shares(&of("shares")).map_err(bad("shares"))?;
     new.disabled = shares(&of("disabled")).map_err(bad("disabled"))?;

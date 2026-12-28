@@ -200,6 +200,10 @@ pub enum Back {
 
 /// What is there when an operation asks for its next step.
 #[derive(Clone, Debug, Default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each says something of its own"
+)]
 pub struct Found {
     /// What is known about the world.
     pub entry: Option<Arc<Entry>>,
@@ -220,6 +224,8 @@ pub struct Found {
     pub past: Past,
     /// Whether it goes on from an intent an earlier run of the server has left.
     pub is_resumed: bool,
+    /// Whether the server cannot copy a world while it is loaded, as it has just said.
+    pub has_no_snapshot: bool,
     /// Why the last attempt has failed.
     pub failed: Option<Message>,
 }
@@ -255,6 +261,16 @@ pub enum Step {
         /// To this place.
         to: Spot,
         /// These files besides those that no copy gets.
+        without: Vec<&'static str>,
+    },
+    /// The server copies the loaded world while it runs on, to the place of this new one.
+    Snapshot(Key),
+    /// The copy the server has made loses these files and gets its identity, which comes last: with
+    /// it the copy is complete.
+    Adopt {
+        /// Its identity.
+        identity: Option<Identity>,
+        /// These files go.
         without: Vec<&'static str>,
     },
     /// A folder is renamed, in one step on the server's thread.
@@ -316,6 +332,8 @@ pub struct Opening {
     pub environment: Environment,
     /// Its generator, empty for the game's own.
     pub generator: Box<str>,
+    /// What a new world gives its generator, a JSON object, or empty.
+    pub generator_settings: Box<str>,
     /// Its seed, if one is known.
     pub seed: Option<i64>,
     /// Whether villages, temples and so on are made.
@@ -324,6 +342,8 @@ pub struct Opening {
     pub is_old: bool,
     /// The spawn of a new world, if none shall be searched.
     pub spawn: Option<Spawn>,
+    /// Whether a new world gets a chest with some things for the beginning.
+    pub has_bonus_chest: bool,
 }
 
 /// Where a new world begins.
@@ -367,10 +387,12 @@ impl Opening {
         Self {
             environment: entry.environment,
             generator: entry.generator.clone(),
+            generator_settings: entry.generator_settings.clone(),
             seed: entry.seed,
             has_structures: entry.has_structures,
             is_old: true,
             spawn: None,
+            has_bonus_chest: false,
         }
     }
 }
@@ -406,15 +428,17 @@ pub enum Did {
     Copy,
     /// [`Step::Shift`].
     Shift,
-    /// [`Step::Equip`].
+    /// [`Step::Equip`] or [`Step::Adopt`].
     Equip,
     /// [`Step::Tell`].
     Tell,
+    /// [`Step::Snapshot`], once the copy is there.
+    Snapshot,
 }
 
 /// The steps that are done.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Past(u16);
+pub struct Past(u32);
 
 impl Past {
     /// Whether a step is done.
@@ -446,7 +470,8 @@ impl Step {
             Self::Forget(_) => Did::Forget,
             Self::Copy { .. } => Did::Copy,
             Self::Shift { .. } => Did::Shift,
-            Self::Equip { .. } => Did::Equip,
+            Self::Equip { .. } | Self::Adopt { .. } => Did::Equip,
+            Self::Snapshot(_) => Did::Snapshot,
             Self::Wait(_) | Self::End(_) => return None,
         })
     }
@@ -460,7 +485,15 @@ impl Step {
                 | Self::Copy { .. }
                 | Self::Shift { .. }
                 | Self::Equip { .. }
+                | Self::Snapshot(_)
+                | Self::Adopt { .. }
         )
+    }
+
+    /// Whether it brings a world closer to being unloaded, which the server does not do while it
+    /// copies one.
+    const fn waits_for_snapshot(&self) -> bool {
+        matches!(self, Self::Close | Self::SendAway | Self::Unload { .. })
     }
 }
 

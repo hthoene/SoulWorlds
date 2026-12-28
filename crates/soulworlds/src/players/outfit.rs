@@ -2,8 +2,8 @@
 //! here.
 
 use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use soulkit_server::sdk::abi::entities::{EffectSpec, prop};
 use soulkit_server::sdk::abi::inventories::{Holder, SlotContent, holder};
@@ -21,20 +21,11 @@ use soulworlds_core::group::{Mode, Share, Shares};
 use super::closet::{Closet, Piece};
 use super::data;
 
-/// The slots of the inventory, the armour from the feet up and the off hand, in one row.
-const SLOTS: usize = 41;
-/// Where the pointer and the crafting grid begin in the server's stamps, and the ender chest.
-const HANDS: usize = 41;
-const CHEST: usize = 46;
-const STAMPS: usize = 73;
-/// What the server calls the pointer and the own crafting grid.
-const HAND_SLOTS: [&str; 5] = [
-    "player.cursor",
-    "player.crafting.0",
-    "player.crafting.1",
-    "player.crafting.2",
-    "player.crafting.3",
-];
+/// All slots of a player, as the server numbers them in one row: the inventory, the armour from the feet
+/// up, the off hand, the pointer, the own crafting grid and the ender chest.
+const SLOTS: usize = 73;
+/// Where the pointer and the crafting grid lie.
+const HANDS: Range<usize> = 41..46;
 
 /// The numbers a player has but for health, by the property of the server. Those that limit each other
 /// are written together, what limits another one first.
@@ -58,10 +49,11 @@ const NUMBERS: &[&[(Share, u32)]] = &[
 ];
 
 /// The rows of slots by share: where each begins and how long it is.
-const ROWS: [(Share, usize, usize); 3] = [
+const ROWS: [(Share, usize, usize); 4] = [
     (Share::InventoryContents, 0, 36),
     (Share::ArmorContents, 36, 4),
     (Share::OffHand, 40, 1),
+    (Share::EnderChest, 46, 27),
 ];
 
 /// Every item the server knows.
@@ -72,8 +64,6 @@ pub struct Goods {
     /// By the server's number.
     names: Vec<Arc<str>>,
     numbers: HashMap<Arc<str>, u32>,
-    /// The stamp of an empty slot, for those that are read one by one, once it is known.
-    empty: [AtomicU64; STAMPS - HANDS],
 }
 
 impl Goods {
@@ -86,7 +76,6 @@ impl Goods {
             version: DataVersion::current()?.0,
             names,
             numbers,
-            empty: std::array::from_fn(|_| AtomicU64::new(0)),
         })
     }
 
@@ -292,14 +281,14 @@ pub struct Wearer<'a, 'c> {
     pub goods: &'a Goods,
     pub closet: &'a mut Closet,
     /// The server's stamps, once they were asked for.
-    stamps: Option<[u64; STAMPS]>,
+    stamps: Option<[u64; SLOTS]>,
+    /// What lies in all slots, as long as nothing was written.
+    seen: Option<Vec<Lying>>,
+    /// Whether what was told to lie in the hands is still there.
+    has_hands: bool,
     numbers: Numbers,
     /// Whether something was written since they were read.
     is_stale: bool,
-    /// Which slots that are read one by one are known to be empty.
-    empty: [bool; STAMPS],
-    /// Plain items that were put into such slots.
-    laid: Vec<(usize, Arc<Piece>)>,
     /// What was read last, as long as nothing was written.
     had: Worn<Thing>,
     /// The record as it was noted last.
@@ -320,10 +309,10 @@ impl<'a, 'c> Wearer<'a, 'c> {
             goods,
             closet,
             stamps: None,
+            seen: None,
+            has_hands: false,
             numbers,
             is_stale: false,
-            empty: [false; STAMPS],
-            laid: Vec::new(),
             had: Vec::new(),
             noted: None,
         }
@@ -337,7 +326,7 @@ impl<'a, 'c> Wearer<'a, 'c> {
     fn holder(&self) -> Holder {
         Holder {
             size: abi::size_of::<Holder>(),
-            kind: holder::ENTITY,
+            kind: holder::PLAYER,
             entity: self.player,
             pos: BlockPos { x: 0, y: 0, z: 0 },
             world: WorldHandle {
@@ -348,11 +337,11 @@ impl<'a, 'c> Wearer<'a, 'c> {
         }
     }
 
-    fn stamps(&mut self) -> Result<[u64; STAMPS]> {
+    fn stamps(&mut self) -> Result<[u64; SLOTS]> {
         if let Some(stamps) = self.stamps {
             return Ok(stamps);
         }
-        let mut stamps = [0; STAMPS];
+        let mut stamps = [0; SLOTS];
         raw::inventories::player_stamps(self.ctx, self.player, &mut stamps)?;
         self.stamps = Some(stamps);
         Ok(stamps)
@@ -369,99 +358,49 @@ impl<'a, 'c> Wearer<'a, 'c> {
         Ok(Thing::Whole(piece))
     }
 
-    /// An item out of a slot that is read alone.
-    fn single(&mut self, name: &str, slot: usize) -> Result<Option<(u32, Thing)>> {
-        let stamp = self.stamps()?[slot];
-        let empty = self.goods.empty.get(slot - HANDS);
-        // 0: the server has none at the moment.
-        if stamp != 0 && empty.is_some_and(|empty| empty.load(Ordering::Relaxed) == stamp) {
-            return Ok(None);
-        }
-        let piece = if let Some(piece) = self.closet.stamped(stamp) {
-            piece
-        } else {
-            let stack = self.ctx.entity(self.player).slot(name)?;
-            if stack.is_empty() {
-                if let Some(empty) = empty {
-                    empty.store(stamp, Ordering::Relaxed);
-                }
-                return Ok(None);
-            }
-            let (count, kind) = (stack.count()?, stack.kind()?.name()?);
-            // So that it can lie with others of its kind.
-            let is_plain = ItemStack::of(&kind, 1)?.same(&stack)?;
-            let number = self.goods.numbers.get(&*kind).filter(|_| is_plain);
-            let piece = Arc::new(match number {
-                Some(number) => Piece::plain(stack, count, *number),
-                None => Piece::new(stack, count),
+    /// What lies in all slots, read in one call.
+    fn seen(&mut self) -> Result<&[Lying]> {
+        if self.seen.is_none() {
+            let mut row = [EMPTY; SLOTS];
+            raw::inventories::slot_contents(self.ctx, &self.holder(), 0, &mut row)?;
+            // First of all, so that every one is let go again.
+            let stacks = row.map(|slot| {
+                (slot.stack != item_stack::EMPTY).then(|| ItemStack::from_handle(slot.stack))
             });
-            self.closet.stamp(stamp, &piece);
-            piece
-        };
-        let count = piece.count;
-        let thing = piece.plain.map_or(Thing::Whole(piece), Thing::Plain);
-        Ok(Some((count, thing)))
-    }
-
-    fn singles(
-        &mut self,
-        names: impl IntoIterator<Item = impl AsRef<str>>,
-        first: usize,
-    ) -> Result<Vec<Item<Thing>>> {
-        let mut items = Vec::new();
-        for (slot, name) in (0..).zip(names) {
-            let at = first + usize::from(slot);
-            match self.single(name.as_ref(), at)? {
-                Some((count, stack)) => items.push(Item { slot, count, stack }),
-                None => self.empty[at] = true,
+            let mut seen = Vec::with_capacity(SLOTS);
+            for (at, (content, stack)) in row.iter().zip(stacks).enumerate() {
+                let count = u32::try_from(content.count).unwrap_or(0);
+                seen.push(match stack {
+                    Some(stack) => Some((count, self.whole(stack, count, at)?)),
+                    None if content.item == 0 || count == 0 => None,
+                    None => Some((count, Thing::Plain(content.item))),
+                });
             }
+            self.seen = Some(seen);
         }
-        Ok(items)
+        Ok(self.seen.as_deref().unwrap_or_default())
     }
 
-    /// Reads the row of slots with these shares.
-    fn rows(&mut self, shares: Shares) -> Result<Worn<Thing>> {
-        let mut worn = Vec::new();
-        let mut row = [EMPTY; SLOTS];
-        let holder = self.holder();
-        raw::inventories::slot_contents(self.ctx, &holder, 0, &mut row)?;
-        // First of all, so that every one is let go again.
-        let stacks = row.map(|slot| {
-            (slot.stack != item_stack::EMPTY).then(|| ItemStack::from_handle(slot.stack))
+    /// The items in some of the slots, numbered from the first of these on.
+    fn items(&mut self, slots: Range<usize>) -> Result<Vec<Item<Thing>>> {
+        let own = self.seen()?.get(slots).unwrap_or_default();
+        let items = (0..).zip(own).filter_map(|(slot, one)| {
+            let (count, stack) = one.clone()?;
+            Some(Item { slot, count, stack })
         });
-        let mut found = Vec::new();
-        for (at, (content, stack)) in row.iter().zip(stacks).enumerate() {
-            let count = u32::try_from(content.count).unwrap_or(0);
-            let one = match stack {
-                Some(stack) => Some((count, self.whole(stack, count, at)?)),
-                None if content.item == 0 => None,
-                None => (count > 0).then_some((count, Thing::Plain(content.item))),
-            };
-            found.push(one);
-        }
-        for (share, first, length) in ROWS.into_iter().filter(|row| shares.has(row.0)) {
-            let own = found.iter().skip(first).take(length);
-            let items = (0..).zip(own).filter_map(|(slot, one)| {
-                let (count, stack) = one.clone()?;
-                Some(Item { slot, count, stack })
-            });
-            worn.push((share, Value::Items(items.collect())));
-        }
-        Ok(worn)
+        Ok(items.collect())
     }
 
-    /// The items in the inventory that are more than a kind and a number.
+    /// The items that are more than a kind and a number.
     pub fn pieces(&mut self) -> Result<Vec<Arc<Piece>>> {
-        let shares = ROWS.map(|(share, ..)| share);
-        let worn = self.rows(Shares::of(&shares))?;
-        let items = worn.into_iter().filter_map(|(_, value)| match value {
-            Value::Items(items) => Some(items),
-            _ => None,
-        });
-        let pieces = items.flatten().filter_map(|item| match item.stack {
-            Thing::Whole(piece) => Some(piece),
-            Thing::Plain(_) => None,
-        });
+        let pieces = self
+            .seen()?
+            .iter()
+            .flatten()
+            .filter_map(|(_, thing)| match thing {
+                Thing::Whole(piece) => Some(Arc::clone(piece)),
+                Thing::Plain(_) => None,
+            });
         Ok(pieces.collect())
     }
 
@@ -522,19 +461,16 @@ impl<'a, 'c> Wearer<'a, 'c> {
         }
     }
 
-    fn put_rows(&self, worn: &Worn<Thing>) -> Result<()> {
-        let holder = self.holder();
+    /// Writes rows of slots, each from its first slot on. Slots that lie side by side go in one call: all
+    /// of them or none.
+    fn put(&mut self, rows: &[(Range<usize>, &[Item<Thing>])]) -> Result<()> {
         let mut row = [EMPTY; SLOTS];
         let mut is_ours = [false; SLOTS];
         // Those with another number than their piece, which lives until they are written.
         let mut own = Vec::new();
-        for (share, first, length) in ROWS {
-            let items = worn.iter().find(|(own, _)| *own == share);
-            let Some((_, Value::Items(items))) = items else {
-                continue;
-            };
-            is_ours[first..first + length].fill(true);
-            for item in items {
+        for (slots, items) in rows {
+            is_ours[slots.clone()].fill(true);
+            for item in *items {
                 let mut content = Self::content(item);
                 if let Thing::Whole(piece) = &item.stack
                     && piece.count != item.count
@@ -544,10 +480,11 @@ impl<'a, 'c> Wearer<'a, 'c> {
                     content.stack = stack.handle();
                     own.push(stack);
                 }
-                row[first + usize::from(item.slot).min(length - 1)] = content;
+                row[(slots.start + usize::from(item.slot)).min(slots.end - 1)] = content;
             }
         }
-        // Slots that lie side by side go in one call.
+        (self.stamps, self.seen) = (None, None);
+        let holder = self.holder();
         let mut first = 0;
         for part in is_ours.chunk_by(|one, next| one == next) {
             let own = first..first + part.len();
@@ -560,49 +497,33 @@ impl<'a, 'c> Wearer<'a, 'c> {
         Ok(())
     }
 
-    /// Fills slots that are written one by one. Those that are empty and stay so are left out.
-    fn put_singles(
-        &mut self,
-        names: impl IntoIterator<Item = impl AsRef<str>>,
-        first: usize,
-        items: &[Item<Thing>],
-    ) -> Result<()> {
-        let one = self.ctx.entity(self.player);
-        for (slot, name) in (0u8..).zip(names) {
-            let name = name.as_ref();
-            let is_empty = &mut self.empty[first + usize::from(slot)];
-            let Some(item) = items.iter().find(|item| item.slot == slot) else {
-                if !*is_empty {
-                    one.set_slot(name, &ItemStack::from_handle(item_stack::EMPTY))?;
-                }
-                *is_empty = true;
-                continue;
-            };
-            *is_empty = false;
-            match &item.stack {
-                Thing::Plain(kind) => {
-                    let own = self.goods.names.get(*kind as usize);
-                    let stack = ItemStack::of(own.map_or("", |own| own), item.count)?;
-                    one.set_slot(name, &stack)?;
-                    let piece = Arc::new(Piece::plain(stack, item.count, *kind));
-                    self.laid.push((first + usize::from(slot), piece));
-                }
-                Thing::Whole(piece) if piece.count == item.count => {
-                    one.set_slot(name, &piece.stack)?;
-                }
-                Thing::Whole(piece) => {
-                    let stack = piece.stack.try_clone()?;
-                    stack.set_count(item.count)?;
-                    one.set_slot(name, &stack)?;
-                }
+    /// Writes what is worn and what lies in the hands.
+    fn put_items(&mut self, new: &Outfit<Thing>) -> Result<()> {
+        let mut rows = Vec::with_capacity(ROWS.len() + 1);
+        for (share, first, length) in ROWS {
+            let items = new.worn.iter().find(|(own, _)| *own == share);
+            if let Some((_, Value::Items(items))) = items {
+                rows.push((first..first + length, &**items));
             }
         }
+        match &new.hands {
+            // They were never taken away.
+            Some(hands) if self.has_hands || hands.is_empty() => {}
+            Some(hands) => rows.push((HANDS, &**hands)),
+            // What lay there is put away now. Empty ones are written as well, so that the inventory and the
+            // ender chest go in one call.
+            None if self.has_hands || rows.len() == ROWS.len() => rows.push((HANDS, &[])),
+            None => {}
+        }
+        if !rows.is_empty() {
+            self.put(&rows)?;
+        }
+        self.has_hands = false;
         Ok(())
     }
 
     /// Notes under which stamps the server has what lies in the slots now.
     fn stamp_all(&mut self, worn: &Worn<Thing>) -> Result<()> {
-        self.stamps = None;
         let is_whole = |item: &Item<Thing>| matches!(item.stack, Thing::Whole(_));
         let has_whole = worn.iter().any(|(_, value)| {
             let Value::Items(items) = value else {
@@ -610,23 +531,14 @@ impl<'a, 'c> Wearer<'a, 'c> {
             };
             items.iter().any(is_whole)
         });
-        let laid = std::mem::take(&mut self.laid);
-        if !has_whole && laid.is_empty() {
+        if !has_whole {
             return Ok(());
         }
         let stamps = self.stamps()?;
         let mut used = Vec::new();
-        for (slot, piece) in laid {
-            self.closet
-                .stamp(stamps.get(slot).copied().unwrap_or(0), &piece);
-            used.push(piece);
-        }
         for (share, value) in worn {
-            let first = match ROWS.iter().find(|(own, ..)| own == share) {
-                Some((_, first, _)) => *first,
-                None => CHEST,
-            };
-            let Value::Items(items) = value else {
+            let row = ROWS.iter().find(|(own, ..)| own == share);
+            let (Some((_, first, _)), Value::Items(items)) = (row, value) else {
                 continue;
             };
             for item in items {
@@ -657,15 +569,14 @@ fn is_alike(one: &Value<Thing>, other: &Value<Thing>) -> bool {
     }
 }
 
+/// What lies in a slot, with how many there are.
+type Lying = Option<(u32, Thing)>;
+
 const EMPTY: SlotContent = SlotContent {
     item: 0,
     count: 0,
     stack: item_stack::EMPTY,
 };
-
-fn chest_slots() -> impl Iterator<Item = String> {
-    (0..STAMPS - CHEST).map(|slot| format!("enderchest.{slot}"))
-}
 
 fn number(value: &Property) -> f64 {
     match value {
@@ -703,18 +614,23 @@ impl Stacks for Wearer<'_, '_> {
 
 impl Body for Wearer<'_, '_> {
     fn close(&mut self) -> Result<Vec<Item<Thing>>> {
-        let hands = self.singles(HAND_SLOTS, HANDS)?;
+        let hands = self.items(HANDS)?;
+        let own = self.ctx.player(self.player);
+        if own.open_menu_type()?.is_none() {
+            // They leave together with everything else, in one call.
+            self.has_hands = !hands.is_empty();
+            return Ok(hands);
+        }
         // Else the server would put them into the inventory, or drop them if that is full.
-        let cleared = if hands.is_empty() {
-            Ok(())
-        } else {
-            self.put_singles(HAND_SLOTS, HANDS, &[])
-        };
-        let closed = cleared.and_then(|()| self.ctx.player(self.player).close_menu());
-        // What the menu has given back is somewhere else now.
-        self.stamps = None;
-        if let Err(why) = closed {
-            self.put_singles(HAND_SLOTS, HANDS, &hands)?;
+        if !hands.is_empty() {
+            self.put(&[(HANDS, &[])])?;
+        }
+        // What the menu gives back is somewhere else afterwards.
+        (self.stamps, self.seen) = (None, None);
+        if let Err(why) = own.close_menu() {
+            if !hands.is_empty() {
+                self.put(&[(HANDS, &hands)])?;
+            }
             return Err(why);
         }
         Ok(hands)
@@ -725,12 +641,9 @@ impl Body for Wearer<'_, '_> {
             self.numbers = Numbers::read(self.ctx, self.player)?;
         }
         let mut worn = Vec::new();
-        if ROWS.iter().any(|(share, ..)| shares.has(*share)) {
-            worn = self.rows(shares)?;
-        }
-        if shares.has(Share::EnderChest) {
-            let items = self.singles(chest_slots(), CHEST)?;
-            worn.push((Share::EnderChest, Value::Items(items)));
+        for (share, first, length) in ROWS.into_iter().filter(|row| shares.has(row.0)) {
+            let items = self.items(first..first + length)?;
+            worn.push((share, Value::Items(items)));
         }
         let numbers = self.numbers.of(shares);
         worn.extend(numbers.map(|(share, number)| (share, Value::Number(number))));
@@ -766,13 +679,7 @@ impl Body for Wearer<'_, '_> {
         {
             one.set_attribute_base(Key::of(MOST_HEALTH)?, *most)?;
         }
-        self.put_rows(&new.worn)?;
-        if let Some(hands) = &new.hands {
-            self.put_singles(HAND_SLOTS, HANDS, hands)?;
-        }
-        if let Some(Value::Items(items)) = of(Share::EnderChest) {
-            self.put_singles(chest_slots(), CHEST, items)?;
-        }
+        self.put_items(new)?;
         if let Some(Value::Effects(all, more)) = of(Share::PotionEffects)
             && !stays(Share::PotionEffects)
         {

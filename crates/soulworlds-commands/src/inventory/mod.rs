@@ -11,6 +11,7 @@ use soulworlds_core::named::Named as _;
 use soulworlds_core::view::{View, World};
 use soulworlds_core::world::Identity;
 
+use crate::seen::{Asker, asker};
 use crate::{Command, Edit, SoulWorlds, look, question};
 
 mod kinds;
@@ -192,7 +193,7 @@ fn for_many(
     edit: Edit,
 ) -> Answer<SoulWorlds> {
     check_open(call)?;
-    let by = (call.agreement(), call.sender());
+    let by = (call.agreement(), asker(call.caller()));
     Ok(Outcome::later(move |caller: &dyn Caller<SoulWorlds>| {
         ask_and_do(caller, by, who, what, edit)
     }))
@@ -201,7 +202,7 @@ fn for_many(
 /// The same beside the tick.
 fn ask_and_do(
     caller: &dyn Caller<SoulWorlds>,
-    (agreement, sender): (Agreement, Sender),
+    (agreement, asker): (Agreement, Asker),
     who: kinds::Many,
     what: impl FnOnce(Message) -> Message,
     edit: Edit,
@@ -215,7 +216,7 @@ fn ask_and_do(
     // How many players there are may change while somebody types.
     let stamp = format!("{who:?}{edit:?}");
     agreement.confirm(question(&own.view.settings, what(shown), stamp))?;
-    own.inventories.change_all(who, edit, sender)?;
+    own.inventories.change_all(who, edit, asker)?;
     Ok(Message::new("inventory.bulk.begun").into())
 }
 

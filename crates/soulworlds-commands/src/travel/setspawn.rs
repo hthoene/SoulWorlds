@@ -6,6 +6,7 @@ use soulkit::message::Message;
 use soulworlds_core::destination::Place;
 
 use super::kinds::{OnePlace, place_of};
+use crate::seen::asker;
 use crate::{Command, SoulWorlds, WORLDS};
 
 arguments! {
@@ -17,7 +18,7 @@ arguments! {
 pub const COMMAND: Command =
     Command::new(&["setspawn"], "soulworlds.core.spawn.set", |given, call| {
         let place = place_of(call.caller(), Input::read(given)?.location)?;
-        call.own().travel.set_spawn(place, call.sender());
+        call.own().travel.set_spawn(place, asker(call.caller()));
         // The answer comes from the world, which has to look at the place first.
         Ok(Outcome::Reply(Vec::<Message>::new()))
     })

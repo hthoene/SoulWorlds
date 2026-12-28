@@ -11,6 +11,7 @@ plugin needs, or the program SERVER names. By starting the server you accept Min
 (https://aka.ms/MinecraftEULA). `measure` needs Linux.
 """
 
+import contextlib
 import functools
 import hashlib
 import os
@@ -18,6 +19,8 @@ import pathlib
 import platform
 import re
 import shutil
+import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -31,13 +34,13 @@ from project import ID, ROOT, TARGET, VERSION
 from side_by_side import claimed, free_port, launched, share_out, unpacked_once
 
 # The release of Soulshale the plugin needs, with the SHA-256 of its programs.
-RELEASE = "0.1.0-beta.40"
+RELEASE = "0.1.0-beta.41"
 GAME = "26.4.1"
 BUILDS = {
-    ("Linux", "x86_64"): ("linux-x86_64-gnu", "c35786199907934ac91a0741193dbb7cbe5101fe22f11746716e389fdd5b2c8d"),
-    ("Linux", "aarch64"): ("linux-aarch64-gnu", "7b00c8e2348addd9c8d62e3fe0bfbc75bf3963f285d5158c662f020bf8dc4889"),
-    ("Darwin", "arm64"): ("macos-aarch64", "452955fc258ebef066cf558cce38766134028c05fc7909a350773cdfa19b4e6c"),
-    ("Darwin", "x86_64"): ("macos-x86_64", "63bae64f010685294f1f12bc6685eec6f672567ae8512dc1461802a9b4d05bcc"),
+    ("Linux", "x86_64"): ("linux-x86_64-gnu", "f8819952281fa496b375ec75f959e3275bd49251d31f5af84867089d99cfc7ef"),
+    ("Linux", "aarch64"): ("linux-aarch64-gnu", "b1ca047291056a85925cae97563c3ee9e7f8faba22113c4c806bb2b2edaf4f5e"),
+    ("Darwin", "arm64"): ("macos-aarch64", "3e26d62648c24610b363e283868f3d950b81ef8a376b28781d0a22285748db2a"),
+    ("Darwin", "x86_64"): ("macos-x86_64", "3968d7a45e942bfa1c81d4fa3a50a05979d26dc8c2e89c3e1a5442b249345960"),
 }
 # Nobody is thrown out for typing fast: how fast that is counts in ticks, which a busy machine has few of.
 SETTINGS = """online-mode=false
@@ -108,9 +111,10 @@ class Server:
         for name, text in (files or {}).items():
             (own / name).write_text(text)
         self.reader = None
-        self.port = 25565 if console else free_port(CACHE)
+        self.port, self.rcon_port = 25565 if console else free_port(CACHE), free_port(CACHE)
+        rcon = "" if console else f"enable-rcon=true\nrcon.port={self.rcon_port}\nrcon.password=trial-trial\n"
         (self.folder / "eula.txt").write_text("eula=true\n")
-        (self.folder / "server.properties").write_text(f"server-port={self.port}\n{SETTINGS}")
+        (self.folder / "server.properties").write_text(f"server-port={self.port}\n{rcon}{SETTINGS}")
         self.start(console)
 
     def start(self, console=False, waits=True):
@@ -123,18 +127,20 @@ class Server:
         self.news = threading.Condition()
         self.process = launched(self.folder, [server_program()], console)
         if not console:
-            self.reader = threading.Thread(target=self.read, daemon=True)
+            self.reader = threading.Thread(target=self.read, args=(self.process, self.lines), daemon=True)
             self.reader.start()
             if waits:
                 self.wait_for(r"Done \(", START_SECONDS)
 
-    def read(self):
-        with open(self.folder / "console.log", "w") as log:
-            for line in self.process.stdout:
+    def read(self, process, lines):
+        """Of its own process, since the next one may have started before this gets its turn."""
+        # The process stays known until the end, so its pipes are closed here and in `ended`.
+        with open(self.folder / "console.log", "w") as log, process.stdout as output:
+            for line in output:
                 line = re.sub(r"\x1b\[[0-9;]*m", "", line.rstrip())
                 print(line, file=log, flush=True)
                 with self.news:
-                    self.lines.append(line)
+                    lines.append(line)
                     self.news.notify_all()
 
     def wait_for(self, pattern, seconds, start=0):
@@ -159,6 +165,19 @@ class Server:
         self.say(command)
         return self.wait_for(pattern, seconds, start)
 
+    def from_afar(self, command):
+        """What an RCON client reads after a command, and after how many seconds."""
+        with socket.create_connection(("127.0.0.1", self.rcon_port), 10) as line, line.makefile("rb") as answers:
+
+            def say(kind, text):
+                body = struct.pack("<ii", 1, kind) + text.encode() + b"\0\0"
+                line.sendall(struct.pack("<i", len(body)) + body)
+                return answers.read(struct.unpack("<i", answers.read(4))[0])[8:-2].decode()
+
+            say(3, "trial-trial")
+            start = time.monotonic()
+            return say(2, command), time.monotonic() - start
+
     def stop(self):
         self.process.stdin.write("stop\n")
         self.process.stdin.flush()
@@ -167,6 +186,7 @@ class Server:
         except subprocess.TimeoutExpired:
             self.process.kill()
             sys.exit(f"the server did not stop within {STOP_SECONDS} s")
+        self.ended()
         if code:
             sys.exit(f"the server ended with {code}, see {self.folder / 'console.log'}")
 
@@ -174,6 +194,11 @@ class Server:
         """Ends it at once, as a crash does: nothing more is saved."""
         self.process.kill()
         self.process.wait(STOP_SECONDS)
+        self.ended()
+
+    def ended(self):
+        with contextlib.suppress(BrokenPipeError):
+            self.process.stdin.close()
 
     def memory_mb(self, field):
         status = pathlib.Path(f"/proc/{self.process.pid}/status").read_text()

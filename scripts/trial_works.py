@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Work on worlds on real servers: each operation, and each cut off by killing the server.
 
-usage: trial_works.py [<trial>...]       build | start | people | travel | spawn | rules |
-                                         links | links-terms | links-things | links-off |
+usage: trial_works.py [<trial>...]       build | afar | options | start | people | travel |
+                                         spawn | rules | links |
+                                         links-terms | links-things | links-off |
                                          links-lava | links-lava-waiting |
                                          links-lava-things | portals | portals-worlds |
                                          portals-things | portals-fill | kept | kept-people |
-                                         kept-refused | outside | outside-visitor | family |
+                                         kept-refused | clone-running | clone-quiet |
+                                         clone-main | clone-beside | clone-cut |
+                                         outside | outside-visitor | family |
                                          carried-menu | carried-play | carried-many |
                                          carried-regroup | players-join |
                                          players-gone | players-beds | players-kept |
@@ -15,10 +18,11 @@ usage: trial_works.py [<trial>...]       build | start | people | travel | spawn
                                          import | import-cut | import-refused |
                                          import-files |
                                          beside | editor | cut-<operation> | crash-steps |
-                                         crash-start | crash-backup | crash-storm-<0 to 3> |
+                                         crash-start-<operation> | crash-backup | crash-storm-<0 to 3> |
                                          crowd-logins | crowd-tick | crowd-bulk |
                                          crowd-foreign | crowd-anchor | crowd-riders |
-                                         beside-chunks | beside-money | beside-rest |
+                                         beside-chunks | beside-gone | beside-money |
+                                         beside-paid-<0 to 3> | beside-rest |
                                          beside-crash | beside-proxy; without, all that
                                          need no other program
 
@@ -27,7 +31,8 @@ command does; SKIP_BUILD=1 takes the one in dist/, and SERVER names the program 
 `beside` has SoulGuard on the server as well, whose package SOULGUARD=<path> names, and
 `editor` has SoulEdit, SOULEDIT=<path>. `family`, `beside-rest` and `beside-crash`
 need both and SOULPLOTS, `beside-proxy` the program PROXY.
-ROUNDS=<n> kills each operation so often, 8 times without.
+ROUNDS=<n> kills each operation so often, 8 times without. LARGE=<n> is how many megabytes the world
+has that is copied while something else happens, 1200 without.
 """
 
 import os
@@ -41,6 +46,7 @@ import time
 
 import tester
 import trial_beside
+import trial_clone
 import trial_crash
 import trial_crowd
 import trial_groups
@@ -111,7 +117,9 @@ def trial_build():
     server.do("unload arena", "Arena is unloaded")
     server.do("unload arena", "is not loaded")
     server.do("load arena", "Arena is loaded")
+    start = len(server.lines)
     server.do("unload deep --no-save", "deep is unloaded")
+    report("ok ", server.wait_for("On the disk is its state of|has not been saved since it was loaded", 5, start))
     server.do("remove deep", "deep is not known any more")
     server.do("create deep nether", "holds something already")
     server.do("import deep normal", "holds one of the kind")
@@ -145,6 +153,88 @@ def trial_build():
     server.start()
     report("ok ", server.wait_for("far could not be loaded", 20))
     server.expect(server.settled()["far"][0] == "Unloaded", "far is loaded")
+    server.stop()
+
+
+def trial_afar():
+    """What an RCON client reads of commands that answer later: all of it, as long as it waits."""
+    server = Worlds(trial="-afar", files={"config.toml": "command.confirm-mode = 'disable'\n"})
+
+    def reads(line, *wanted, within=5):
+        said, seconds = server.from_afar(f"worlds {line}")
+        server.expect(all(text in said for text in wanted), f"{line}: {said!r} after {seconds:.1f} s, not {wanted}")
+        server.expect(seconds < within, f"{line} took {seconds:.1f} s")
+        report("ok ", f"worlds {line}: {len(said.splitlines())} lines after {seconds:.2f} s, the last:", said.splitlines()[-1])
+
+    reads("list", "world")
+    reads("create arena normal --generator void", "arena is ready")
+    reads("usage", "arena", "ms a tick", "held up a tick")
+    reads("border get arena", "arena")
+    reads("purge all monster arena", "arena")
+    reads("setspawn arena:0,70,0", "arena")
+    reads("tp Nobody arena", "Nobody")
+    reads("clone arena twin", "twin is there")
+    reads("inv bulkedit undo", "nothing")
+    reads("unload twin", "twin is unloaded")
+    reads("delete twin", "twin is deleted")
+    reads("deleted", "twin")
+    reads("load nowhere", "no world nowhere")
+    server.stop()
+
+
+def trial_options():
+    """A bonus chest, layers and a single biome of a new world, also after a restart and regenerated."""
+    server = Worlds(trial="-options", files={"config.toml": "command.confirm-mode = 'disable'\n"})
+    layers = '{"layers":[{"block":"bedrock","height":1},{"block":"diamond_block","height":2}],"biome":"desert"}'
+    server.do("create chest normal -c --seed 11", "chest is ready", 60)
+    server.do("create plain normal --seed 11", "plain is ready", 60)
+    server.say("difficulty peaceful")
+    anna = Player(PLAYER, server, "Anna")
+    for world, wanted in (("chest", "Success"), ("plain", "No blocks")):
+        server.do(f"tp Anna {world}", f"Anna is in {world} now", 20)
+        place = server.ask("data get entity Anna Pos", r"entity data: \[").split("[")[-1]
+        x, y, z = (int(float(axis)) for axis in re.findall(r"-?[\d.]+(?=d)", place))
+        server.ask(f"execute in minecraft:{world} run forceload add {x - 16} {z - 16} {x + 16} {z + 16}", "force loaded")
+        time.sleep(3)
+        box = f"{x - 14} {y - 14} {z - 14} {x + 14} {y + 14} {z + 14}"
+        report("ok ", world, server.ask(f"execute in minecraft:{world} run fill {box} barrel replace chest", wanted, 20))
+    anna.leave()
+    server.do(f"create layered normal --world-type flat --generator-settings {layers}", "layered is ready")
+    server.do("create meadow normal --world-type flat --biome @single:meadow", "meadow is ready")
+    server.do("create sand normal --biome @single:desert --seed 4", "sand is ready", 60)
+    server.do("create bad normal --world-type flat --biome @single:nowhere", "bad could not be made")
+    server.do("create bad normal --biome @single:desert --generator void", "single biome is only for")
+    server.do('create bad normal --generator-settings {"layers":[]}', "only for flat worlds")
+    server.do("create bad normal -c -f 0,80,0", "needs a spawn that is searched")
+    server.expect("bad" not in server.settled(), "bad is known")
+
+    def looks():
+        server.settled()
+        inside = "execute in minecraft:"
+        for world in ("layered", "meadow", "sand"):
+            server.say(f"{inside}{world} run forceload add 0 0")
+        time.sleep(2)
+        for world, condition in {
+            "layered": "block 3 -63 3 diamond_block",
+            "layered ": "block 3 -61 3 air",
+            "layered  ": "biome 3 -60 3 desert",
+            "meadow": "block 3 -61 3 grass_block",
+            "meadow ": "biome 3 -60 3 meadow",
+            "sand": "biome 3 70 3 desert",
+            "sand ": "biome 3 -40 3 desert",
+        }.items():
+            report("ok ", world, condition, server.ask(f"{inside}{world.strip()} if {condition}", "Test passed"))
+
+    looks()
+    server.do("info layered", "diamond_block")
+    server.stop()
+    server.start()
+    looks()
+    server.do("regen layered --seed 9", "layered is new")
+    server.do("regen sand --seed 9", "sand is new", 60)
+    server.do("clone layered twin", "twin is there", 30)
+    looks()
+    server.do("info twin", "diamond_block")
     server.stop()
 
 
@@ -253,7 +343,9 @@ def trial_travel():
     server.do("load arena", "arena is loaded")
     goes("arena", f"tp Ben {far}", "unload arena", "arena is unloaded", "Ben")
     meanwhile("load arena", "Opening", "tp Ben arena", "unload arena", says=["done with arena already", "Ben is in arena"])
-    server.do("tp Ben overworld", "Ben is in world")
+    server.do("tp @a[name=Ben] overworld", "Ben is in world")
+    server.do("tp Anna,@a[name=Nobody] overworld", "This stands for nobody here")
+    server.do("tp @a[nope=1] overworld", "The server cannot read this: ")
 
     # The rules of a world hold from its opening until it goes.
     server.do("modify arena set player-limit 0", "player-limit of arena is now 0")
@@ -381,12 +473,12 @@ def cut(operation):
 
 
 def main():
-    trials = {"build": trial_build, "start": trial_start, "people": trial_people, "travel": trial_travel, "spawn": trial_spawn}
+    trials = {"build": trial_build, "start": trial_start, "people": trial_people, "travel": trial_travel, "afar": trial_afar, "options": trial_options, "spawn": trial_spawn}
     trials["rules"] = lambda: trial_rules.rules(Worlds, PLAYER)
     others = trial_links.TRIALS | trial_portals.TRIALS | trial_kept.TRIALS | trial_players.TRIALS
     others |= trial_groups.TRIALS | trial_inventories.TRIALS | trial_rest.TRIALS | trial_outside.TRIALS
     others |= trial_crash.TRIALS | trial_crowd.TRIALS | trial_beside.TRIALS
-    others |= trial_import.TRIALS
+    others |= trial_import.TRIALS | trial_clone.TRIALS
     for name, trial in others.items():
         trials[name] = lambda trial=trial: trial(Worlds, PLAYER)
     trials["beside"] = lambda: trial_rules.beside(Worlds, PLAYER, os.environ["SOULGUARD"])

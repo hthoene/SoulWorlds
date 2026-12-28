@@ -7,7 +7,7 @@ use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
 use soulkit_server::sdk::{ItemStack, OfflinePlayer, World, scheduler};
 use soulkit_server::trouble;
-use soulworlds_commands::{BeforeAndAfter, Edit, Gift, Inventories, Show};
+use soulworlds_commands::{Asker, BeforeAndAfter, Edit, Gift, Inventories, Show};
 use soulworlds_core::carried::changes::{Change, What, Who};
 use soulworlds_core::carried::{Order, Told, wrap};
 use soulworlds_core::group::{Copies, Owner, left};
@@ -100,7 +100,7 @@ impl Inventories for Carried {
         self.players.show(viewer, wanted);
     }
 
-    fn give(&self, gift: Gift, asker: Sender) -> Result<(), Message> {
+    fn give(&self, gift: Gift, asker: Asker) -> Result<(), Message> {
         let stack = item(&gift.item)?;
         let goods = self.players.goods().and_then(|goods| {
             let Some((_, thing)) = goods.thing(stack)? else {
@@ -128,7 +128,7 @@ impl Inventories for Carried {
                 let line =
                     Message::new("inventory.give.done").arg(gift.amount.saturating_sub(left));
                 let line = line.arg(gift.item).arg(gift.name).arg(gift.place);
-                players.0.worlds.tell(asker, line);
+                players.0.worlds.tell(&asker, line);
                 if left > 0 {
                     let line = Message::new("inventory.give.no-room").arg(left);
                     players.0.worlds.tell(asker, line.tone(Tone::Error));
@@ -138,15 +138,15 @@ impl Inventories for Carried {
         Ok(())
     }
 
-    fn change_all(&self, who: Who, edit: Edit, asker: Sender) -> Result<(), Message> {
+    fn change_all(&self, who: Who, edit: Edit, asker: Asker) -> Result<(), Message> {
         let (from, of, modes) = match edit {
             Edit::Change(what) => return self.players.change_all(who, what, asker),
             Edit::Copy { from, of, modes } => (from, of, modes),
         };
         let ask = Ask::Gather(of, modes);
         self.players.reach(from, ask, move |players, reply| {
-            let me = players.clone();
-            let tell = move |line: Message| me.0.worlds.tell(asker, line.tone(Tone::Error));
+            let (me, told) = (players.clone(), asker.clone());
+            let tell = move |line: Message| me.0.worlds.tell(told, line.tone(Tone::Error));
             let sets = match reply {
                 Ok(Reply::Sets(sets)) if !sets.is_empty() => sets,
                 Ok(_) => return tell(Message::new("inventory.bulk.has-nothing")),

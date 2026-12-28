@@ -23,7 +23,7 @@ use soulkit::files::{self, Problem};
 use soulkit::message::{Message, Tone};
 use soulkit_server::sdk::plugins;
 use soulkit_server::trouble;
-use soulworlds_commands::Moving;
+use soulworlds_commands::{Asker, Moving};
 use soulworlds_core::import::{Grounds, Old, Unfinished, changed, find};
 use soulworlds_core::name::Key;
 use soulworlds_core::store::Files as _;
@@ -100,7 +100,7 @@ impl Moves {
     }
 
     /// Takes over what a folder has. Beside the tick only.
-    pub fn take_over(&self, what: Moving, asker: Sender) -> Result<Vec<Message>, Message> {
+    pub fn take_over(&self, what: Moving, asker: Asker) -> Result<Vec<Message>, Message> {
         if self.view().is_closed {
             return Err(Message::new("moving.closed"));
         }
@@ -128,7 +128,7 @@ impl Moves {
         &self,
         typed: Option<&str>,
         only_shows: bool,
-        asker: Sender,
+        asker: Asker,
         busy: Busy,
     ) -> Result<Vec<Message>, Message> {
         if let Some(id) = original() {
@@ -172,7 +172,9 @@ impl Moves {
                 }
             }
             let worlds = self.0.works.worlds();
-            let taken = worlds.change_for(Some(asker), |view| old.fill(view, &grounds, &mut lost));
+            let taken = worlds.change_for(Some(asker.sender), |view| {
+                old.fill(view, &grounds, &mut lost)
+            });
             worlds.save().map_err(|why| failed("worlds.toml", &why))?;
             let view = self.view();
             let waits = self.0.waits.add(&old, &view);
@@ -238,7 +240,7 @@ impl Moves {
         world: Key,
         typed: Option<&str>,
         replaces: bool,
-        asker: Sender,
+        asker: Asker,
         busy: Busy,
     ) -> Result<Vec<Message>, Message> {
         let view = self.view();
@@ -280,7 +282,7 @@ impl Moves {
         unfinished: &Unfinished,
         files: Files<'_>,
         report: Report,
-        asker: Sender,
+        asker: Asker,
         (shown, busy): (Option<Arc<View>>, Busy),
     ) -> Result<(), Message> {
         let view = shown.clone().unwrap_or_else(|| self.view());
@@ -366,7 +368,14 @@ impl Moves {
         let import = unfinished.import(identity.and_then(|world| world.entry.identity));
         let worlds = self.0.works.worlds().clone();
         let report = Report::new(worlds, &self.0.folder);
-        let pass = Pass::new(source, import, None, report, Sender::Console, &mut known);
+        let pass = Pass::new(
+            source,
+            import,
+            None,
+            report,
+            Sender::Console.into(),
+            &mut known,
+        );
         self.0.is_busy.store(true, Ordering::Release);
         let line = Message::new("moving.players.resumed");
         self.0.works.worlds().tell(Sender::Console, line);

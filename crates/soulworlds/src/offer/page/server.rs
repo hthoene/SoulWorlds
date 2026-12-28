@@ -66,7 +66,7 @@ impl Ground for Server {
     }
 
     fn say(&self, message: &Message) -> String {
-        self.outside.text(message)
+        self.outside.for_panel(message)
     }
 
     fn orders(&self) -> &Orders {

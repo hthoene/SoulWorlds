@@ -164,6 +164,12 @@ fn lines(entry: &Entry) -> Vec<Line> {
     if !entry.generator.is_empty() {
         lines.push(Line::new(&["generator"], &*entry.generator));
     }
+    if !entry.generator_settings.is_empty() {
+        lines.push(Line::new(
+            &["generator-settings"],
+            &*entry.generator_settings,
+        ));
+    }
     if let Some(seed) = entry.seed {
         lines.push(Line::new(&["seed"], seed));
     }
@@ -492,6 +498,9 @@ impl Reader<'_> {
         let is_right = match name {
             "name" => text.and_then(one_line).map(|name| entry.name = name),
             "generator" => text.and_then(one_line).map(|name| entry.generator = name),
+            "generator-settings" => text
+                .and_then(one_line)
+                .map(|settings| entry.generator_settings = settings),
             "seed" => item.as_integer().map(|seed| entry.seed = Some(seed)),
             "made" => item
                 .as_integer()

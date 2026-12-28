@@ -9,6 +9,7 @@ use soulworlds_core::kept::Kept;
 use soulworlds_core::view::World;
 use soulworlds_core::work::{Operation, check, size};
 
+use crate::seen::asker;
 use crate::{Command, Counted, SoulWorlds, question};
 
 mod kinds;
@@ -48,7 +49,7 @@ impl<O: Operation + 'static> Sure<O> {
         }
         // Somebody who comes or goes meanwhile changes what was asked.
         let stamp = (entry.name.clone(), self.world.is_open(), people, how);
-        let (agreement, sender) = (call.agreement(), call.sender());
+        let (agreement, asker) = (call.agreement(), asker(call.caller()));
         // How much there is to lose is looked up beside the tick.
         Ok(Outcome::later(move |caller: &dyn Caller<SoulWorlds>| {
             let (server, view) = (&caller.own().server, &caller.own().view);
@@ -60,7 +61,7 @@ impl<O: Operation + 'static> Sure<O> {
                 }));
             let why = Message::join([self.why, Message::text(" "), holds]);
             agreement.confirm(question(&view.settings, why, stamp))?;
-            caller.own().work(Box::new(self.operation), sender)?;
+            caller.own().work(Box::new(self.operation), asker)?;
             Ok(self.begun.into())
         }))
     }

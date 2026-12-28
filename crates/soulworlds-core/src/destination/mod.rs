@@ -53,7 +53,7 @@ pub trait Around {
 
     /// The respawn point of a player by name, who need not be in the game, or of the one who goes.
     /// `None` if they have none. May wait, so it is asked for beside the tick only.
-    fn respawn(&self, name: Option<&str>) -> Option<Place>;
+    fn respawn(&self, name: Option<&str>) -> Option<Respawn>;
 
     /// Where the one who goes was last in a world or its group, if it remembers that.
     fn last(&self, world: &Key) -> Option<Place>;
@@ -80,6 +80,17 @@ pub struct Target {
     pub is_exact: bool,
     /// How they move once they are there, in blocks per tick.
     pub thrown: Option<[f64; 3]>,
+    /// Whether a bed or respawn anchor has to stand there that lets somebody respawn.
+    pub needs_bed: bool,
+}
+
+/// Where somebody respawns.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Respawn {
+    /// The block of the bed or anchor, or the place itself.
+    pub place: Place,
+    /// Whether it counts without a bed or anchor.
+    pub is_forced: bool,
 }
 
 /// A place in a world.

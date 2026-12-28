@@ -17,6 +17,7 @@ testing = ["soulkit/config", "soulkit/testing"]
 
 [dependencies]
 regex-lite.workspace = true
+serde_json.workspace = true
 soulkit = { workspace = true, features = ["commands"] }
 soulworlds-core.workspace = true
 

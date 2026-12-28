@@ -34,7 +34,7 @@ use soulkit_server::sdk::{
 };
 use soulkit_server::travel::Travel as Ways;
 use soulkit_server::{Till, trouble};
-use soulworlds_commands::{Travel, Trip};
+use soulworlds_commands::{Asker, Travel, Trip};
 use soulworlds_core::access::{self, EXEMPT, Refusal, Underway};
 use soulworlds_core::destination::{Place, Read, Target};
 use soulworlds_core::name::Key;
@@ -203,10 +203,8 @@ impl Journeys {
         self.0.lasts.of(&view, player, from.as_ref(), to)
     }
 
-    fn tell(&self, to: Sender, line: Message) {
-        if let Some(texts) = self.0.worlds.texts() {
-            texts.send(to, vec![line]);
-        }
+    fn tell(&self, to: impl Into<Asker>, line: Message) {
+        self.0.worlds.tell(to, line);
     }
 
     /// Tells a player at once that a world is being opened for them.
@@ -330,14 +328,15 @@ impl Travel for Journeys {
         here(&self.view(), player)
     }
 
-    fn go(&self, trip: Trip, asker: Sender) {
+    fn go(&self, trip: Trip, asker: Asker) {
         let me = self.clone();
         background(move || {
-            let tally = Arc::new(Tally::new(&me, asker, trip.who.len()));
+            let tally = Arc::new(Tally::new(&me, &asker, trip.who.len()));
             for (player, to) in trip.who {
                 let (me, id) = (me.clone(), player.id);
                 let (tally, is_unsafe) = (Arc::clone(&tally), trip.is_unsafe);
-                me.clone().resolve(id, asker, to, move |found| {
+                let asker = asker.clone();
+                me.clone().resolve(id, asker.sender, to, move |found| {
                     let way = Way::new(player, asker, tally);
                     match found {
                         Ok(target) => me.set_out(way, target, is_unsafe),
@@ -359,7 +358,7 @@ impl Travel for Journeys {
         });
     }
 
-    fn set_spawn(&self, place: Place, asker: Sender) {
+    fn set_spawn(&self, place: Place, asker: Asker) {
         self.move_spawn(place, asker);
     }
 }

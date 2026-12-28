@@ -6,7 +6,7 @@ use std::sync::Arc;
 use soulkit::command::Sender;
 use soulkit_server::sdk::nbt::Compound;
 use soulkit_server::sdk::{OfflinePlayer, Player, Uuid};
-use soulworlds_core::destination::{self, Place};
+use soulworlds_core::destination::{self, Place, Respawn};
 use soulworlds_core::name::Key;
 use soulworlds_core::view::View;
 
@@ -19,7 +19,7 @@ pub enum Point {
     /// Nobody has looked yet: see [`Around::wants`].
     Unknown,
     /// There is this one, or none.
-    Found(Option<Place>),
+    Found(Option<Respawn>),
 }
 
 /// The answers, for one who goes.
@@ -78,7 +78,7 @@ impl destination::Around for Around {
         self.lasts.of(&self.view, self.player, None, world)
     }
 
-    fn respawn(&self, name: Option<&str>) -> Option<Place> {
+    fn respawn(&self, name: Option<&str>) -> Option<Respawn> {
         if let Point::Found(point) = &self.point {
             return point.clone();
         }

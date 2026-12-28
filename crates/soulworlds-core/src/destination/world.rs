@@ -86,6 +86,7 @@ impl Target {
             spot: Spot::Spawn { yaw },
             is_exact: false,
             thrown: None,
+            needs_bed: false,
         }
     }
 }

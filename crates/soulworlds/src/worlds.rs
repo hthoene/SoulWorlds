@@ -13,10 +13,12 @@ use soulkit::files::Problem;
 use soulkit::message::Message;
 use soulkit::state::Follow as _;
 use soulkit_server::api::Tell;
+use soulkit_server::register::Source;
 use soulkit_server::sdk::{Ctx, info};
 use soulkit_server::texts::Markup;
 use soulkit_server::{Soon, Texts, Wait, Wake, who};
 use soulworlds_api::{SAVED, Saved};
+use soulworlds_commands::{Answers, Asker};
 use soulworlds_core::settings::Settings;
 use soulworlds_core::store::{Configured, FILE, Files, Known, Renewed, Written};
 use soulworlds_core::view::{Need, View};
@@ -44,6 +46,21 @@ pub struct Worlds {
     followers: Arc<RwLock<Vec<Follower>>>,
     /// The plugins that ask and hear what becomes of them.
     others: Others,
+}
+
+/// A command somebody has typed, for answers that come later.
+#[derive(Debug)]
+pub struct Typed {
+    pub source: Source,
+    pub worlds: Worlds,
+}
+
+impl Answers for Typed {
+    fn answer(&self, what: Message) {
+        if let Some(texts) = self.worlds.texts() {
+            self.source.reply(texts).send(vec![what]);
+        }
+    }
 }
 
 /// Looks at the worlds after each change, on the thread that has made it.
@@ -251,9 +268,12 @@ impl Worlds {
     }
 
     /// Tells somebody something; what is for no player goes to the log.
-    pub fn tell(&self, to: Sender, what: Message) {
-        if let Some(texts) = self.texts.get() {
-            texts.send(to, vec![what]);
+    pub fn tell(&self, to: impl Into<Asker>, what: Message) {
+        let to = to.into();
+        if let Some(line) = to.line {
+            line.answer(what);
+        } else if let Some(texts) = self.texts.get() {
+            texts.send(to.sender, vec![what]);
         }
     }
 

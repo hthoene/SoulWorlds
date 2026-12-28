@@ -12,6 +12,7 @@ use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
 use soulkit_server::sdk::{OfflinePlayer, Owner, Player, Uuid, World, scheduler};
 use soulkit_server::trouble;
+use soulworlds_commands::Asker;
 use soulworlds_core::carried::changes::{Change, What, Who};
 use soulworlds_core::store::Changes;
 
@@ -96,7 +97,7 @@ struct Round {
     /// Whether these are all it concerns.
     is_all: bool,
     /// Who is told of it, if anybody.
-    asker: Option<Sender>,
+    asker: Option<Asker>,
     began: Instant,
     whole: usize,
     state: Mutex<State>,
@@ -116,7 +117,7 @@ struct State {
 impl Players {
     /// Notes a change and does it. When this returns, it will be done, whatever happens. Touches files,
     /// so only beside the tick.
-    pub fn change_all(&self, who: Who, what: What, asker: Sender) -> Result<(), Message> {
+    pub fn change_all(&self, who: Who, what: What, asker: Asker) -> Result<(), Message> {
         let change = self.note(who, what, false)?;
         self.begin_round(&change, Some(asker));
         Ok(())
@@ -153,13 +154,13 @@ impl Players {
     pub fn go_on_changing(&self) {
         for change in self.0.changes().iter() {
             if change.who != Who::All && !change.is_done {
-                self.begin_round(change, Some(Sender::Console));
+                self.begin_round(change, Some(Sender::Console.into()));
             }
         }
     }
 
     /// Does it for everybody who can be reached.
-    fn begin_round(&self, change: &Arc<Change>, asker: Option<Sender>) {
+    fn begin_round(&self, change: &Arc<Change>, asker: Option<Asker>) {
         let (mut left, is_all) = match &change.who {
             Who::These(players) => (players.clone(), true),
             Who::All => {
@@ -265,7 +266,7 @@ impl Round {
     }
 
     fn tell(&self, line: Message) {
-        if let Some(asker) = self.asker {
+        if let Some(asker) = &self.asker {
             self.players.0.worlds.tell(asker, line);
         }
     }

@@ -12,18 +12,21 @@ still to come in the [specification](specification.md).
 
 `/worlds` can also be typed as `/soulworlds`, `/wo`.
 
-### `/worlds create <name> <environment> [--seed <seed>] [--generator <generator>] [--world-type <world_type>] [--no-structures] [--no-adjust-spawn] [--force-spawn-position <spawn>] [--properties <properties>]`
+### `/worlds create <name> <environment> [--seed <seed>] [--generator <generator>] [--world-type <world_type>] [--generator-settings <generator_settings>] [--biome <biome>] [--no-structures] [--no-adjust-spawn] [--force-spawn-position <spawn>] [--generate-bonus-chest] [--properties <properties>]`
 
 Makes a new world.
 
 - `name` – a name of letters, digits, _, - and .
 - `environment` – one of: normal, nether, the_end
 - `--seed` – What the terrain comes from. Without it, a random one. (a number or a text)
-- `--generator` – What makes the terrain. /worlds generators lists them. (one of the server, such as void, or plugin:\<name>[:\<id>] or bukkit:\<name>[:\<id>])
+- `--generator` – What makes the terrain. /worlds generators lists them. (one of the server, such as void, or the name of a plugin's: \<name>[:\<id>])
 - `--world-type` – Another terrain of the game, only for normal worlds. (one of: normal, flat, amplified, large_biomes)
+- `--generator-settings` – The layers of a flat world, and its biome, as in server.properties. (such as {"layers":[{"block":"stone","height":3}],"biome":"desert"})
+- `--biome` – One biome everywhere, for usual and flat worlds. (@single:\<biome>, such as @single:desert)
 - `--no-structures` – No villages, temples and so on.
 - `--no-adjust-spawn` – An unsafe spawn is not corrected.
 - `--force-spawn-position`, `-f` – Where the world begins, instead of a place that is searched. (x,y,z or x,y,z:pitch:yaw)
+- `--generate-bonus-chest`, `-c` – A chest with some things for the beginning stands near the spawn.
 - `--properties` – Properties it has from the first moment. (such as pvp=false,hunger=false)
 - Permission: `soulworlds.core.create`
 
@@ -33,7 +36,7 @@ Takes in a world whose folder is there.
 
 - `name` – a name of letters, digits, _, - and .
 - `environment` – one of: normal, nether, the_end
-- `--generator` – What makes the terrain that is still to come. (one of the server, such as void, or plugin:\<name>[:\<id>] or bukkit:\<name>[:\<id>])
+- `--generator` – What makes the terrain that is still to come. (one of the server, such as void, or the name of a plugin's: \<name>[:\<id>])
 - `--no-adjust-spawn` – An unsafe spawn is not corrected.
 - `--skip-folder-check` – The folder is not looked at before the server opens it.
 - Permission: `soulworlds.core.import`
@@ -82,7 +85,7 @@ Copies a world, with its properties, game rules and border.
 - `--reset-world-config` – The properties begin with the defaults.
 - `--reset-gamerules` – The game rules begin with the defaults.
 - `--reset-world-border` – The border begins with the default.
-- `--remove-players`, `-r` – Players in it go to the spawn of the main world and come back afterwards.
+- `--remove-players`, `-r` – Only if the server cannot copy a loaded world: players in it go to the spawn of the main world and come back afterwards.
 - Permission: `soulworlds.core.clone`
 
 ### `/worlds regen <world> [--seed [seed]] [--reset-world-config] [--reset-gamerules] [--reset-world-border] [--remove-players]`
@@ -190,7 +193,7 @@ Makes the place where you stand, or another one, the spawn of its world.
 Takes you or others to the spawn of the world they are in.
 
 - Also: `/wspawn`
-- `players` – names with commas between them, @a, @s, @p or @r
+- `players` – names with commas between them, @a, @s, @p, @r or a selector such as @a[distance=..5]
 - `--unsafe` – Goes there also if it is not safe.
 - Permission: `soulworlds.core.spawn.self`, depends on the arguments
 
@@ -199,7 +202,7 @@ Takes you or others to the spawn of the world they are in.
 Takes you or others to a world or another destination.
 
 - Also: `/worlds teleport`, `/wtp`
-- `players` – names with commas between them, @a, @s, @p or @r
+- `players` – names with commas between them, @a, @s, @p, @r or a selector such as @a[distance=..5]
 - `destination` – a world, or a destination such as w:arena:n, a:hub, e:arena:10,64,-3, pl:Kim, p:exit or r:@self
 - `--unsafe` – Goes there also if it is not safe.
 - Permission: `soulworlds.teleport.self.w`, depends on the arguments
@@ -825,7 +828,7 @@ Reads settings, worlds and texts again after changes by hand, and names what is 
 
 ### `/worlds usage [--page <page>]`
 
-Shows for each loaded world players, chunks, beings and size, and how long SoulWorlds has held up a tick.
+Shows for each loaded world how long its ticks take, players, chunks, beings and size, and what keeps it loaded. Also how long SoulWorlds has held up a tick.
 
 - `--page`, `-p` – Another page of the list. (a whole number from 1 to 100000)
 - Permission: `soulworlds.core.info`
@@ -1255,7 +1258,7 @@ Work on the folders of worlds.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `copy-speed` | `200` | How many megabytes a second are copied at most, so that saving the other worlds is not held up. 0: no limit. Unit: MB/s. |
+| `copy-speed` | `200` | How many megabytes a second are copied at most, so that saving the other worlds is not held up. 0: no limit. A loaded world the server copies itself, as fast as it can. Unit: MB/s. |
 
 ### `[limits]`
 

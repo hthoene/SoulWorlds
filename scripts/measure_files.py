@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""How long a big world takes to be copied, made anew, brought back and deleted, and the longest tick meanwhile.
+"""How long a big world takes to be copied, loaded and not, made anew, brought back and deleted, and the longest tick meanwhile.
 
 usage: measure_files.py [<megabytes> [<rounds>]]       512 megabytes, 3 rounds
 
@@ -61,6 +61,10 @@ def main():
         for number in range(megabytes * (1 << 20) // PIECE):
             (region / f"r.{1000 + number}.1000.mca").write_bytes(os.urandom(PIECE))
         for number in range(rounds):
+            trial.do("load big", "big is loaded")
+            one("clone open", lambda: server.do(f"clone big open{number}", f"open{number} is there", 300))
+            trial.do("unload big", "big is unloaded")
+            trial.do(f"delete open{number} --now", "deleted for good")
             seconds = one("clone", lambda: server.do(f"clone big copy{number}", f"copy{number} is there", 300))
             one("nothing", lambda: time.sleep(seconds))
             one("regenerate", lambda: server.do(f"regen copy{number}", f"copy{number} is new", 60))

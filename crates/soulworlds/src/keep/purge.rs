@@ -11,6 +11,7 @@ use soulkit_server::sdk::{
     Ctx, Key as Id, Owner, Player, Result, Uuid, Value, Vec3, raw, scheduler,
 };
 use soulkit_server::trouble;
+use soulworlds_commands::Asker;
 use soulworlds_core::name::Key;
 use soulworlds_core::rule::Purge;
 use soulworlds_core::view::WorldNumber;
@@ -29,7 +30,7 @@ struct Job {
     world: WorldNumber,
     name: Box<str>,
     purge: Purge,
-    asker: Sender,
+    asker: Asker,
     left: VecDeque<(Uuid, Beings)>,
     removed: usize,
     kept: usize,
@@ -42,19 +43,14 @@ impl Drop for Job {
         lock(&self.keeper.0.purged).remove(&self.world);
         if !self.is_over {
             let line = Message::new("being.purge.stopped").arg(&*self.name);
-            self.keeper.0.worlds.tell(self.asker, line);
+            self.keeper.0.worlds.tell(&self.asker, line);
         }
     }
 }
 
 impl Keeper {
     /// Begins to remove beings of a loaded world.
-    pub fn purge(
-        &self,
-        key: &Key,
-        purge: Purge,
-        asker: Sender,
-    ) -> std::result::Result<(), Message> {
+    pub fn purge(&self, key: &Key, purge: Purge, asker: Asker) -> std::result::Result<(), Message> {
         let view = self.0.worlds.view();
         let known = view.get(key);
         let name = known.map_or(key.short(), |world| &*world.entry.name);
@@ -90,7 +86,7 @@ impl Keeper {
     pub(super) fn purge_later(self, number: WorldNumber, key: Key, purge: Purge) {
         let asked = scheduler::run_on(Owner::World(handle(number)), 1, move |_| {
             // Somebody else may have begun.
-            let _ = self.purge(&key, purge, Sender::Console);
+            let _ = self.purge(&key, purge, Sender::Console.into());
             Ok(())
         });
         if let Err(why) = asked {
@@ -148,10 +144,10 @@ impl Job {
         let done = Message::new("being.purge.done")
             .arg(&*self.name)
             .arg(self.removed.to_string());
-        worlds.tell(self.asker, done);
+        worlds.tell(&self.asker, done);
         if self.kept > 0 {
             let kept = Message::new("being.purge.kept").arg(self.kept.to_string());
-            worlds.tell(self.asker, kept);
+            worlds.tell(&self.asker, kept);
         }
     }
 }

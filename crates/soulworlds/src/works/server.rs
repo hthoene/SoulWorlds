@@ -8,7 +8,9 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use soulkit_server::sdk::abi::worlds::{environment, world_create_flag};
-use soulkit_server::sdk::{Ctx, NewWorld, Owner, Player, Result, Vec3, World, error, scheduler};
+use soulkit_server::sdk::{
+    Ctx, ErrorCode, NewWorld, Owner, Player, Result, Vec3, World, error, scheduler,
+};
 use soulkit_server::trouble;
 use soulworlds_core::name::Key;
 use soulworlds_core::view::View;
@@ -16,7 +18,7 @@ use soulworlds_core::work::order::Order;
 use soulworlds_core::work::{Ending, Loaded, Opening, Server};
 use soulworlds_core::world::{Environment, Identity};
 
-use super::{Works, lock};
+use super::{Copied, Works, lock};
 use crate::folders::MAIN;
 use crate::opened::{About, find, number};
 
@@ -35,8 +37,6 @@ impl Server for Here<'_> {
             Err(_) => return Loaded::Opening,
         };
         match About::of(world) {
-            // Whoever waits for it goes to its spawn, so it is not open before that is set.
-            Ok(_) if lock(&self.works.0.spawns).contains_key(key) => Loaded::Opening,
             Ok(about) if about.is_loaded => {
                 // The event may come only after this.
                 if self.works.0.worlds.view().get(key).is_some() {
@@ -57,6 +57,13 @@ impl Server for Here<'_> {
         if !how.generator.is_empty() {
             new = new.generator(&how.generator);
         }
+        // One that is there keeps its own.
+        if !how.is_old {
+            new = new.generator_settings(&how.generator_settings);
+        }
+        if how.has_bonus_chest {
+            new = new.bonus_chest();
+        }
         if let Some(seed) = how.seed {
             new = new.seed(seed);
         }
@@ -68,21 +75,42 @@ impl Server for Here<'_> {
         }
         if let Some(spawn) = how.spawn {
             let [x, y, z] = spawn.at;
-            new = new.spawn(Vec3 { x, y, z }, spawn.yaw);
-        }
-        if let Some(spawn) = how.spawn.filter(|spawn| spawn.pitch != 0.0) {
-            lock(&self.works.0.spawns).insert(key.clone(), spawn);
+            new = new
+                .spawn(Vec3 { x, y, z }, spawn.yaw)
+                .spawn_pitch(spawn.pitch);
         }
         let opened = self.ctx.map_or_else(|| new.create(), |ctx| new.open(ctx));
-        opened.map(drop).map_err(|why| {
-            lock(&self.works.0.spawns).remove(key);
-            why.to_string()
-        })
+        opened.map(drop).map_err(|why| why.to_string())
     }
 
     fn unload(&self, key: &Key, is_saved: bool) -> std::result::Result<(), String> {
         let unloaded = World::find(key.as_str()).and_then(|world| world.unload(is_saved));
         unloaded.map_err(|why| why.to_string())
+    }
+
+    fn snapshot(&self, key: &Key, to: &Key) -> std::result::Result<bool, String> {
+        let copy = &self.works.0.copy;
+        // Before the call: the end may be told while it still runs.
+        *lock(copy) = Some((to.clone(), None));
+        let asked = World::find(key.as_str()).and_then(|world| world.snapshot(to.short()));
+        let Err(why) = asked else {
+            return Ok(true);
+        };
+        *lock(copy) = None;
+        if why.code() == ErrorCode::Unsupported {
+            Ok(false)
+        } else {
+            Err(why.to_string())
+        }
+    }
+
+    fn copied(&self, to: &Key) -> Option<std::result::Result<(), String>> {
+        let is_over = |copy: &mut Copied| copy.0 == *to && copy.1.is_some();
+        lock(&self.works.0.copy).take_if(is_over)?.1
+    }
+
+    fn is_copying(&self) -> bool {
+        self.works.is_copying()
     }
 
     fn delete(&self, key: &Key) -> std::result::Result<(), String> {

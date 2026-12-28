@@ -2,6 +2,7 @@
 //! game itself only takes the answer.
 
 use std::cell::RefCell;
+use std::mem;
 use std::sync::Arc;
 use std::sync::mpsc::{Sender as Tell, channel};
 use std::time::{Duration, Instant};
@@ -19,7 +20,7 @@ use soulworlds_core::destination::{Reader, Spot, Target};
 use soulworlds_core::name::Key;
 use soulworlds_core::view::View;
 
-use super::seek::seek;
+use super::seek::{seek, seek_bed};
 use super::{Lasts, Players, data, lock, now, respawn_point, saved_point};
 use crate::opened::{find, open};
 use crate::rest::Hold;
@@ -27,7 +28,8 @@ use crate::travel::{Around, Point, may, search};
 
 /// A login takes no longer, not even with resource packs to load.
 const LOGIN: Duration = Duration::from_secs(3600);
-/// Until somebody who logs in is in the game, or is not coming.
+/// Until somebody who logs in is in the game. The server tells if they are not coming; this is for the
+/// case that it does not.
 const ARRIVING: Duration = Duration::from_secs(300);
 /// So many can log in at the same time. The oldest plan goes if there are more.
 const AT_MOST: usize = 4096;
@@ -47,6 +49,15 @@ pub struct Plan {
     /// What an import has for them.
     pub brought: Option<Brought>,
     since: Instant,
+}
+
+/// Somebody who is about to join.
+#[derive(Debug, Default)]
+pub struct Coming {
+    /// The worlds they may appear in.
+    holds: Vec<Hold>,
+    /// How many logins of theirs have not ended: one can break off while the next has begun.
+    logins: u32,
 }
 
 /// Somebody who logs in.
@@ -90,6 +101,10 @@ impl Players {
     /// Somebody logs in. On the login's own thread, which may wait.
     pub fn expect(&self, player: Uuid) {
         let began = Instant::now();
+        lock(&self.0.coming)
+            .entry(player.to_u128())
+            .or_default()
+            .logins += 1;
         self.0.gate.wait(player.to_u128());
         let wait = self.view().settings.spawn.wait_on_join;
         let until = began + Duration::from_secs(wait.into());
@@ -132,7 +147,12 @@ impl Players {
         } else {
             self.come_back(&who)
         };
-        lock(&self.0.coming).insert(player.to_u128(), who.holds.take());
+        let mut coming = lock(&self.0.coming);
+        let coming_one = coming.entry(player.to_u128()).or_default();
+        let former = mem::replace(&mut coming_one.holds, who.holds.take());
+        drop(coming);
+        // Not under the lock.
+        drop(former);
         let plan = Plan {
             saved: (!is_here).then(|| saved.map_or_else(Box::default, |key| key.as_str().into())),
             to,
@@ -154,6 +174,29 @@ impl Players {
             }
         }
         plans.insert(player.to_u128(), plan);
+    }
+
+    /// A login has ended before they were in the game. Nothing waits for them any more, unless another
+    /// login of theirs goes on.
+    pub fn gave_up(&self, player: Uuid) {
+        let id = player.to_u128();
+        let mut all = lock(&self.0.coming);
+        if let Some(coming) = all.get_mut(&id) {
+            coming.logins = coming.logins.saturating_sub(1);
+            if coming.logins > 0 {
+                return;
+            }
+        }
+        let coming = all.remove(&id);
+        drop(all);
+        // Not under the lock.
+        drop(coming);
+        lock(&self.0.plans).remove(&id);
+        // Somebody in the game has tried to come once more.
+        if Player::new(player).position().is_err() {
+            lock(&self.0.closets).remove(&id);
+            self.0.lasts.forget(id);
+        }
     }
 
     /// Finds out where somebody appears who was here before.
@@ -281,6 +324,17 @@ impl Players {
                 pitch,
             },
         };
+        if target.needs_bed {
+            let has_bed = who.wait(|tell| {
+                seek_bed(at, move |has_bed| {
+                    // The login may have gone on without it.
+                    let _ = tell.send(has_bed);
+                });
+            });
+            if has_bed == Some(false) {
+                return Err(Message::new("travel.no-bed"));
+            }
+        }
         let search = search(&view.settings.teleport, target.is_exact, who.is_floating());
         let place = who.wait(|tell| {
             seek(at, true, search, move |place| {

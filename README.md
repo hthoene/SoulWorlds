@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/hthoene/SoulWorlds/releases"><img src="https://img.shields.io/github/v/release/hthoene/SoulWorlds?sort=semver&label=release&color=e2ac3f" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/Soulshale-0.1.0--beta.40%20or%20newer-e2ac3f" alt="Needs Soulshale 0.1.0-beta.40 or newer">
+  <img src="https://img.shields.io/badge/Soulshale-0.1.0--beta.41%20or%20newer-e2ac3f" alt="Needs Soulshale 0.1.0-beta.41 or newer">
   <img src="https://img.shields.io/badge/Minecraft-26.4.1-62b47a" alt="Minecraft 26.4.1">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache 2.0"></a>
 </p>
@@ -59,13 +59,13 @@ SoulWorlds » arena is deleted. For 24 hours /worlds restore #1 brings it back; 
 |---|---|
 | **A new world has an inventory of its own** | that is so for every world outside the main one. [Groups](docs/for-operators.md#inventories) change it |
 | **Copying a loaded world** | unloads it for as long as that takes; players inside are sent out and brought back if you say so |
-| **Not there yet** | portals on signs, a bonus chest, flat worlds with layers of your own, worlds of a single biome: [the whole list](docs/for-operators.md#known-limits) |
+| **Not there yet** | portals on signs: [the whole list](docs/for-operators.md#known-limits) |
 | **Java plugins that need Multiverse** | do not find it with SoulWorlds: [changing over](docs/from-multiverse.md) |
 | **WASM** | there is no such package: plugins in the sandbox can neither copy nor delete a world |
 
 ## Install
 
-1. Make a backup, and check that the server is [Soulshale](https://github.com/hthoene/soulshale/releases) 0.1.0-beta.40 or newer. An older one says that it lacks a plugin interface and goes on without SoulWorlds.
+1. Make a backup, and check that the server is [Soulshale](https://github.com/hthoene/soulshale/releases) 0.1.0-beta.41 or newer. An older one says that it lacks a plugin interface and goes on without SoulWorlds.
 2. Download `soulworlds.soul` from the [releases](https://github.com/hthoene/SoulWorlds/releases), copy it into `plugins/` and restart the server.
 
 It is built for Linux and macOS (x86_64 and ARM64) and for Windows (x86_64); so far it has only been tried on Linux with x86_64. You can also [build it yourself](docs/building.md).
@@ -119,6 +119,7 @@ Worlds, portals, links, groups, settings and the inventories of all players come
 | <img src="https://raw.githubusercontent.com/hthoene/SoulGuard/main/docs/assets/logo.svg" width="32" alt=""> | [SoulGuard](https://github.com/hthoene/SoulGuard) | Region protection: who may build, use and fight where |
 | <img src="https://raw.githubusercontent.com/hthoene/SoulPlots/main/docs/assets/logo.svg" width="32" alt=""> | [SoulPlots](https://github.com/hthoene/SoulPlots) | Plots: worlds in which every player gets a place of their own |
 | <img src="https://raw.githubusercontent.com/hthoene/SoulMCP/main/docs/assets/logo.svg" width="32" alt=""> | [SoulMCP](https://github.com/hthoene/SoulMCP) | AI agents such as Claude Code and Codex look after your server, on your terms |
+| <img src="https://raw.githubusercontent.com/hthoene/SoulPanel/main/docs/assets/logo.svg" width="32" alt=""> | [SoulPanel](https://github.com/hthoene/SoulPanel) | Set up your plugins in the browser: type a command, open the link |
 
 All of them work alone. More plugins: [soulshale.org/plugins](https://soulshale.org/plugins).
 

@@ -176,12 +176,18 @@ impl Around<'_> {
         now.or_else(|| Some(Identity(u128::from_be_bytes(old?.try_into().ok()?))))
     }
 
-    /// Gives the world in a folder a new identity. Without one the server would make it from the name of the
-    /// world, and then all that ever had this name would be the same one.
+    /// Gives the world in a folder a new identity. Without one the server makes it from the name of
+    /// the world if no Soulshale newer than beta.40 has loaded it, and then all that ever had this name
+    /// would be the same one.
     pub(super) fn renumber(&self, folder: &Path) -> io::Result<()> {
+        self.number(folder, self.server.draw())
+    }
+
+    /// Gives the world in a folder this identity.
+    pub(super) fn number(&self, folder: &Path, identity: Identity) -> io::Result<()> {
         let [now, old] = IDENTITY.map(|name| folder.join(name));
         // As long as the other file is there, that one counts, and this is done again after a crash.
-        let Identity(number) = self.server.draw();
+        let Identity(number) = identity;
         folders::write(self.disk, &old, &number.to_be_bytes())?;
         if self.disk.look(&now)?.is_some() {
             self.disk.remove_file(&now)?;
