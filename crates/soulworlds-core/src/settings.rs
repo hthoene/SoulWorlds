@@ -442,7 +442,7 @@ settings! {
     /// Work on the folders of worlds.
     pub struct FileWork {
         /// How many megabytes a second are copied at most, so that saving the other worlds is not held up.
-        /// 0: no limit. A loaded world the server copies itself, as fast as it can.
+        /// 0: no limit. A change counts for the next copy of a loaded world, at once for others.
         copy_speed: u32 = 200 => Whole(0, 100_000); mark(careful) unit "MB/s",
     }
 }

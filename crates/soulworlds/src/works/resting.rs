@@ -63,7 +63,7 @@ impl Works {
         self.0.is_backing_up.load(Ordering::Relaxed)
     }
 
-    /// Whether the server copies a loaded world for us, and unloads none meanwhile.
+    /// Whether the server copies a loaded world for us, and unloads none without a save meanwhile.
     pub fn is_copying(&self) -> bool {
         lock(&self.0.copy)
             .as_ref()

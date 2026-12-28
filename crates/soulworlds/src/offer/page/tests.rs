@@ -13,8 +13,8 @@ use soulkit_server::Wait;
 use soulkit_server::sdk::Uuid;
 use soulkit_server::sdk::calls::Data;
 use soulworlds_commands::testing::{Town, english};
-use soulworlds_core::work::Places;
 use soulworlds_core::work::order::How;
+use soulworlds_core::work::{Far, Places};
 use soulworlds_core::world::property::Part;
 
 use super::*;
@@ -263,6 +263,17 @@ fn work_begins_once_is_asked_about_and_known_when_it_is_over() {
     assert_eq!(refusal(anna.press(third.clone())).reason, Reason::Limit);
 
     let orders = square.town.orders.lock().unwrap().clone();
+    let copied = Far {
+        done: 200_000_000,
+        all: 800_000_000,
+    };
+    square.orders.runs(&orders[0]);
+    let runs = far("3").unwrap().text;
+    square.orders.copies(&orders[0], Some(copied));
+    let told = far("3").unwrap().text.unwrap();
+    assert!(told.contains("200 of 800 MB"), "{told}");
+    square.orders.copies(&orders[0], None);
+    assert_eq!(far("3").unwrap().text, runs);
     let end = |order, how, why| {
         square
             .orders

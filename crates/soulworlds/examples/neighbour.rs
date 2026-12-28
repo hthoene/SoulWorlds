@@ -17,6 +17,8 @@
 //! - `/neighbour ticks`: the longest tick since this was asked last, also on a server without
 //!   SoulWorlds
 //!
+//! Its generator `nearby` offers the id `islands`.
+//!
 //! What it hears of worlds stands in `heard.txt` in its folder as well, at once: what the console was
 //! told last is lost when the server is killed.
 
@@ -27,12 +29,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use soulkit_api::sdk::abi::slots::GenStepMask;
 use soulkit_api::sdk::abi::worlds::environment;
 use soulkit_api::sdk::prelude::*;
 use soulkit_api::sdk::services::{
     EconomyProvider, NumberedEconomyProvider, NumberedPayment, Outcome, PaymentKind, PaymentState,
     Refusal, ServicePriority,
 };
+use soulkit_api::sdk::slots::{self, ChunkGenerator, GenChunkView};
 use soulkit_api::sdk::{
     ChunkHold, Concurrent, ConcurrentPlugin, Error, ErrorCode, data_dir, export_plugin, info,
     scheduler, services,
@@ -327,8 +331,27 @@ impl Neighbour {
     }
 }
 
+/// A generator that leaves its worlds empty.
+struct Nothing;
+
+impl ChunkGenerator for Nothing {
+    fn steps(&self) -> GenStepMask {
+        GenStepMask {
+            size: 0,
+            built_in: 0,
+            plugin: 0,
+        }
+    }
+
+    fn step(&self, _: u32, _: &mut [GenChunkView<'_>]) -> Result<()> {
+        Ok(())
+    }
+}
+
 impl ConcurrentPlugin for Neighbour {
     fn load(load: &mut Load<Self, Concurrent>) -> Result<Self> {
+        slots::generator("nearby", false, |_| Ok(Box::new(Nothing)))?;
+        slots::generator_ids("nearby", &["islands"])?;
         ASK.listen(load, |this: &Self, ctx, asked| {
             let what = format!("{} {}", asked.what, asked.name);
             info!("asked {what} from {}", named(asked.from.as_ref()));

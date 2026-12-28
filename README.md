@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/hthoene/SoulWorlds/releases"><img src="https://img.shields.io/github/v/release/hthoene/SoulWorlds?sort=semver&label=release&color=e2ac3f" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/Soulshale-newer%20than%200.1.0--beta.40-e2ac3f" alt="Needs a Soulshale newer than 0.1.0-beta.40">
+  <img src="https://img.shields.io/badge/Soulshale-newer%20than%200.1.0--beta.41-e2ac3f" alt="Needs a Soulshale newer than 0.1.0-beta.41">
   <img src="https://img.shields.io/badge/Minecraft-26.4.1-62b47a" alt="Minecraft 26.4.1">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache 2.0"></a>
 </p>
@@ -58,14 +58,14 @@ SoulWorlds » arena is deleted. For 24 hours /worlds restore #1 brings it back; 
 | What | How it is |
 |---|---|
 | **A new world has an inventory of its own** | that is so for every world outside the main one. [Groups](docs/for-operators.md#inventories) change it |
-| **Copying a loaded world** | unloads it for as long as that takes; players inside are sent out and brought back if you say so |
+| **Copying a loaded world** | takes at most 200 MB a second from the disk, and as long as it goes on that world cannot be unloaded: [a setting](docs/for-operators.md#known-limits) changes the speed |
 | **Not there yet** | portals on signs: [the whole list](docs/for-operators.md#known-limits) |
 | **Java plugins that need Multiverse** | do not find it with SoulWorlds: [changing over](docs/from-multiverse.md) |
 | **WASM** | there is no such package: plugins in the sandbox can neither copy nor delete a world |
 
 ## Install
 
-1. Make a backup, and check that the server is a [Soulshale](https://github.com/hthoene/soulshale/releases) newer than 0.1.0-beta.40. An older one says that it lacks a plugin interface and goes on without SoulWorlds.
+1. Make a backup, and check that the server is a [Soulshale](https://github.com/hthoene/soulshale/releases) newer than 0.1.0-beta.41. An older one says that it lacks a plugin interface and goes on without SoulWorlds.
 2. Download `soulworlds.soul` from the [releases](https://github.com/hthoene/SoulWorlds/releases), copy it into `plugins/` and restart the server.
 
 It is built for Linux and macOS (x86_64 and ARM64) and for Windows (x86_64); so far it has only been tried on Linux with x86_64. You can also [build it yourself](docs/building.md).

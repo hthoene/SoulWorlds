@@ -219,10 +219,10 @@ An idle world costs a little of every tick and some megabytes (18.3). Servers wi
 > **`/worlds generators [--page] [--filter]`** · `soulworlds.core.generator` · rare · any
 
 - Lists the generators of plugins on this server and Soulshale's own.
-- Each one a plugin has registered is there with its plugin, and so are those that known worlds have but nobody registers. All Bukkit plugins share one line, since only they know their generators.
+- Each one a plugin has registered is there with its plugin and with the ids it offers, and so are those that known worlds have but nobody registers. Java plugins with a generator are there as `bukkit:<Plugin>`, without ids: Bukkit has no way to ask for them.
 - Soulshale has a `void` generator built in; the original needs another plugin or a flat world without layers [CR].
 - Generators of Java plugins (`Terra`, `VoidGen` …) work where Soulshale's layer for them runs; the name is the plugin's as in the original, `Terra` or `VoidGen:<id>`. A name with nothing in front is looked up among native ones first; the full names are `plugin:<name>[:<id>]` and `bukkit:<Plugin>[:<id>]`.
-  - Soulshale tells which native ones there are, but not which Java plugins have one. A wrong name among those is refused when the world is made, with the server's reason.
+  - Soulshale tells which plugins have one. A wrong name among those of Java plugins is refused when the world is made, with the server's reason: a plugin may come later than the question.
 - **Flat worlds with layers of one's own and worlds of a single biome** are Soulshale's own generators with Vanilla's settings, so every other server can open them too. `--world-type flat --biome @single:<biome>` without layers has the usual ones: bedrock, two of dirt, grass. The settings are kept with the world, `info` shows them, and a regeneration, a clone and an import have them as well. What the server refuses, such as a block or biome it does not know, is answered as it says it.
 - Generators with settings for the suggestions, as plugins of the original offer them [WN], come *later*.
 
@@ -235,7 +235,7 @@ All three move folders. **They follow the same four rules:**
 1. **The intent is written down first,** then done. A server that dies at any point finishes or undoes it at the next start (5.6).
 2. **A folder is copied under another name** and gets its own only when it is complete. Half a copy never looks like a world.
 3. **A folder is taken away by renaming,** in one step, not by deleting file by file.
-4. **Reading, copying and deleting files happens beside the tick.** What SoulWorlds copies itself, worlds that are not loaded, takes at most `files.copy-speed` (200 MB per second by default) so that saving the other worlds is not held up.
+4. **Reading, copying and deleting files happens beside the tick.** Copying takes at most `files.copy-speed` (200 MB per second by default) so that saving the other worlds is not held up.
 
 Before copying, the free space on the disk is compared with the world's size.
 
@@ -247,8 +247,8 @@ Before copying, the free space on the disk is compared with the world's size.
 - **The main world, its Nether and its End** can be cloned like any other. The copy is an ordinary world, which can be unloaded and deleted.
 - **A world that is not loaded** is copied beside the tick, whatever its size.
 - **A loaded world runs on, and everybody stays in it.** Soulshale hands out its state between two ticks and copies that beside the tick; what is built afterwards is not in the copy. The original writes the whole world and copies it inside one tick **[O1]**.
-  - Meanwhile the server unloads no world: unloading waits and says so, and `unload-empty-after` tries again later. While a backup reads the worlds, the copy waits.
-  - The server copies as fast as the disk allows: `files.copy-speed` holds for worlds that are not loaded. 1 GB of the disk has to stay free.
+  - Meanwhile the copied world cannot be unloaded, and no other one without a save: `unload --no-save` waits and says so. While a backup reads the worlds, the copy waits.
+  - The server keeps to `files.copy-speed` as well, but copies at least 1 MiB per second, and at once what a save is about to change. A new speed counts from the next copy on. How far it is, is told every 5 seconds, as with a world that is not loaded. A stop of the server ends the copy. 1 GB of the disk has to stay free.
   - `--remove-players` is accepted and not needed; the answer says so.
   - *If a plugin stores the chunks or the players itself,* there is no such state. Then the world is unloaded, copied and loaded again, and the sender is told. With players inside that is refused with a hint at `--remove-players`, which sends them out to the main world's spawn and brings them back to where they were. The main world cannot be cloned there.
 
@@ -1160,7 +1160,6 @@ There already: commands, settings, messages, finding a world by name, selection 
 
 | What | For what |
 |---|---|
-| Names of the generators Java plugins have | which ones there are, for suggestions and for the list |
 | Game rules, time, weather and difficulty per world without an operator changing a setting | a plugin that can ask for it |
 | WASM package | calls to move and copy a world |
 

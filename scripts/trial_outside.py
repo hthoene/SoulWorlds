@@ -78,6 +78,8 @@ def outside(worlds, _player):
     neighbour(server)
     heard = Heard(server)
     expect = server.expect
+    server.do("generators", "plugin:nearby · of the plugin neighbour")
+    server.do("generators", "plugin:nearby:islands · of the plugin neighbour")
     heard.of("create arena normal --generator void", "arena is ready", "asked create arena from nothing", "heard created arena Some.* loaded true")
     heard.of("unload arena", "arena is unloaded", "asked unload arena", "heard unloaded arena Some.* loaded false")
     heard.of("load arena", "arena is loaded", "asked load arena", "heard loaded arena Some.* loaded true")

@@ -209,7 +209,7 @@ def main_world(worlds, program):
 
 
 def beside(worlds, _program):
-    """What would unload a world waits or says why, and no world stays closed meanwhile."""
+    """Other worlds can be unloaded meanwhile. Without a save that waits, and none stays closed for it."""
     trial = Running(worlds, "clone-beside")
     server = trial.server
     for world in ("arena", "other", "third", "fourth"):
@@ -217,16 +217,19 @@ def beside(worlds, _program):
     server.do("modify fourth set unload-empty-after 1", "unload-empty-after")
     trial.fill("arena", LARGE * 3)
     start = trial.begins("clone arena twin")
-    for line in ("worlds unload arena", "worlds unload other", "worlds delete third", "worldstrial skip 3600"):
+    for line in ("worlds unload arena", "worlds unload other --no-save", "worlds unload third"):
         server.say(line)
     report("ok ", server.wait_for("is being done with arena", 5, start))
     report("ok ", server.wait_for("This waits until the server has copied", 5, start))
     now = server.worlds()
     server.expect(trial.staged(), "copied too soon: LARGE=<megabytes>")
-    server.expect({name for name, (state, _) in now.items() if state == "Open"} >= {"arena", "other", "third", "fourth"}, f"{now}")
+    server.expect({name for name, (state, _) in now.items() if state == "Open"} >= {"arena", "other", "fourth"}, f"{now}")
+    server.wait_for("third is unloaded", 10, start)
+    server.say("worlds delete third")
+    server.expect(trial.staged(), "copied too soon: LARGE=<megabytes>")
     server.wait_for("twin is there", 120, start)
     server.wait_for("other is unloaded", 10, start)
-    server.wait_for("third is deleted", 10, start)
+    server.wait_for("third is deleted", 60, start)
     for _ in range(20):
         time.sleep(2.5)
         server.say("worldstrial skip 3600")
@@ -236,6 +239,36 @@ def beside(worlds, _program):
         raise ValueError("fourth never goes")
     wrong = [line for line in server.lines[start:] if "stays loaded" in line or "could not" in line]
     server.expect(not wrong, f"{wrong}")
+    trial.clean()
+    server.stop()
+
+
+def slow(worlds, _program):
+    """As fast as `files.copy-speed` says, and everybody is told how far it is. What stops the server or
+    unloads a world does not wait for it."""
+    trial = Running(worlds, "clone-slow", {"config.toml": "command.confirm-mode = 'disable_console'\n[files]\ncopy-speed = 20\n"})
+    server = trial.server
+    for world in ("arena", "other"):
+        server.do(f"create {world} normal --generator void", f"{world} is ready")
+    trial.fill("arena", 400)
+    start = trial.begins("clone arena twin")
+    began = time.monotonic()
+    server.do("unload other", "other is unloaded")
+    told = [int(re.search(r"(\d+) of (\d+) MB are copied", server.wait_for(f"{part}\\d\\d of \\d+ MB are copied", 15, start))[1]) for part in (1, 2)]
+    server.expect(told[0] < told[1], f"{told}")
+    server.wait_for("twin is there", 60, start)
+    took = time.monotonic() - began
+    lines = [line for line in server.lines[start:] if "MB are copied" in line]
+    report("ok ", f"400 MiB at 20 MB/s in {took:.1f} s, told {len(lines)} times: {lines}")
+    server.expect(took > 18, "faster than allowed")
+    start = trial.begins("clone arena second")
+    began = time.monotonic()
+    server.stop()
+    took = time.monotonic() - began
+    report("ok ", f"stopped after {took:.1f} s")
+    server.expect(took < 10, "the stop waits for the copy")
+    server.start()
+    server.wait_for("arena could not be copied: .*stopped before", 20)
     trial.clean()
     server.stop()
 
@@ -268,4 +301,4 @@ def cut(worlds, _program):
     server.stop()
 
 
-TRIALS = {"clone-running": running, "clone-quiet": quiet, "clone-main": main_world, "clone-beside": beside, "clone-cut": cut}
+TRIALS = {"clone-running": running, "clone-quiet": quiet, "clone-main": main_world, "clone-beside": beside, "clone-slow": slow, "clone-cut": cut}

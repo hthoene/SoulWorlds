@@ -165,7 +165,7 @@ pub fn work(
 fn known(standing: &Standing) -> Option<Taken<api::Done>> {
     let end = match standing {
         Standing::Unread | Standing::Unknown => return None,
-        Standing::Waiting | Standing::Running => None,
+        Standing::Waiting | Standing::Running(_) => None,
         Standing::Ended(ended) => Some(done(ended)),
     };
     Some(Taken { end })
@@ -176,7 +176,7 @@ pub fn progress(orders: &Orders, by: &str, id: Uuid) -> Result<api::Progress, Fa
     Ok(match orders.standing(by, id.to_u128()) {
         Standing::Unknown => return Err(Refused::not_found("order").into()),
         Standing::Unread | Standing::Waiting => api::Progress::new(api::State::Waiting),
-        Standing::Running => api::Progress::new(api::State::Running),
+        Standing::Running(_) => api::Progress::new(api::State::Running),
         Standing::Ended(ended) => api::Progress::ended(done(&ended)),
     })
 }

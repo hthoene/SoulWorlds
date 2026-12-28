@@ -22,11 +22,11 @@ pub const OWN: [(&str, &str); 5] = [
     ("void", "list.generators.void"),
 ];
 
-/// The one of the layer for Bukkit plugins. It is registered for all of them, and typed with the name
-/// of one.
+/// The one of the layer for Bukkit plugins. It makes a world only with the name of one, and those that
+/// have a generator are there as `bukkit:<plugin>`.
 pub const BUKKIT: &str = "plugin:bukkit";
 
-/// Those that plugins have registered, but for the one of the layer for Bukkit plugins.
+/// Those that plugins have registered, also with the ids they offer, but for the one of the layer for Bukkit plugins.
 pub fn registered(own: &Seen) -> impl Iterator<Item = Registered> {
     let all = own.server.generators().into_iter();
     all.filter(|one| one.name != BUKKIT)
@@ -55,14 +55,10 @@ pub const COMMAND: Command = Command::new(&["generators"], "soulworlds.core.gene
     };
     let own = OWN.iter().map(|(name, about)| line(name, Message::new(*about)));
     let mut lines: Vec<_> = own.collect();
-    let all = call.own().server.generators();
+    let all: Vec<_> = registered(call.own()).collect();
     for one in &all {
-        let of = |about| Message::new(about).arg(Message::text(one.plugin.clone()));
-        lines.push(if one.name == BUKKIT {
-            line("bukkit:<plugin>", of("list.generators.bukkit"))
-        } else {
-            line(&one.name, of("list.generators.registered"))
-        });
+        let of = Message::new("list.generators.registered");
+        lines.push(line(&one.name, of.arg(Message::text(one.plugin.clone()))));
     }
     let used = in_use(&call.own().view).into_iter();
     let used = used.filter(|used| all.iter().all(|one| one.name != *used));
@@ -99,15 +95,24 @@ mod tests {
         let anna = Somebody::player(town.seen());
         let typed = |line: &str| type_line(COMMANDS, line, &anna, &english()).lines;
         let told = typed("/worlds generators");
-        assert_eq!(told.len(), 9, "{told:?}");
+        assert_eq!(told.len(), 10, "{told:?}");
         assert_eq!(told[5], "void · nothing at all");
         assert_eq!(told[6], "plugin:sky · of the plugin skylands");
-        assert!(told[7].starts_with("bukkit:<plugin> · "), "{told:?}");
-        assert_eq!(told[8], "Terra:overworld · of a plugin, in use here");
-        assert_eq!(typed("/worlds generators --filter terra").len(), 2);
+        assert_eq!(told[7], "plugin:sky:islands · of the plugin skylands");
+        assert_eq!(told[8], "bukkit:Terra · of the plugin openbukkit");
+        let more = typed("/worlds generators --page 2");
+        assert_eq!(more[1], "Terra:overworld · of a plugin, in use here", "{more:?}");
+        assert_eq!(typed("/worlds generators --filter terra").len(), 3);
         town.edit("a", |entry| entry.generator = "plugin:sky".into());
-        assert_eq!(typed("/worlds generators").len(), 9);
-        let offered = complete_line(COMMANDS, "/worlds create d normal --generator p", &anna);
-        assert_eq!(offered, ["/worlds create d normal --generator plugin:sky"]);
+        let used = typed("/worlds generators --filter sky");
+        assert_eq!(used.len(), 3, "{used:?}");
+        let offered = |typed: &str| {
+            let line = format!("/worlds create d normal --generator {typed}");
+            complete_line(COMMANDS, &line, &anna)
+        };
+        let create = "/worlds create d normal --generator";
+        let sky = ["plugin:sky", "plugin:sky:islands"].map(|name| format!("{create} {name}"));
+        assert_eq!(offered("p"), sky);
+        assert_eq!(offered("bu"), [format!("{create} bukkit:Terra")]);
     }
 }

@@ -119,7 +119,9 @@ impl Operation for Unload {
         } else if found.is_needed {
             Step::End(Ending::Failed(Message::new("work.unload.needed")))
         } else if !past.has(Did::Close) {
-            Step::Close
+            Step::Close {
+                is_saved: self.is_saved,
+            }
         } else if found.people.is_empty() {
             Step::Unload {
                 is_saved: self.is_saved,

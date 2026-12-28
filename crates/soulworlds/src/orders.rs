@@ -10,8 +10,8 @@ use soulkit_api::{Reason, Refused};
 use soulkit_server::api::Tell;
 use soulkit_server::sdk::{Ctx, Uuid};
 use soulworlds_api as api;
-use soulworlds_core::work::Places;
 use soulworlds_core::work::order::{Ended, Ends, How, Order};
+use soulworlds_core::work::{Far, Places};
 
 /// The orders. Clones share them.
 #[derive(Clone, Debug)]
@@ -37,6 +37,8 @@ struct State {
 struct Open {
     order: Arc<Order>,
     is_running: bool,
+    /// How far its copy is, while it makes one.
+    far: Option<Far>,
 }
 
 /// How far an order is.
@@ -47,7 +49,8 @@ pub enum Standing {
     /// Nobody has given it, or that is long ago.
     Unknown,
     Waiting,
-    Running,
+    /// How far its copy is, while it makes one.
+    Running(Option<Far>),
     Ended(Arc<Ended>),
 }
 
@@ -56,7 +59,7 @@ impl State {
         // An intent can have outlived the end of its order, which is noted again then.
         if let Some(open) = self.open.iter().find(|open| open.order.is(plugin, id)) {
             return if open.is_running {
-                Standing::Running
+                Standing::Running(open.far)
             } else {
                 Standing::Waiting
             };
@@ -95,6 +98,7 @@ impl Orders {
         let left = left.into_iter().map(|order| Open {
             order: Arc::clone(order),
             is_running: false,
+            far: None,
         });
         *self.state() = State {
             ends,
@@ -130,6 +134,7 @@ impl Orders {
         state.open.push(Open {
             order: Arc::clone(order),
             is_running: false,
+            far: None,
         });
         Ok(Standing::Unknown)
     }
@@ -144,6 +149,15 @@ impl Orders {
         let mut open = state.open.iter_mut();
         if let Some(open) = open.find(|open| *open.order == *order) {
             open.is_running = true;
+        }
+    }
+
+    /// How far the copy of an order is; `None` while it makes none.
+    pub fn copies(&self, order: &Order, far: Option<Far>) {
+        let mut state = self.state();
+        let mut open = state.open.iter_mut();
+        if let Some(open) = open.find(|open| *open.order == *order) {
+            open.far = far;
         }
     }
 

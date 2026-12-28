@@ -38,6 +38,8 @@ const TRIES: u32 = 10;
 const NEXT_TRY: u64 = 10;
 /// The bytes of a megabyte.
 const MEGABYTE: u64 = 1_000_000;
+/// The server does not copy more slowly than that, in bytes a second.
+const SLOWEST: u64 = 1 << 20;
 
 /// Whether the server has a world.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -60,12 +62,14 @@ pub trait Server {
     fn open(&self, key: &Key, how: &Opening) -> Result<(), String>;
     /// Asks it to unload one. How that ends shows later.
     fn unload(&self, key: &Key, is_saved: bool) -> Result<(), String>;
-    /// Asks it to copy a loaded world to a new one while it runs on; `false` if it never can. How that
-    /// ends, [`copied`](Self::copied) tells.
-    fn snapshot(&self, key: &Key, to: &Key) -> Result<bool, String>;
+    /// Asks it to copy a loaded world to a new one while it runs on, at most so many bytes a second (0:
+    /// no limit); `false` if it never can. How that ends, [`copied`](Self::copied) tells.
+    fn snapshot(&self, key: &Key, to: &Key, speed: u64) -> Result<bool, String>;
+    /// How far the copy to this world is, once that is known.
+    fn far(&self, to: &Key) -> Option<Far>;
     /// How the copy to this world has ended, once; `None` while it goes on.
     fn copied(&self, to: &Key) -> Option<Result<(), String>>;
-    /// Whether it copies a loaded world, and unloads none meanwhile.
+    /// Whether it copies a loaded world, and unloads none without a save meanwhile.
     fn is_copying(&self) -> bool;
     /// Deletes one that is not loaded.
     fn delete(&self, key: &Key) -> Result<(), String>;
@@ -140,8 +144,8 @@ pub struct Run {
     sent: Option<Duration>,
     said: Option<Message>,
     copying: Option<Copying>,
-    /// The new world the server makes a copy for.
-    snapshot: Option<Key>,
+    /// The copy the server makes.
+    snapshot: Option<Snapshot>,
     has_no_snapshot: bool,
     /// A folder that is to be renamed on the server's thread, or has been.
     shift: Option<Shift>,
@@ -167,6 +171,52 @@ struct Copying {
     said: Duration,
     /// The bytes it has written.
     written: u64,
+}
+
+impl Copying {
+    fn far(&self) -> Far {
+        Far {
+            done: self.work.done().bytes,
+            all: self.all,
+        }
+    }
+}
+
+/// A copy the server makes.
+#[derive(Debug)]
+struct Snapshot {
+    /// The new world.
+    to: Key,
+    far: Option<Far>,
+    /// When it began, or somebody was told last.
+    said: Duration,
+}
+
+/// How far a copy is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Far {
+    /// The bytes that are copied.
+    pub done: u64,
+    /// The bytes of the whole.
+    pub all: u64,
+}
+
+impl Far {
+    /// What one is told about it.
+    pub fn message(self) -> Message {
+        let megabytes = |bytes: u64| Message::text((bytes / MEGABYTE).to_string());
+        let copied = Message::new("work.copying").arg(megabytes(self.done));
+        copied.arg(megabytes(self.all))
+    }
+
+    /// The same if nobody has been told for a while.
+    fn news(self, said: &mut Duration, now: Duration) -> Option<Message> {
+        let is_due = now >= *said + REPORT;
+        is_due.then(|| {
+            *said = now;
+            self.message()
+        })
+    }
 }
 
 /// A folder that is renamed.
@@ -220,6 +270,11 @@ pub enum Turn {
     Tell(Box<Deed>),
     /// Nothing. This is the answer, and how it has ended.
     Over(Ending, Message),
+}
+
+/// How many bytes a second are copied at most; 0: no limit.
+fn speed(around: &Around<'_>) -> u64 {
+    u64::from(around.server.view().settings.files.copy_speed) * MEGABYTE
 }
 
 impl Run {
@@ -287,6 +342,12 @@ impl Run {
         mem::take(&mut self.has_going)
     }
 
+    /// How far a copy is, while one is made.
+    pub fn far(&self) -> Option<Far> {
+        let own = self.copying.as_ref().map(Copying::far);
+        own.or_else(|| self.snapshot.as_ref()?.far)
+    }
+
     /// The world the next step is about.
     pub fn focus(&self) -> &Key {
         self.operation.focus(self.past, self.is_resumed)
@@ -314,11 +375,14 @@ impl Run {
         if self.copying.is_some() {
             return self.go_on_copying(around);
         }
-        if let Some(to) = self.snapshot.take() {
-            match around.server.copied(&to) {
+        if let Some(mut copy) = self.snapshot.take() {
+            match around.server.copied(&copy.to) {
                 None => {
-                    self.snapshot = Some(to);
-                    return self.again(1, None);
+                    copy.far = around.server.far(&copy.to).or(copy.far);
+                    let now = around.server.clock();
+                    let why = copy.far.and_then(|far| far.news(&mut copy.said, now));
+                    self.snapshot = Some(copy);
+                    return Turn::Later { ticks: 1, why };
                 }
                 Some(Ok(())) => self.past.add(Did::Snapshot),
                 Some(Err(why)) => return self.no_snapshot(around, why),
@@ -489,9 +553,17 @@ impl Run {
     /// Has the server copy the world. One it cannot copy like that is unloaded and copied by us.
     fn begin_snapshot(&mut self, around: &Around<'_>, to: Key) -> Turn {
         let key = self.focus().clone();
-        match around.server.snapshot(&key, &to) {
+        let speed = match speed(around) {
+            0 => 0,
+            speed => speed.max(SLOWEST),
+        };
+        match around.server.snapshot(&key, &to, speed) {
             Ok(true) => {
-                self.snapshot = Some(to);
+                self.snapshot = Some(Snapshot {
+                    to,
+                    far: None,
+                    said: around.server.clock(),
+                });
                 self.again(1, None)
             }
             Ok(false) => {
@@ -554,8 +626,7 @@ impl Run {
         let Some(copying) = &mut self.copying else {
             return Turn::Again;
         };
-        let speed = around.server.view().settings.files.copy_speed;
-        let speed = u64::from(speed) * MEGABYTE;
+        let speed = speed(around);
         let began = around.server.clock();
         loop {
             match copying.work.go_on(around.disk) {
@@ -575,13 +646,7 @@ impl Run {
             if rest.is_zero() && now < began + SLICE {
                 continue;
             }
-            let mut why = None;
-            if now >= copying.said + REPORT {
-                copying.said = now;
-                let megabytes = |bytes: u64| Message::text((bytes / MEGABYTE).to_string());
-                let done = Message::new("work.copying").arg(megabytes(copying.work.done().bytes));
-                why = Some(done.arg(megabytes(copying.all)));
-            }
+            let why = copying.far().news(&mut copying.said, now);
             let ticks = u64::try_from(rest.as_millis() / 50).unwrap_or(1).max(1);
             return Turn::Later { ticks, why };
         }
@@ -725,7 +790,7 @@ impl Run {
         let said = |what: Result<(), String>| what.map_err(Message::text);
         match step {
             Step::Begin => server.change(&mut |view| self.operation.begin(view)),
-            Step::Close => {
+            Step::Close { .. } => {
                 if let Loaded::Open(number) = loaded {
                     let status = if self.operation.is_for_rest() {
                         Status::Leaving(number)

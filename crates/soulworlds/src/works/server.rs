@@ -15,7 +15,7 @@ use soulkit_server::trouble;
 use soulworlds_core::name::Key;
 use soulworlds_core::view::View;
 use soulworlds_core::work::order::Order;
-use soulworlds_core::work::{Ending, Loaded, Opening, Server};
+use soulworlds_core::work::{Ending, Far, Loaded, Opening, Server};
 use soulworlds_core::world::{Environment, Identity};
 
 use super::{Copied, Works, lock};
@@ -88,11 +88,12 @@ impl Server for Here<'_> {
         unloaded.map_err(|why| why.to_string())
     }
 
-    fn snapshot(&self, key: &Key, to: &Key) -> std::result::Result<bool, String> {
+    fn snapshot(&self, key: &Key, to: &Key, speed: u64) -> std::result::Result<bool, String> {
         let copy = &self.works.0.copy;
         // Before the call: the end may be told while it still runs.
         *lock(copy) = Some((to.clone(), None));
-        let asked = World::find(key.as_str()).and_then(|world| world.snapshot(to.short()));
+        let asked =
+            World::find(key.as_str()).and_then(|world| world.snapshot_limited(to.short(), speed));
         let Err(why) = asked else {
             return Ok(true);
         };
@@ -102,6 +103,16 @@ impl Server for Here<'_> {
         } else {
             Err(why.to_string())
         }
+    }
+
+    fn far(&self, to: &Key) -> Option<Far> {
+        // None is there once the copy is complete, and shortly after that the server says so.
+        let far = World::snapshot_progress(to.short()).ok().flatten()?;
+        // Before that it saves the world, and nobody knows how much there will be.
+        (far.total > 0).then_some(Far {
+            done: far.done,
+            all: far.total,
+        })
     }
 
     fn copied(&self, to: &Key) -> Option<std::result::Result<(), String>> {
