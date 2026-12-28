@@ -4,7 +4,7 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 
 ## 0.2.0
 
-- **Needs a Soulshale newer than 0.1.0-beta.40.** On beta.40 and older this version does not start.
+- **Needs Soulshale 0.1.0-beta.41 or newer.** On beta.40 and older this version does not start.
 - **`/worlds clone` leaves everybody where they are.** A loaded world runs on while it is copied, and the main world, its Nether and its End can be copied too. `--remove-players` is accepted and no longer needed.
 - `--generator` takes the name of a plugin alone, such as `Terra`, as Multiverse does.
 - The pages in the browser can be translated like all other texts: titles, explanations, refusals and questions. They answer in the first language of the browser if there is a file for it in `lang/`. The configuration file stays English.
