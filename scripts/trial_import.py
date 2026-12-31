@@ -16,6 +16,7 @@ from trial_players import Players
 WORLDS = ("arena", "build", "islands")
 MIGRATE = "migrate multiverse"
 OVER = r"Players taken over: (\d+), with (\d+) items"
+BUSY = "Something is being taken over already"
 # The fields of a record, see core::carried: a set, and an import that was there.
 SET, IMPORT = 6, 10
 MANY = 1500
@@ -70,7 +71,12 @@ class Import(Players):
 
     def moves(self, line=MIGRATE, seconds=20):
         """Moves over and answers how many players and items have come."""
-        found = re.search(OVER, self.server.ask(f"worlds {line}", OVER, seconds))
+        end = time.monotonic() + seconds
+        # One before tells how it has ended a moment before it is out of the way.
+        while not (found := re.search(OVER, self.server.ask(f"worlds {line}", f"{OVER}|{BUSY}", seconds))):
+            if time.monotonic() > end:
+                raise ValueError("the last import is never out of the way")
+            time.sleep(0.1)
         return int(found[1]), int(found[2])
 
     def report(self):
@@ -183,6 +189,8 @@ def whole(worlds, program):
     trial.goes("Anna", "islands", "8 -60 8")
     trial.carries("Anna", {"bread": 3}, "a world for itself has its own set")
     trial.goes("Anna", "overworld", "8 -60 8")
+    files = [trial.data / f"{foreign.id_of(name)}.dat" for name in ("Anna", "Ben")]
+    before = [file.stat().st_mtime_ns for file in files]
     someone.leave()
     ben.leave()
     # The import is over once their data are on the disk.
@@ -191,8 +199,12 @@ def whole(worlds, program):
         if time.monotonic() > end:
             raise ValueError("the import of players is never over")
         time.sleep(0.2)
-    # Whoever leaves is saved a moment later.
-    time.sleep(1.5)
+    # Whoever leaves is saved a moment later, on a busy disk some seconds.
+    end = time.monotonic() + 60
+    while any(file.stat().st_mtime_ns == old for file, old in zip(files, before)):
+        if time.monotonic() > end:
+            raise ValueError("who has left is not saved")
+        time.sleep(0.1)
     records = {name: trial.record_of(name) for name in ("Anna", "Ben", "Dora")}
     trial.moves()
     trial.says("There is nothing new", "Anna has played here", "Ben has played here")
@@ -271,6 +283,8 @@ def refused(worlds, program):
     trial.carries("Anna", {"stone": 10}, "Anna is there already")
     trial.do(MIGRATE, "The players follow", 20)
     server.wait_for(OVER, 20)
+    # The worlds may still be opening when all players are done.
+    trial.expect(server.settled()["arena"][0] == "Open", "the arena is loaded")
     trial.goes("Anna", "arena", "8 -60 8")
     trial.carries("Anna", {"diamond_sword": 1, "arrow": 40}, "and gets their sets while playing")
     someone.leave()

@@ -21,7 +21,10 @@ class Portals(Links):
         """Puts somebody before a portal, and lets them walk through it."""
         # The last one may just have worked for them.
         time.sleep(1)
+        start = len(player.heard)
         self.server.say(f"execute in minecraft:{world} run tp {player.name} {place}")
+        # Whoever walks before the server has put them there does so elsewhere.
+        player.reads("", start, kind="at")
         time.sleep(0.5)
         self.does(player, f"walk {step} {steps}")
 
