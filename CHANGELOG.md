@@ -2,7 +2,7 @@
 
 Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises the middle number.
 
-## 0.3.0
+## 0.3.0 (2026-12-31)
 
 - **Needs Soulshale 0.1.0-beta.42 or newer.** On beta.41 and older this version does not start.
 - **`files.copy-speed` holds for loaded worlds too,** 200 MB a second by default. 0 copies as fast as the disk allows, as before. Until the copy is done [the world cannot be unloaded](docs/for-operators.md#known-limits).
