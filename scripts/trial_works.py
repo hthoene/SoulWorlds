@@ -8,7 +8,8 @@ usage: trial_works.py [<trial>...]       build | afar | options | start | people
                                          links-lava-things | portals | portals-worlds |
                                          portals-things | portals-fill | kept | kept-people |
                                          kept-refused | clone-running | clone-quiet |
-                                         clone-main | clone-beside | clone-cut |
+                                         clone-main | clone-beside | clone-slow |
+                                         clone-cut |
                                          outside | outside-visitor | family |
                                          carried-menu | carried-play | carried-many |
                                          carried-regroup | players-join |

@@ -270,7 +270,9 @@ impl Server for Town {
         };
         vec![
             one("plugin:sky", "skylands"),
-            one("plugin:bukkit", "bukkit"),
+            one("plugin:sky:islands", "skylands"),
+            one("plugin:bukkit", "openbukkit"),
+            one("bukkit:Terra", "openbukkit"),
         ]
     }
 

@@ -322,7 +322,7 @@ impl Rests {
             drop(state);
             return self.look_soon();
         }
-        if works.is_backing_up() || works.is_copying() {
+        if works.is_backing_up() {
             self.stays(&key);
             return;
         }

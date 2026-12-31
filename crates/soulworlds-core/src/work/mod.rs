@@ -54,7 +54,7 @@ pub use queue::{Busy, Queue, Turns, Weight};
 pub use regenerate::{NewSeed, Regenerate};
 pub use remove::Remove;
 pub use restore::Restore;
-pub use run::{After, Around, Loaded, Run, Server, Turn};
+pub use run::{After, Around, Far, Loaded, Run, Server, Turn};
 pub use spot::Spot;
 pub use unload::{People, Unload};
 
@@ -238,7 +238,10 @@ pub enum Step {
     /// What others see changes.
     Begin,
     /// Nobody comes into the world any more.
-    Close,
+    Close {
+        /// Whether it will be saved.
+        is_saved: bool,
+    },
     /// The players in it are sent away.
     SendAway,
     /// The identity in the folder is taken out, so that the server gives a new one.
@@ -457,7 +460,7 @@ impl Step {
         Some(match self {
             Self::Note => Did::Note,
             Self::Begin => Did::Begin,
-            Self::Close => Did::Close,
+            Self::Close { .. } => Did::Close,
             Self::SendAway => Did::SendAway,
             Self::Renumber => Did::Renumber,
             Self::Open(_) => Did::Open,
@@ -490,10 +493,13 @@ impl Step {
         )
     }
 
-    /// Whether it brings a world closer to being unloaded, which the server does not do while it
-    /// copies one.
+    /// Whether it brings a world closer to being unloaded without a save, which the server does not do
+    /// while it copies one.
     const fn waits_for_snapshot(&self) -> bool {
-        matches!(self, Self::Close | Self::SendAway | Self::Unload { .. })
+        matches!(
+            self,
+            Self::Close { is_saved: false } | Self::Unload { is_saved: false }
+        )
     }
 }
 
@@ -528,7 +534,7 @@ pub fn next(operation: &dyn Operation, found: &Found) -> Step {
                 step
             }
         }
-        Step::Close | Step::SendAway | Step::Wait(_) => step,
+        Step::Close { .. } | Step::SendAway | Step::Wait(_) => step,
         _ if has_intent && !past.has(Did::Note) => note(),
         _ if !past.has(Did::Begin) => Step::Begin,
         _ => step,

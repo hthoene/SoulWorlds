@@ -487,6 +487,9 @@ impl Works {
             let refused = lock(&self.0.refused).remove(job.run.focus());
             let now = self.0.began.elapsed();
             let turn = self.with(ctx, |around| job.run.turn(around, refused, now));
+            if let Some(order) = job.run.order() {
+                self.0.orders.copies(order, job.run.far());
+            }
             if job.run.has_new_going() {
                 self.sweep();
             }

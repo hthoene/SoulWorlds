@@ -1258,7 +1258,7 @@ Work on the folders of worlds.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `copy-speed` | `200` | How many megabytes a second are copied at most, so that saving the other worlds is not held up. 0: no limit. A loaded world the server copies itself, as fast as it can. Unit: MB/s. |
+| `copy-speed` | `200` | How many megabytes a second are copied at most, so that saving the other worlds is not held up. 0: no limit. A change counts for the next copy of a loaded world, at once for others. Unit: MB/s. |
 
 ### `[limits]`
 

@@ -81,7 +81,7 @@ A world somebody has downloaded, or a copy of one that is here already, is made 
 |---|---|
 | `/worlds unload arena` | It is closed and stays known. `/worlds load arena` opens it |
 | `/worlds remove arena` | SoulWorlds forgets it, its folder stays. `/worlds import arena normal` takes it in again |
-| `/worlds clone arena arena2` | There is a second one with the same ground and rules. A loaded world runs on, and players stay in it: the copy has what was there when the copying began |
+| `/worlds clone arena arena2` | There is a second one with the same ground and rules. A loaded world runs on, and players stay in it: the copy has what was there when the copying began. With a large world you are told every few seconds how far it is |
 | `/worlds regen arena` | It gets new ground. Who may do what, inventories and portals stay |
 | `/worlds delete arena` | It is gone, and [can come back](#deleting-worlds-and-getting-them-back) |
 
@@ -290,11 +290,11 @@ There is nothing to do. SoulWorlds writes down what it is about to do before it 
 
 | What | How it is |
 |---|---|
-| Copying a loaded world | goes as fast as the disk allows, whatever `files.copy-speed` says, and keeps 1 GB of the disk free. No world is unloaded meanwhile. If a plugin stores the chunks or the players itself, the world is closed while it is copied, and the main world cannot be copied |
+| Copying a loaded world | keeps to `files.copy-speed`, 200 MB a second by default, and to 1 GB of the disk that stays free. **The slower, the longer:** until the copy is done the world cannot be unloaded, deleted or made anew, `/worlds unload --no-save` of other worlds waits, and a stop of the server ends the copy, so that you have to begin again. 5 GB take 25 seconds at 200 MB a second and over 4 minutes at 20. If a plugin stores the chunks or the players itself, the world is closed while it is copied, and the main world cannot be copied |
 | Unloading or deleting a world right after somebody set out for it | may be refused once, for mostly less than a second, while the server still makes a chunk there. Do it again |
 | An empty loaded world | costs the server 0.016 to 0.026 ms in every tick. Let worlds [rest](#worlds-that-rest) |
 | Another generator for a world that exists | cannot be set. Make a new world |
-| Generators of Java plugins | `/worlds generators` does not list them one by one. Type the name of the plugin, as in Multiverse |
+| Generators of Java plugins | `/worlds generators` lists the plugins, not what each one offers: that stands in its own documentation. Type it behind the name, `Terra:<id>`, as in Multiverse |
 | `/trim undo` | must not be used across a [new world under an old name](#a-new-world-under-an-old-name) |
 | Portals on signs, world names in the chat, `/worlds dumps` | not there yet |
 | `economy`, `recipes`, `advancements` and `game_statistics` for each world | not there yet: players keep them wherever they go |

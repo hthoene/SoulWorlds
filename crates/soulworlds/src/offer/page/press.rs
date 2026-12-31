@@ -112,13 +112,15 @@ pub fn work<G: Ground>(
 /// How far the work of a request is; `None` if it has never begun any, or that is long ago. None of
 /// it can be stopped: a world is loaded, unloaded or deleted as a whole.
 pub fn far<G: Ground>(ground: &G, plugin: &str, id: &str) -> Option<Progress> {
-    let goes_on = |key| Some(Progress::going_on().text(told(&Message::new(key))));
+    let says = |what| Some(Progress::going_on().text(told(&what)));
+    let goes_on = |key| says(Message::new(key));
     let ended = match ground.orders().standing(plugin, number(id)) {
         Standing::Unknown => return None,
         // Whoever asks right after a crash would take the work for lost.
         Standing::Unread => return goes_on("page.starting"),
         Standing::Waiting => return goes_on("page.waits"),
-        Standing::Running => return goes_on("page.runs"),
+        Standing::Running(None) => return goes_on("page.runs"),
+        Standing::Running(Some(far)) => return says(far.message()),
         Standing::Ended(ended) => ended,
     };
     if ended.how == How::Done {

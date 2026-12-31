@@ -177,6 +177,11 @@ struct Fake {
     leaving: RefCell<Option<Key>>,
     copying: RefCell<Option<(Key, Key)>>,
     copied: RefCell<Option<Result<(), String>>>,
+    /// How fast the last copy may be, and how many ticks it takes besides.
+    speed: Cell<u64>,
+    copies_for: Cell<u32>,
+    /// Whether between two looks at the clock seconds pass.
+    is_slow: Cell<bool>,
     people: RefCell<Vec<Box<str>>>,
     are_stuck: Cell<bool>,
     is_needed: Cell<bool>,
@@ -211,6 +216,9 @@ impl Fake {
             leaving: RefCell::default(),
             copying: RefCell::default(),
             copied: RefCell::default(),
+            speed: Cell::new(0),
+            copies_for: Cell::new(0),
+            is_slow: Cell::new(false),
             people: RefCell::default(),
             are_stuck: Cell::new(false),
             is_needed: Cell::new(false),
@@ -290,7 +298,11 @@ impl Fake {
             }
             self.loaded.borrow_mut().remove(&key);
         }
-        if let Some((from, to)) = self.copying.take() {
+        let rest = self.copies_for.get();
+        self.copies_for.set(rest.saturating_sub(1));
+        if rest == 0
+            && let Some((from, to)) = self.copying.take()
+        {
             let copied = match self.refusal.get() {
                 Refusal::CopyLater => Err("refused".into()),
                 _ => self.copy(&from, &to).map_err(|error| error.to_string()),
@@ -532,15 +544,24 @@ impl Server for Fake {
         Ok(())
     }
 
-    fn snapshot(&self, key: &Key, to: &Key) -> Result<bool, String> {
+    fn snapshot(&self, key: &Key, to: &Key, speed: u64) -> Result<bool, String> {
         assert!(!self.is_backing_up.get() && self.find(key) != Loaded::Gone);
         match self.refusal.get() {
             Refusal::CopyAtOnce => return Err("refused".into()),
             Refusal::NoCopy => return Ok(false),
             _ => {}
         }
+        self.speed.set(speed);
         self.copying.replace(Some((key.clone(), to.clone())));
         Ok(true)
+    }
+
+    fn far(&self, _to: &Key) -> Option<Far> {
+        let rest = u64::from(self.copies_for.get());
+        self.is_copying().then_some(Far {
+            done: 9_000_000 - rest * 1_000_000,
+            all: 9_000_000,
+        })
     }
 
     fn copied(&self, _to: &Key) -> Option<Result<(), String>> {
@@ -599,7 +620,8 @@ impl Server for Fake {
     }
 
     fn clock(&self) -> Duration {
-        self.clock.set(self.clock.get() + 1);
+        let passed = if self.is_slow.get() { 6000 } else { 1 };
+        self.clock.set(self.clock.get() + passed);
         Duration::from_millis(self.clock.get().into())
     }
 
@@ -915,6 +937,24 @@ fn a_loaded_world_is_copied_while_people_are_in_it() {
     let there = fake.around(&places()).facts(&key("twin"), "Twin").unwrap();
     assert_eq!(there.identity, identity);
 
+    // Told as copies of our own are, and never too slow for the server.
+    for (speed, asked) in [(0, 0), (1, 1 << 20), (20, 20_000_000)] {
+        let fake = Fake::running(tree(), Refusal::Nothing, Tables::AtTheEnd);
+        fake.change(&mut |view| Arc::make_mut(&mut view.settings).files.copy_speed = speed);
+        fake.copies_for.set(2);
+        fake.is_slow.set(true);
+        let (ending, said) = fake.run(clone()).unwrap();
+        assert_eq!((ending, fake.speed.get()), (Ending::Done, asked));
+        let told = |done| Far {
+            done,
+            all: 9_000_000,
+        };
+        assert_eq!(
+            said,
+            [8_000_000, 9_000_000].map(|done| told(done).message())
+        );
+    }
+
     // One that has to be unloaded for it stays, for there is somebody.
     let (_, ending, said) = run(Refusal::NoCopy);
     assert!(format!("{ending:?}").contains("work.unload.people"));
@@ -922,13 +962,22 @@ fn a_loaded_world_is_copied_while_people_are_in_it() {
 }
 
 #[test]
-fn no_world_is_closed_while_the_server_copies_one() {
-    let fake = Fake::running(tree(), Refusal::Nothing, Tables::AtTheEnd);
-    fake.copying.replace(Some((key("lobby"), key("twin"))));
-    let unload = Unload::new(key("lobby"), "lobby", People::Stay);
-    let (ending, said) = fake.run(Box::new(unload)).unwrap();
-    assert_eq!((ending, fake.loaded.borrow().len()), (Ending::Done, 0));
-    assert_eq!(said, [Message::new("work.snapshot")]);
+fn no_world_is_closed_without_a_save_while_the_server_copies_one() {
+    let unload = |is_saved: bool| {
+        let fake = Fake::running(tree(), Refusal::Nothing, Tables::AtTheEnd);
+        fake.copying.replace(Some((key("mine"), key("twin"))));
+        fake.copies_for.set(50);
+        let mut unload = Unload::new(key("lobby"), "lobby", People::Stay);
+        if !is_saved {
+            unload = unload.without_saving();
+        }
+        let (ending, said) = fake.run(Box::new(unload)).unwrap();
+        assert_eq!((ending, fake.loaded.borrow().len()), (Ending::Done, 0));
+        assert_eq!(fake.is_copying(), is_saved);
+        said
+    };
+    assert_eq!(unload(false), [Message::new("work.snapshot")]);
+    assert_eq!(unload(true), []);
 }
 
 #[test]

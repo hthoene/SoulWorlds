@@ -2,6 +2,14 @@
 
 Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises the middle number.
 
+## 0.3.0
+
+- **Needs Soulshale 0.1.0-beta.42 or newer.** On beta.41 and older this version does not start.
+- **`files.copy-speed` holds for loaded worlds too,** 200 MB a second by default. 0 copies as fast as the disk allows, as before. Until the copy is done [the world cannot be unloaded](docs/for-operators.md#known-limits).
+- `/worlds clone` tells every few seconds how far the copy of a loaded world is, and SoulPanel shows how far each copy is.
+- Other worlds can be unloaded and deleted while a loaded one is copied. Only `/worlds unload --no-save` waits.
+- `/worlds generators` and the suggestions name each Java plugin that has a generator, such as `bukkit:Terra`, and what other plugins offer with theirs.
+
 ## 0.2.0 (2026-12-28)
 
 - **Needs Soulshale 0.1.0-beta.41 or newer.** On beta.40 and older this version does not start.

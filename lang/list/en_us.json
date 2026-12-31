@@ -3,7 +3,6 @@
   "soulworlds.list.environment.nether": "Nether",
   "soulworlds.list.environment.normal": "normal",
   "soulworlds.list.generators.amplified": "mountains up to the sky",
-  "soulworlds.list.generators.bukkit": "of a Bukkit plugin, with its name instead of <plugin> (through %s)",
   "soulworlds.list.generators.flag-filter": "Only lines with this in them.",
   "soulworlds.list.generators.flag-page": "Another page of the list.",
   "soulworlds.list.generators.flat": "a flat world",

@@ -218,7 +218,7 @@ flowchart LR
 
 - **No operation deletes files.** What is not needed any more is renamed to `work/going-<k>`, with a `<k>` nobody else gets, and a sweeper deletes it piece by piece beside the tick, after a restart too. A disk without room for a copy waits for it first.
 - **Every folder is moved in one place:** `Step::Shift` in `core/work`, `Run::shift` for the server. Soulshale's `World::move_to` does not go in there: it gives a world another name, and ours go to `deleted/<n>` and back, which is no name and where nobody can open them (limit 15).
-- **While the server copies a loaded world** it unloads none. `Run::turn` holds every step on the way to an unload before the world is closed, `rest` tries again later, and work on folders waits in the queue anyway. A copy another plugin has asked for we do not know of; then the server refuses the unload with its reason.
+- **While the server copies a loaded world** it unloads others only with a save. `Run::turn` holds an unload without one before the world is closed. The copied world itself is taken in the queue, and work on folders waits there anyway. A copy another plugin has asked for we do not know of; then the server refuses the unload with its reason.
 - **Players sent out come back** to where they were after an exchange, and after a clone that had to unload the world, to the spawn after a regeneration (`plugin/works/away.rs`), if they are still where they were sent.
 - **Progress and end** go to the sender, or to the console if they have left; to other plugins as events (12).
 - **Everything that can be refused is checked before the intent is written,** with other plugins asked last. After that an operation ends or is taken back; it does not stop halfway.
@@ -735,13 +735,12 @@ A target counts as missed only if a quiet machine or counted instructions show i
 
 | | Limit | Until then | Blocks? |
 |---|---|---|---|
-| **3** | The server's copy of a loaded world has no limit of speed and tells nothing until its end | `files.copy-speed` does not hold for it, and nobody is told how far it is | no |
 | **4** | No call to copy a world, and none to move one in a released server (deleting one: `World::delete`) | the plugin does it, at the moment the documentation names **[M3]** | the WASM package only |
 | **6** | An idle world costs 16 to 26 µs per tick **[M2]**. From beta.40 on, one without players, loaded chunks and waiting work does a whole tick only every 20 ticks **[R]** | `unload-empty-after`; SW19 measures again | no |
 | **7** | The generator of an existing world cannot be changed | the folder is looked at before | no |
 | **15** | What `/trim` keeps for undoing stays under the name when a plugin moves the folder. In a new world of this name `/trim undo` could put chunks of the old one where none are yet. `World::move_to` takes it along, but only from one name to another, never to `deleted/<n>` | said in the documentation | no |
 
-The numbers are those of the first plan. **Gone with beta.41:** a consistent state of a loaded world, which was 3 at first (`World::snapshot`), 10 (bonus chest, layers, single biome), the names of registered generators, the pitch of the spawn of a new world, the time of a world's last save, and selectors with conditions in a list of players. **Gone with beta.40:** 21 (an open request for a chunk no longer keeps a world loaded; it ends once the world is gone, on the global owner, and what waited for it only cleans up: `trial_works.py beside-gone`), 22 (`World::all` names loaded worlds only), 1 (1,024 different worlds per run), 5 (joining into a missing world), 9 (converting a format runs beside the tick, so `import` takes such a folder) **[R]**, 8 (`separate-values = true` in `plugin.toml` asks for own values per world, `world_flag::SEPARATE_VALUES` tells whether they are in force), 11 and 13 (`WORLD_LOAD_FAILED` and `WORLD_UNLOAD_FAILED` with the reason), 12 (a name bound to its environment), 14 (`merge_nbt` sets a respawn point) and the missing sentence about moved folders. So are 2 and 17 (unloading that waits for the disk), 18 (`create` in the tick of `unload`) and 19 (copies of worlds whose files name the dimension after them), tried again at `fae5b6ce0` (16.2). 16 (the table of block states, put together in the tick for each new world) went with `65939923e`, and 20 (a world begun and not finished, which `World::delete` did not know) with `4b4c54c0b`, both tried at `e7ca334e7` (16.3). **No limit stops us from building.**
+The numbers are those of the first plan. **Gone with beta.42:** the speed and the progress of the server's own copy, which was 3 at last (`World::snapshot_limited`, `World::snapshot_progress`), and the names of Java plugins with a generator. **Gone with beta.41:** a consistent state of a loaded world, which was 3 at first (`World::snapshot`), 10 (bonus chest, layers, single biome), the names of registered generators, the pitch of the spawn of a new world, the time of a world's last save, and selectors with conditions in a list of players. **Gone with beta.40:** 21 (an open request for a chunk no longer keeps a world loaded; it ends once the world is gone, on the global owner, and what waited for it only cleans up: `trial_works.py beside-gone`), 22 (`World::all` names loaded worlds only), 1 (1,024 different worlds per run), 5 (joining into a missing world), 9 (converting a format runs beside the tick, so `import` takes such a folder) **[R]**, 8 (`separate-values = true` in `plugin.toml` asks for own values per world, `world_flag::SEPARATE_VALUES` tells whether they are in force), 11 and 13 (`WORLD_LOAD_FAILED` and `WORLD_UNLOAD_FAILED` with the reason), 12 (a name bound to its environment), 14 (`merge_nbt` sets a respawn point) and the missing sentence about moved folders. So are 2 and 17 (unloading that waits for the disk), 18 (`create` in the tick of `unload`) and 19 (copies of worlds whose files name the dimension after them), tried again at `fae5b6ce0` (16.2). 16 (the table of block states, put together in the tick for each new world) went with `65939923e`, and 20 (a world begun and not finished, which `World::delete` did not know) with `4b4c54c0b`, both tried at `e7ca334e7` (16.3). **No limit stops us from building.**
 
 ---
 
@@ -846,7 +845,7 @@ flowchart LR
 | **beta.40** | **SW5:** `World::find` tells when a world has gone, events tell what failed and why; creating, loading and unloading without holding up the server (16.2). On beta.39 it finds unloaded worlds as well. **SW8:** `World::delete`, another environment under an old name. **SW10:** `not_loaded` when joining. **SW15:** worlds that come and go by themselves without holding up the server |
 | nothing new themselves, but they follow M1 and with it SW5 | SW9, SW11 to SW14, SW16 to SW20 |
 
-This version names the SDK of beta.41; beta.40 and older refuse the plugin.
+This version names the SDK of beta.42; beta.41 and older refuse the plugin.
 
 ### 15.7 Four developers at once
 
@@ -1336,6 +1335,8 @@ Tried on 2026-12-26 with Soulshale `dev` at `94404bcf4` by `scripts/trial_clone.
 **A server where a plugin stores the chunks** was tried only in the tests of the core.
 
 **Ticks:** `scripts/measure_files.py 2048 4` at a load of 29, with the trial package. The file system shares blocks between files, so 2 GB took the server 0.8 s; elsewhere it takes as long as the disk needs. The longest tick of a copy was 8.4 ms in the median and 10.5 at most, 3.1 and 11.1 in the seconds in which nothing happens; opening the copy is part of it. With 800 MB and somebody building it was 18 ms at loads of 28 and 53.
+
+**With a limit and the server's word how far it is:** tried on 2026-12-28 with Soulshale `dev` at `245261f29`: `trial_works.py clone-slow clone-beside clone-running clone-cut outside`. 400 MiB at `copy-speed = 20` took 21.9 s at a load of 55 and were told four times; another world was unloaded meanwhile, and a stop of the server took 0.1 s and left no part of the copy. There files cannot share blocks. Where they can, a copy takes hardly any time, whatever the limit. `/worlds generators` and `--generator VoidGen:high` were tried by hand with a small Java plugin and the Open Bukkit Layer built from its `main` at `184f067`; 0.1.56 does not name such plugins yet.
 
 ### 16.17 Still open
 
