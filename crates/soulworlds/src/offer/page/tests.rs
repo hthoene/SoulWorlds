@@ -157,7 +157,7 @@ fn pages_have_their_texts() {
     pages.check_texts(concat!(env!("CARGO_MANIFEST_DIR"), "/../../lang/pages"));
 }
 
-/// `RECORD_PAGES=<folder>` writes down there what is said, as SoulKit keeps it of every version.
+/// `RECORD_PANEL=<folder>` writes down there what is said, as SoulKit keeps it of every version.
 #[test]
 fn the_pages_keep_to_the_interface() {
     let (square, pages) = square("trial");
@@ -181,7 +181,7 @@ fn the_pages_keep_to_the_interface() {
         .value("spawning.animal.exceptions", list(&["cow"]))
         .value("area", "cuboid minecraft:arena 0,61,0 2,64,0")
         .value("worlds", list(&["arena", "lobby"]));
-    if let Some(folder) = std::env::var_os("RECORD_PAGES") {
+    if let Some(folder) = std::env::var_os("RECORD_PANEL") {
         trial = trial.write_down(folder, "soulworlds");
     }
     let tried = trial.run();
