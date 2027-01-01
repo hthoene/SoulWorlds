@@ -222,7 +222,7 @@ All of them work without each other. If they are there, what belongs to a world 
 
 ## In a browser
 
-**This is a draft** and can still change. With [SoulPanel](https://github.com/hthoene/SoulPanel) SoulWorlds has five pages there. Without it nothing runs.
+With [SoulPanel](https://github.com/hthoene/SoulPanel) SoulWorlds has five pages there. Without it nothing runs.
 
 | Page | What it does |
 |---|---|
